@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>حاسبة الطلبات</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#14262b;--mute:#5d7076;--line:#d3ddd9;--acc:#0f766e;--acc-ink:#fff;--warn:#b45309;--ok:#0f766e;--tint:#e3efec;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1b1e;--card:#172629;--ink:#e6efed;--mute:#93a8ac;--line:#2a3f43;--acc:#2dd4bf;--acc-ink:#07201d;--warn:#fbbf24;--ok:#2dd4bf;--tint:#1d3236}}
+:root[data-theme="dark"]{--bg:#0f1b1e;--card:#172629;--ink:#e6efed;--mute:#93a8ac;--line:#2a3f43;--acc:#2dd4bf;--acc-ink:#07201d;--warn:#fbbf24;--ok:#2dd4bf;--tint:#1d3236}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;line-height:1.6}
+main{max-width:780px;margin:0 auto;padding:14px 12px 60px}
+h1{font-size:1.4rem;margin:6px 0 10px}
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:2px solid var(--line);margin-bottom:14px;position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+.tabs button{flex:0 0 auto;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:10px 14px;font:inherit;color:var(--mute);cursor:pointer;white-space:nowrap}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc);font-weight:700}
+.panel[hidden]{display:none}
+section,.person{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.person{padding:0;overflow:hidden}
+h2{font-size:1.05rem;margin:0 0 10px}
+.sub{color:var(--mute);margin:0 0 10px;font-size:.9rem}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+.f{display:flex;flex-direction:column;gap:3px;flex:1 1 120px;min-width:0}
+.f label{font-size:.82rem;color:var(--mute)}
+input,select,button{font:inherit;color:inherit}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;width:100%;min-height:40px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.btn{background:var(--acc);color:var(--acc-ink);border:0;border-radius:7px;padding:8px 16px;min-height:40px;font-weight:700;cursor:pointer}
+.ghost{background:transparent;color:var(--mute);border:1px solid var(--line);font-weight:500}
+.x{background:none;border:0;color:var(--warn);cursor:pointer;font-size:1.1rem;padding:4px 8px}
+.ph{background:var(--tint);padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:700}
+.pad{padding:10px 12px}
+#summary .ph{background:#7bb4b0;background:color-mix(in srgb,var(--acc) 55%,var(--card))}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) #summary .ph{background:color-mix(in srgb,var(--acc) 40%,var(--card))}}
+:root[data-theme="dark"] #summary .ph{background:color-mix(in srgb,var(--acc) 40%,var(--card))}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+td,th{padding:6px 10px;text-align:start}
+th{color:var(--mute);font-weight:500;font-size:.8rem}
+td.n,th.n{text-align:end;font-variant-numeric:tabular-nums}
+td:first-child{white-space:nowrap}
+tbody tr+tr td,tfoot td{border-top:1px solid var(--line)}
+tfoot td{font-weight:700}
+td input{min-height:34px;padding:4px 8px;width:90px}
+.wrap{overflow-x:auto}
+.tag{font-size:.75rem;background:var(--tint);border-radius:20px;padding:1px 8px;color:var(--mute)}
+.empty{color:var(--mute);padding:10px 12px;font-size:.9rem}
+.sum{padding:8px 12px}
+.sum div,.ln{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
+.net{font-weight:700;font-size:1.1rem;margin-top:4px;padding-top:6px;border-top:1px dashed var(--line)}
+.pos{color:var(--warn)}.neg{color:var(--ok)}
+.cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.cats div{background:var(--tint);border-radius:8px;padding:8px 10px;font-size:.88rem}
+.cats b{display:block;font-size:1.05rem;font-variant-numeric:tabular-nums}
+.big{font-weight:700;font-size:1.15rem;border-top:2px solid var(--line);margin-top:6px;padding-top:8px}
+.err{color:var(--warn);font-size:.85rem;min-height:1.2em;margin-top:6px}
+#auth{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+#auth[hidden],.f[hidden]{display:none}
+.acard{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:10px}
+.acard h1{margin:0}
+</style>
+</head>
+<body>
+<div id="auth" hidden role="dialog" aria-modal="true" aria-labelledby="atitle">
+<div class="acard">
+<h1 id="atitle">حاسبة الطلبات</h1>
+<div class="tabs" id="atabs" role="tablist" style="position:static;margin-bottom:0"><button type="button" role="tab" data-am="login" aria-selected="true">تسجيل الدخول</button><button type="button" role="tab" data-am="reg" aria-selected="false">إنشاء حساب</button></div>
+<form id="aform" novalidate style="display:grid;gap:10px">
+<div class="f"><label for="ae">البريد الإلكتروني</label><input id="ae" type="email" autocomplete="username" inputmode="email" dir="ltr"></div>
+<div class="f"><label for="ap">كلمة المرور</label><input id="ap" type="password" autocomplete="current-password" dir="ltr"></div>
+<div class="f" id="ac" hidden><label for="ap2">تأكيد كلمة المرور</label><input id="ap2" type="password" autocomplete="new-password" dir="ltr"></div>
+<div class="err" id="aerr" role="alert"></div>
+<button class="btn" id="asub" type="submit">دخول</button>
+<button class="btn ghost" id="aforgot" type="button" hidden>نسيت كلمة المرور؟</button>
+</form>
+<p class="sub" id="anote" style="margin:0">الحساب وبياناته محفوظان على هذا الجهاز وهذا المتصفح فقط.</p>
+</div></div>
+<main>
+<div id="who" class="sub" style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 4px"></div>
+<h1>حاسبة الطلبات</h1>
+<div class="tabs" role="tablist" id="tabs">
+<button role="tab" data-t="0">البنود</button>
+<button role="tab" data-t="1">الأشخاص وطلباتهم</button>
+<button role="tab" data-t="2">ملخص الأشخاص</button>
+<button role="tab" data-t="3">الإجمالي العام</button>
+</div>
+
+<div class="panel" id="p0">
+<section>
+<h2>إضافة بند</h2>
+<div class="row">
+<div class="f" style="flex-basis:180px"><label for="in">البند</label><input id="in" placeholder="مثال: أرز"></div>
+<div class="f" style="flex-basis:110px"><label for="iu">الوحدة</label><input id="iu" list="units" value="قطعة" placeholder="كيلو، علبة..."><datalist id="units"><option value="قطعة"><option value="كيلو"><option value="جرام"><option value="لتر"><option value="علبة"><option value="كرتونة"><option value="كيس"><option value="عبوة"><option value="حزمة"><option value="وجبة"><option value="رغيف"></datalist></div>
+<div class="f"><label for="ip">سعر الوحدة</label><input id="ip" type="number" min="0" step="any" inputmode="decimal"></div>
+<div class="f"><label for="ic">التصنيف</label>
+<select id="ic"></select></div>
+<button class="btn" id="addI">إضافة بند</button>
+</div>
+<div class="err" id="err" role="alert"></div>
+</section>
+<section><h2>التصنيفات</h2>
+<p class="sub">أضف تصنيفًا جديدًا، أو عدّل اسم أي تصنيف مباشرة، أو احذفه. البنود المحذوف تصنيفها تصبح بدون تصنيف.</p>
+<div class="row"><div class="f"><label for="nc">تصنيف جديد</label><input id="nc" placeholder="مثال: خضار"></div><button class="btn" id="addC">إضافة تصنيف</button></div>
+<div id="catlist" style="margin-top:10px"></div></section>
+<section><h2>استيراد البنود من ملف</h2>
+<p class="sub">ملف txt بترميز UTF-8، كل سطر بند: الاسم ثم السعر ثم الوحدة ثم التصنيف (اختياري)، مفصولة بفاصلة أو تبويب أو ;. مثال: أرز، 30، كيلو، سوبر ماركت</p>
+<div class="f" style="max-width:320px"><label for="fi">اختر الملف</label><input id="fi" type="file" accept=".txt,text/plain"></div>
+<div class="err" id="imsg" style="color:var(--mute)" role="status"></div></section>
+<section id="imgsec" hidden><h2>استخراج البنود من صورة</h2>
+<p class="sub">صوّر قائمة أسعار أو فاتورة أو منيو، وسيقرأ Claude البنود منها. راجع النتيجة وعدّلها قبل إضافتها للجدول.</p>
+<div class="row"><div class="f" style="max-width:320px"><label for="im">اختر صورة</label><input id="im" type="file" accept="image/*"></div><button class="btn" id="imgGo">استخراج البنود</button></div>
+<div class="err" id="imgmsg" style="color:var(--mute)" role="status"></div>
+<div id="imgout" hidden style="margin-top:8px"><label class="sub" for="imgtxt">البنود المستخرجة (يمكنك تعديلها: الاسم، السعر، الوحدة، التصنيف)</label><textarea id="imgtxt" rows="8" style="width:100%;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font:inherit;color:inherit"></textarea><div style="margin-top:8px"><button class="btn" id="imgAdd">إضافة للجدول</button></div></div></section>
+<section><h2>استخراج البنود من ملف PDF</h2>
+<p class="sub">اختر ملف PDF فيه قائمة أسعار أو فاتورة. إذا كان Claude متاحًا يرتّب البنود تلقائيًا، وإلا تظهر النصوص المقروءة لتعدّلها بنفسك. يحتاج هذا القسم إلى اتصال بالإنترنت.</p>
+<div class="row"><div class="f" style="max-width:320px"><label for="pdf">اختر ملف PDF</label><input id="pdf" type="file" accept="application/pdf,.pdf"></div><button class="btn" id="pdfGo">استخراج البنود</button></div>
+<div class="err" id="pdfmsg" style="color:var(--mute)" role="status"></div>
+<div id="pdfout" hidden style="margin-top:8px"><label class="sub" for="pdftxt">البنود المستخرجة (يمكنك تعديلها: الاسم، السعر، الوحدة، التصنيف)</label><textarea id="pdftxt" rows="8" style="width:100%;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;font:inherit;color:inherit"></textarea><div style="margin-top:8px"><button class="btn" id="pdfAdd">إضافة للجدول</button></div></div></section>
+<section><h2>جدول البنود</h2><p class="sub">الكمية الإجمالية تتجمع تلقائيًا من طلبات الأشخاص.</p><div class="row" style="margin-bottom:10px"><div class="f" style="flex-basis:180px"><label for="fq">بحث بالاسم أو الوحدة</label><input id="fq" type="search" placeholder="اكتب جزئًا من اسم البند"></div><div class="f"><label for="fc">فلتر التصنيف</label><select id="fc"></select></div><button class="btn ghost" id="fclr">مسح الفلتر</button></div><div class="sub" id="fcnt" style="margin:0 0 8px"></div><div id="items"></div></section>
+</div>
+
+<div class="panel" id="p1" hidden>
+<section>
+<h2>إضافة شخص</h2>
+<div class="row">
+<div class="f"><label for="pn">اسم الشخص</label><input id="pn" placeholder="مثال: أحمد"></div>
+<div class="f"><label for="pa">المبلغ المقدم</label><input id="pa" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+<button class="btn" id="addP">إضافة شخص</button>
+</div>
+</section>
+<div id="people"></div>
+</div>
+
+<div class="panel" id="p2" hidden>
+<section>
+<h2>مبلغ التوصيل</h2>
+<div class="f" style="max-width:220px"><label for="dl">إجمالي التوصيل</label><input id="dl" type="number" min="0" step="any" inputmode="decimal" placeholder="0"></div>
+<p class="sub" style="margin:8px 0 0">يُوزَّع على الأشخاص بنسبة إجمالي طلبات كل شخص.</p>
+</section>
+<div id="summary"></div>
+</div>
+
+<div class="panel" id="p3" hidden><section id="total"></section></div>
+
+<section><h2>نسخة احتياطية</h2>
+<p class="sub">صدّر بياناتك (البنود والأشخاص والطلبات والتصنيفات) إلى ملف، واستورده لاحقًا في أي نسخة من التطبيق أو أي جهاز.</p>
+<div class="row"><button class="btn" id="bkExp">تصدير البيانات</button>
+<div class="f" style="max-width:320px"><label for="bkFile">استيراد من ملف نسخة احتياطية</label><input id="bkFile" type="file" accept=".json,application/json"></div></div>
+<div class="row" style="margin-top:8px"><button class="btn" id="bkOk" hidden>تأكيد استبدال بياناتي</button></div>
+<div class="err" id="bkmsg" style="color:var(--mute)" role="status"></div></section>
+<button class="btn ghost" id="reset">مسح كل البيانات</button>
+</main>
+
+<script>
+const CATS=["سوبر ماركت","مطاعم","كهرباء","مخبز"];
+let S={items:[],people:[],delivery:0},tab=0,sel={};
+/* إعدادات Firebase: الصق هنا قيم مشروعك (Project settings ← Your apps ← Web app). إذا كانت apiKey فارغة يعمل التطبيق بالحسابات المحلية. */
+const FIREBASE_CONFIG={apiKey:"AIzaSyCFY0ynM1I-b_WofkPvB4z-tn0ZcK9Rh5g",authDomain:"myshopping-20564.firebaseapp.com",projectId:"myshopping-20564",storageBucket:"myshopping-20564.firebasestorage.app",messagingSenderId:"820223827887",appId:"1:820223827887:web:0b7bf894aac26d3afe995a"};
+const CLOUD=!!FIREBASE_CONFIG.apiKey;
+const LEGACY="orders-calc-v2";
+let USER=null;try{USER=localStorage.getItem("orders-session")||null}catch(e){}
+const KEY=USER?"orders-calc-u:"+USER:LEGACY;
+try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(d&&Array.isArray(d.items)&&Array.isArray(d.people))S=d}}catch(e){}
+if(!Array.isArray(S.cats))S.cats=[...CATS];
+S.items.forEach(i=>{i.cat=i.cat||"";if(i.cat&&!S.cats.includes(i.cat))S.cats.push(i.cat)});
+const $=id=>document.getElementById(id);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>(Math.round(n*100)/100).toLocaleString("en-US",{maximumFractionDigits:2});
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}if(CLOUD&&fbUser&&!cloudMute)schedulePush()};
+const num=v=>{const n=parseFloat(v);return isFinite(n)&&n>=0?n:0};
+const item=id=>S.items.find(i=>i.id===id);
+const u=i=>i.unit||"قطعة";
+const lineVal=l=>Math.max(0,l.i.price*l.o.qty-(l.o.disc||0));
+const discOf=iid=>S.people.reduce((a,p)=>a+p.orders.filter(o=>o.iid===iid).reduce((b,o)=>{const it=item(iid);return b+(it?Math.min(o.disc||0,it.price*o.qty):0)},0),0);
+
+function calc(){
+  const per=S.people.map(p=>{
+    const lines=p.orders.map(o=>({o,i:item(o.iid)})).filter(l=>l.i);
+    return {p,lines,sub:lines.reduce((a,l)=>a+lineVal(l),0),disc:lines.reduce((a,l)=>a+Math.min(l.o.disc||0,l.i.price*l.o.qty),0)};
+  });
+  const grand=per.reduce((a,x)=>a+x.sub,0);
+  per.forEach(x=>{
+    x.pct=grand>0?x.sub/grand*100:0;
+    x.share=grand>0?S.delivery*x.sub/grand:0;
+    x.total=x.sub+x.share;
+    x.net=x.total-(x.p.advance||0);
+  });
+  return {per,grand};
+}
+const qtyOf=iid=>S.people.reduce((a,p)=>a+p.orders.filter(o=>o.iid===iid).reduce((b,o)=>b+o.qty,0),0);
+
+function rItems(){
+  if(!S.items.length){$("items").innerHTML='<div class="empty">لا توجد بنود بعد. أضف أول بند من النموذج أعلاه.</div>';return}
+  let tq=0,tv=0;
+  const list=S.items.filter(matchF);
+  $("fcnt").textContent=(fq.trim()||fc!=="*")?`يعرض ${list.length} من ${S.items.length} بند`:"";
+  if(!list.length){$("items").innerHTML='<div class="empty">لا توجد بنود مطابقة للفلتر.</div>';return}
+  const rows=list.map(i=>{const q=qtyOf(i.id),d=discOf(i.id);tq+=q;tv+=q*i.price-d;
+    return `<tr><td><input value="${esc(i.name)}" data-iname="${i.id}" aria-label="اسم البند" style="width:${Math.min(Math.max(i.name.length+2,12),40)}ch"></td><td><select data-icat="${i.id}" aria-label="تصنيف ${esc(i.name)}" style="min-height:34px;padding:4px 8px;width:auto">${catOpts(i.cat)}</select></td><td><input value="${esc(u(i))}" list="units" data-iunit="${i.id}" aria-label="وحدة ${esc(i.name)}" style="width:90px"></td><td class="n"><input type="number" min="0" step="any" inputmode="decimal" value="${i.price}" data-price="${i.id}" aria-label="سعر ${esc(i.name)}"></td><td class="n">${fmt(q)}</td><td class="n">${d?fmt(d):""}</td><td class="n">${fmt(q*i.price-d)}</td><td><button class="x" data-deli="${i.id}" aria-label="حذف ${esc(i.name)}">✕</button></td></tr>`}).join("");
+  $("items").innerHTML=`<div class="wrap"><table><thead><tr><th>البند</th><th>التصنيف</th><th>الوحدة</th><th class="n">سعر الوحدة</th><th class="n">الكمية الإجمالية</th><th class="n">الخصومات</th><th class="n">القيمة</th><th></th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="5">المجموع${(fq.trim()||fc!=="*")?" (حسب الفلتر)":""}</td><td class="n">${fmt(list.reduce((a,i)=>a+discOf(i.id),0))}</td><td class="n">${fmt(tv)}</td><td></td></tr></tfoot></table></div>`;
+}
+
+function rPeople(){
+  const {per}=calc();
+  if(!per.length){$("people").innerHTML='<div class="empty">أضف أول شخص لتسجيل طلباته.</div>';return}
+  $("people").innerHTML=per.map(x=>{
+    const p=x.p,cur=sel[p.id];
+    const opts=S.items.map(i=>`<option value="${i.id}"${i.id===cur?" selected":""}>${esc(i.name)} (${fmt(i.price)} / ${esc(u(i))})</option>`).join("");
+    const add=S.items.length?`<div class="row pad"><div class="f" style="flex-basis:160px"><label>البند</label><select data-sel="${p.id}">${opts}</select></div><div class="f" style="flex-basis:80px"><label>الكمية</label><input type="number" min="0" step="any" inputmode="decimal" value="1" data-q="${p.id}"></div><button class="btn" data-addo="${p.id}">إضافة للطلب</button></div>`:'<div class="empty">أضف بنودًا من نافذة البنود أولًا.</div>';
+    const tbl=x.lines.length?`<div class="wrap"><table><thead><tr><th>البند</th><th>الوحدة</th><th class="n">السعر</th><th class="n">الكمية</th><th class="n">الخصم</th><th class="n">القيمة</th><th></th></tr></thead><tbody>${x.lines.map(l=>`<tr><td>${esc(l.i.name)}</td><td>${esc(u(l.i))}</td><td class="n">${fmt(l.i.price)}</td><td class="n"><input type="number" min="0" step="any" inputmode="decimal" value="${l.o.qty}" data-oq="${p.id}|${l.o.id}" aria-label="كمية ${esc(l.i.name)}"></td><td class="n"><input type="number" min="0" step="any" inputmode="decimal" value="${l.o.disc||""}" placeholder="0" data-od="${p.id}|${l.o.id}" aria-label="خصم ${esc(l.i.name)}"></td><td class="n">${fmt(lineVal(l))}</td><td><button class="x" data-delo="${p.id}|${l.o.id}" aria-label="حذف ${esc(l.i.name)}">✕</button></td></tr>`).join("")}</tbody><tfoot><tr><td colspan="5">إجمالي طلبات ${esc(p.name)}</td><td class="n">${fmt(x.sub)}</td><td></td></tr></tfoot></table></div>`:'<div class="empty">لا توجد طلبات لهذا الشخص بعد.</div>';
+    return `<div class="person"><div class="ph"><span>${esc(p.name)}</span><span><label style="font-weight:400;font-size:.85rem">المقدم <input type="number" min="0" step="any" inputmode="decimal" value="${p.advance||""}" data-adv="${p.id}" style="width:90px;min-height:32px;padding:2px 8px"></label> <button class="x" data-delp="${p.id}" aria-label="حذف ${esc(p.name)}">✕</button></span></div>${tbl}${add}</div>`;
+  }).join("");
+}
+
+function phStyle(c){
+  if(!/^#[0-9a-f]{6}$/i.test(c||""))return "";
+  const n=parseInt(c.slice(1),16),r=n>>16,g=(n>>8)&255,b=n&255;
+  return `background:${c};color:${(0.299*r+0.587*g+0.114*b)/255>0.6?"#14262b":"#fff"}`;
+}
+function sumTable(x){
+  const gs=[...S.cats,""].map(c=>({c,ls:x.lines.filter(l=>l.i.cat===c)})).filter(g=>g.ls.length);
+  if(!gs.length)return '<div class="empty">لا توجد طلبات لهذا الشخص.</div>';
+  const st="background:var(--tint);font-weight:700";
+  return `<div class="wrap"><table><thead><tr><th>البند</th><th class="n">السعر الإجمالي</th></tr></thead><tbody>${gs.map(g=>`<tr><td style="${st}">${esc(g.c||"بدون تصنيف")}</td><td class="n" style="${st}">${fmt(g.ls.reduce((a,l)=>a+lineVal(l),0))}</td></tr>`+g.ls.map(l=>`<tr><td>${esc(l.i.name)}</td><td class="n">${fmt(lineVal(l))}</td></tr>`).join("")).join("")}</tbody></table></div>`;
+}
+function rSummary(){
+  const {per}=calc();
+  if(!per.length){$("summary").innerHTML='<div class="empty">لا يوجد أشخاص بعد.</div>';return}
+  $("summary").innerHTML=per.map(x=>{
+    const n=x.net,lbl=n>0?"الصافي المطلوب دفعه":n<0?"الصافي المسترد له":"الصافي";
+    return `<div class="person"><div class="ph"><span>${esc(x.p.name)} <button class="btn" data-pdfp="${x.p.id}" data-nopdf style="min-height:30px;padding:2px 10px;font-size:.8rem;margin-inline-start:8px">تحميل PDF</button></span><span>${x.lines.length} بند</span></div>${sumTable(x)}<div class="sum">
+    <div><span>إجمالي الطلبات</span><span>${fmt(x.sub)}</span></div>
+    ${x.disc>0?`<div><span>الخصم (محسوب في الإجمالي)</span><span>${fmt(x.disc)}</span></div>`:""}
+    <div><span>حصة التوصيل (${fmt(x.pct)}%)</span><span>${fmt(x.share)}</span></div>
+    <div><span>الإجمالي بعد التوصيل</span><span>${fmt(x.total)}</span></div>
+    <div><span>المبلغ المقدم</span><span>− ${fmt(x.p.advance||0)}</span></div>
+    <div class="net ${n>0?"pos":n<0?"neg":""}"><span>${lbl}</span><span>${fmt(Math.abs(n))}</span></div></div></div>`}).join("");
+}
+
+function totalTable(){
+  const groups=[...S.cats,""].map(c=>({c,its:S.items.filter(i=>i.cat===c&&qtyOf(i.id)>0)})).filter(g=>g.its.length);
+  if(!groups.length)return '<div class="empty" style="padding:4px 0">لا توجد طلبات بعد.</div>';
+  let tot=0;
+  const rows=groups.map(g=>{
+    const sub=g.its.reduce((a,i)=>a+qtyOf(i.id)*i.price-discOf(i.id),0);tot+=sub;
+    const st="background:var(--tint);font-weight:700";
+    return `<tr><td colspan="5" style="${st}">${esc(g.c||"بدون تصنيف")}</td><td class="n" style="${st}">${fmt(sub)}</td></tr>`+
+      g.its.map(i=>{const q=qtyOf(i.id);return `<tr><td>${esc(i.name)}</td><td>${esc(u(i))}</td><td class="n">${fmt(q)}</td><td class="n">${fmt(i.price)}</td><td class="n">${discOf(i.id)?fmt(discOf(i.id)):""}</td><td class="n">${fmt(q*i.price-discOf(i.id))}</td></tr>`}).join("");
+  }).join("");
+  return `<div class="wrap"><table><thead><tr><th>البند</th><th>الوحدة</th><th class="n">الكمية</th><th class="n">سعر الوحدة</th><th class="n">الخصم</th><th class="n">السعر الإجمالي</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><td colspan="5">إجمالي البنود</td><td class="n">${fmt(tot)}</td></tr></tfoot></table></div>`;
+}
+function rTotal(){
+  const {per,grand}=calc();
+  const adv=S.people.reduce((a,p)=>a+(p.advance||0),0);
+  const cats=[...S.cats,""].map(c=>[c||"بدون تصنيف",per.reduce((a,x)=>a+x.lines.filter(l=>l.i.cat===c).reduce((b,l)=>b+lineVal(l),0),0),c]).filter(r=>r[2]!==""||r[1]>0);
+  const tq=S.items.reduce((a,i)=>a+qtyOf(i.id),0);
+  $("total").innerHTML=`<h2>الإجمالي العام</h2><div class="cats">${cats.map(([c,v])=>`<div>${c}<b>${fmt(v)}</b></div>`).join("")}</div>
+  <div class="ln"><span>عدد الأشخاص</span><span>${S.people.length}</span></div>
+  <div class="sub" style="margin:10px 0 4px">جدول البنود حسب التصنيف</div>${totalTable()}<div class="sub" style="margin:10px 0 4px">المبالغ</div>
+  <div class="ln"><span>إجمالي البنود</span><span>${fmt(grand)}</span></div>
+  ${per.reduce((a,x)=>a+x.disc,0)>0?`<div class="ln"><span>منها خصومات</span><span>${fmt(per.reduce((a,x)=>a+x.disc,0))}</span></div>`:""}
+  <div class="ln"><span>التوصيل</span><span>${fmt(S.delivery)}</span></div>
+  <div class="ln"><span>الإجمالي بعد التوصيل</span><span>${fmt(grand+S.delivery)}</span></div>
+  <div class="ln"><span>إجمالي المقدم</span><span>− ${fmt(adv)}</span></div>
+  <div class="ln big"><span>المتبقي</span><span>${fmt(grand+S.delivery-adv)}</span></div>`;
+}
+
+function show(){
+  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-selected",String(+b.dataset.t===tab)));
+  for(let i=0;i<4;i++)$("p"+i).hidden=i!==tab;
+}
+const catOpts=c=>`<option value=""${!c?" selected":""}>بدون تصنيف</option>`+S.cats.map(x=>`<option${x===c?" selected":""}>${esc(x)}</option>`).join("");
+function rCats(){
+  const cur=$("ic").value,had=$("ic").options.length>0;
+  $("ic").innerHTML=catOpts(had&&(cur===""||S.cats.includes(cur))?cur:(S.cats[0]||""));
+  $("catlist").innerHTML=S.cats.length?S.cats.map((c,k)=>`<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input value="${esc(c)}" data-rcat="${k}" aria-label="اسم التصنيف"><span class="tag" style="white-space:nowrap">${S.items.filter(i=>i.cat===c).length} بند</span><button class="x" data-delc="${k}" aria-label="حذف التصنيف ${esc(c)}">✕</button></div>`).join(""):'<div class="empty" style="padding:4px 0">لا توجد تصنيفات. أضف تصنيفًا جديدًا.</div>';
+}
+function all(){rCats();rFilterOpts();rItems();rPeople();rSummary();rTotal();show();save()}
+
+$("tabs").onclick=e=>{const b=e.target.closest("button");if(b){tab=+b.dataset.t;all()}};
+$("addI").onclick=()=>{
+  const e=$("err");e.textContent="";
+  const name=$("in").value.trim(),price=num($("ip").value);
+  if(!name){e.textContent="اكتب اسم البند.";$("in").focus();return}
+  if(!(price>0)){e.textContent="اكتب سعر الوحدة.";$("ip").focus();return}
+  S.items.push({id:uid(),name,price,unit:$("iu").value.trim()||"قطعة",cat:$("ic").value});
+  $("in").value="";$("ip").value="";all();$("in").focus();
+};
+$("addP").onclick=()=>{
+  const n=$("pn").value.trim();if(!n){$("pn").focus();return}
+  S.people.push({id:uid(),name:n,advance:num($("pa").value),orders:[]});
+  $("pn").value="";$("pa").value="";all();$("pn").focus();
+};
+$("pn").onkeydown=e=>{if(e.key==="Enter")$("addP").click()};
+$("addC").onclick=()=>{const n=$("nc").value.trim();if(!n){$("nc").focus();return}if(!S.cats.includes(n))S.cats.push(n);$("nc").value="";all();$("nc").focus()};
+$("nc").onkeydown=e=>{if(e.key==="Enter")$("addC").click()};
+const PDFJS="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+let pdfReady=null;
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement("script");s.src=src;s.onload=res;s.onerror=()=>rej(new Error("load"));document.head.appendChild(s)})}
+function pdfLib(){
+  if(!pdfReady)pdfReady=(async()=>{
+    if(!window.pdfjsLib)await loadScript(PDFJS+"pdf.min.js");
+    if(!window.pdfjsWorker)await loadScript(PDFJS+"pdf.worker.min.js");
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS+"pdf.worker.min.js";
+    return window.pdfjsLib;
+  })().catch(e=>{pdfReady=null;throw e});
+  return pdfReady;
+}
+async function pdfText(file){
+  const lib=await pdfLib();
+  const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const out=[],isNum=t=>/^[\d\u0660-\u0669.,\u066B]+$/.test(t);
+  for(let p=1;p<=Math.min(doc.numPages,30);p++){
+    const pg=await doc.getPage(p),c=await pg.getTextContent(),rows=[];
+    c.items.forEach(it=>{
+      const t=(it.str||"").trim();if(!t)return;
+      const y=Math.round(it.transform[5]);
+      let r=rows.find(r=>Math.abs(r.y-y)<=3);
+      if(!r){r={y,cells:[]};rows.push(r)}
+      r.cells.push({x:it.transform[4],t});
+    });
+    rows.sort((a,b)=>b.y-a.y).forEach(r=>{
+      const rtl=/[\u0600-\u06FF]/.test(r.cells.map(c=>c.t).join(""));
+      const cs=r.cells.sort((a,b)=>rtl?b.x-a.x:a.x-b.x);
+      out.push([...cs.filter(c=>!isNum(c.t)),...cs.filter(c=>isNum(c.t))].map(c=>c.t).join("\t"));
+    });
+  }
+  return out.join("\n");
+}
+function itemsPrompt(src){
+  return "هذا نص مستخرج من ملف PDF (قائمة أسعار أو فاتورة). استخرج البنود وأسعار الوحدة منه. اكتب كل بند في سطر واحد بالصيغة: الاسم، السعر، الوحدة، التصنيف. السعر هو سعر الوحدة الواحدة وليس إجمالي السطر، فإذا ظهرت كمية وإجمالي فاقسم الإجمالي على الكمية. التصنيف اختياري، ولا تكتبه إلا إذا كان واحدًا من هذه فقط: "+S.cats.join("، ")+". استخدم الفاصلة العربية ، بين الحقول، وأرقامًا إنجليزية للسعر بدون رمز العملة. تجاهل الإجماليات والضرائب والتوصيل والخصومات. لا تكتب أي شرح ولا ترقيم، فقط الأسطر.\n\nالنص:\n"+src;
+}
+$("pdfGo").onclick=async()=>{
+  const f=$("pdf").files[0],m=$("pdfmsg");
+  if(!f){m.textContent="اختر ملف PDF أولًا.";return}
+  if(f.size>15*1024*1024){m.textContent="الملف كبير جدًا. اختر ملفًا أصغر من 15 ميجابايت.";return}
+  $("pdfGo").disabled=true;m.textContent="جارٍ قراءة الملف...";
+  try{
+    const raw=await pdfText(f);
+    if(raw.replace(/\s/g,"").length<5){m.textContent="لا يوجد نص في الملف، ربما هو صور ممسوحة. حوّل صفحاته إلى صور واستخدم الاستخراج من صورة.";return}
+    let text=raw,note="هذه النصوص كما قُرئت من الملف. رتّبها بصيغة: الاسم، السعر، الوحدة، التصنيف، ثم اضغط إضافة للجدول.";
+    let sm=null;try{sm=window.claude&&await claude.use("sample")}catch(e){}
+    if(sm){
+      m.textContent="جارٍ ترتيب البنود...";
+      try{const r=await sm(itemsPrompt(raw.slice(0,60000)),{cache:false});text=r.text.trim();note="راجع البنود وعدّلها إن لزم، ثم اضغط إضافة للجدول."}catch(e){}
+    }
+    $("pdftxt").value=text;$("pdfout").hidden=false;m.textContent=note;
+  }catch(e){
+    m.textContent="تعذّرت قراءة ملف PDF. تأكد أنه غير محمي بكلمة مرور وأن الإنترنت متصل.";
+  }finally{$("pdfGo").disabled=false}
+};
+$("pdfAdd").onclick=()=>{
+  const r=applyItems($("pdftxt").value);
+  $("pdfmsg").textContent=r.n?`تمت إضافة ${r.add} بند وتحديث ${r.upd} بند`+(r.bad?`، وتجاهلت ${r.bad} سطرًا بلا سعر صالح.`:"."):"لا توجد بنود صالحة للإضافة. تأكد أن كل سطر يحتوي على الاسم ثم السعر.";
+  if(r.n){$("pdfout").hidden=true;$("pdftxt").value="";$("pdf").value=""}
+};
+const CDN="https://cdnjs.cloudflare.com/ajax/libs/";
+function toRgb(c){
+  if(/^rgb/.test(c))return c;
+  const cx=document.createElement("canvas");cx.width=cx.height=1;const g=cx.getContext("2d");g.fillStyle=c;g.fillRect(0,0,1,1);
+  const x=g.getImageData(0,0,1,1).data;return `rgb(${x[0]},${x[1]},${x[2]})`;
+}
+async function exportPdf(pid,btn){
+  const p=S.people.find(p=>p.id===pid),card=btn.closest(".person");if(!p||!card)return;
+  const old=btn.textContent;btn.disabled=true;btn.textContent="جارٍ التجهيز...";
+  let msg=old;
+  try{
+    if(!window.html2canvas)await loadScript(CDN+"html2canvas/1.4.1/html2canvas.min.js");
+    if(!window.jspdf)await loadScript(CDN+"jspdf/2.5.1/jspdf.umd.min.js");
+    try{await document.fonts.ready}catch(e){}
+    const cv=await html2canvas(card,{scale:2,backgroundColor:"#ffffff",ignoreElements:el=>el.hasAttribute&&el.hasAttribute("data-nopdf"),onclone:d=>{
+      d.documentElement.setAttribute("data-theme","light");
+      const v=d.defaultView;
+      d.querySelectorAll(".ph").forEach(e=>{e.style.background=toRgb(v.getComputedStyle(e).backgroundColor)});
+    }});
+    const pdf=new window.jspdf.jsPDF({unit:"mm",format:"a4"}),m=10,w=210-2*m,pageH=297-2*m;
+    const imgH=cv.height*w/cv.width;
+    if(imgH<=pageH)pdf.addImage(cv.toDataURL("image/jpeg",0.92),"JPEG",m,m,w,imgH);
+    else{
+      const sliceH=Math.floor(pageH*cv.width/w);
+      for(let y=0,pg=0;y<cv.height;y+=sliceH,pg++){
+        const c2=document.createElement("canvas");c2.width=cv.width;c2.height=Math.min(sliceH,cv.height-y);
+        c2.getContext("2d").drawImage(cv,0,y,cv.width,c2.height,0,0,cv.width,c2.height);
+        if(pg)pdf.addPage();
+        pdf.addImage(c2.toDataURL("image/jpeg",0.92),"JPEG",m,m,w,c2.height*w/cv.width);
+      }
+    }
+    await saveFile("ملخص-"+p.name.replace(/[\\/:*?"<>|]/g,"")+".pdf",pdf.output("blob"));
+  }catch(e){msg="تعذّر التحميل، حاول مرة أخرى"}
+  btn.disabled=false;btn.textContent=msg;
+  if(msg!==old)setTimeout(()=>{btn.textContent=old},3000);
+}
+let fq="",fc="*";
+const nz=s=>String(s).toLowerCase().replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي");
+function matchF(i){
+  const q=nz(fq.trim());
+  if(q&&!(nz(i.name).includes(q)||nz(u(i)).includes(q)))return false;
+  return fc==="*"||i.cat===fc;
+}
+function rFilterOpts(){
+  const s=$("fc");
+  if(fc!=="*"&&fc!==""&&!S.cats.includes(fc))fc="*";
+  s.innerHTML='<option value="*">كل التصنيفات</option><option value="">بدون تصنيف</option>'+S.cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join("");
+  s.value=fc;
+}
+$("fq").oninput=e=>{fq=e.target.value;rItems()};
+$("fc").onchange=e=>{fc=e.target.value;rItems()};
+$("fclr").onclick=()=>{fq="";fc="*";$("fq").value="";$("fc").value="*";rItems()};
+const ACC="orders-accounts";
+const getAcc=()=>{try{return JSON.parse(localStorage.getItem(ACC)||"{}")||{}}catch(e){return{}}};
+const hex=u8=>[...u8].map(b=>b.toString(16).padStart(2,"0")).join("");
+const unhex=s=>new Uint8Array(s.match(/../g).map(h=>parseInt(h,16)));
+async function hashPw(pw,salt){
+  const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveBits"]);
+  return hex(new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",salt,iterations:150000,hash:"SHA-256"},k,256)));
+}
+let amode="login";
+function setMode(m){
+  amode=m;$("ac").hidden=m!=="reg";$("asub").textContent=m==="reg"?"إنشاء الحساب":"دخول";
+  document.querySelectorAll("#atabs button").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.am===m)));
+  $("aforgot").hidden=!(CLOUD&&m==="login");
+  $("aerr").textContent="";$("ap").autocomplete=m==="reg"?"new-password":"current-password";
+}
+$("atabs").onclick=e=>{const b=e.target.closest("button");if(b)setMode(b.dataset.am)};
+$("aform").onsubmit=async e=>{
+  e.preventDefault();
+  const em=$("ae").value.trim().toLowerCase(),pw=$("ap").value,er=$("aerr");er.textContent="";
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){er.textContent="اكتب بريدًا إلكترونيًا صحيحًا.";return}
+  if(pw.length<6){er.textContent="كلمة المرور لا تقل عن 6 أحرف.";return}
+  if(CLOUD){await cloudAuth(em,pw);return}
+  if(!(window.crypto&&crypto.subtle)){er.textContent="المتصفح لا يدعم التشفير المطلوب. استخدم متصفحًا حديثًا.";return}
+  const acc=getAcc(),btn=$("asub");btn.disabled=true;
+  try{
+    if(amode==="reg"){
+      if(acc[em]){er.textContent="هذا البريد مسجّل من قبل. سجّل الدخول.";return}
+      if(pw!==$("ap2").value){er.textContent="كلمتا المرور غير متطابقتين.";return}
+      const first=!Object.keys(acc).length,salt=crypto.getRandomValues(new Uint8Array(16));
+      acc[em]={s:hex(salt),h:await hashPw(pw,salt)};
+      localStorage.setItem(ACC,JSON.stringify(acc));
+      const lg=localStorage.getItem(LEGACY);
+      if(first&&lg&&!localStorage.getItem("orders-calc-u:"+em))localStorage.setItem("orders-calc-u:"+em,lg);
+    }else{
+      const a=acc[em];
+      if(!a||(await hashPw(pw,unhex(a.s)))!==a.h){er.textContent="البريد أو كلمة المرور غير صحيحة.";return}
+    }
+    localStorage.setItem("orders-session",em);
+    location.reload();
+  }catch(x){er.textContent="تعذّر إكمال العملية. تأكد من سماح المتصفح بحفظ البيانات."}
+  finally{btn.disabled=false}
+};
+if(!USER){
+  $("auth").hidden=false;document.querySelector("main").inert=true;
+  setTimeout(()=>{try{$("ae").focus()}catch(e){}},50);
+}else{
+  $("who").innerHTML=`${CLOUD?'<span id="sync" style="font-size:.8rem"></span> ':""}<bdi dir="ltr">${esc(USER)}</bdi> <button class="btn ghost" id="logout" style="min-height:32px;padding:2px 10px">تسجيل الخروج</button>`;
+  $("logout").onclick=async()=>{try{localStorage.removeItem("orders-session")}catch(e){}try{if(CLOUD&&fb)await fb.auth().signOut()}catch(e){}location.reload()};
+}
+let fb=null,fbUser=null,pushT=null,cloudMute=false;
+const FBV="https://cdnjs.cloudflare.com/ajax/libs/firebase/10.12.2/";
+async function fbReady(){
+  if(fb)return fb;
+  await loadScript(FBV+"firebase-app-compat.min.js");
+  await Promise.all([loadScript(FBV+"firebase-auth-compat.min.js"),loadScript(FBV+"firebase-firestore-compat.min.js")]);
+  window.firebase.initializeApp(FIREBASE_CONFIG);
+  fb=window.firebase;return fb;
+}
+function fbErr(x){
+  const m={"auth/invalid-email":"البريد الإلكتروني غير صحيح.","auth/missing-password":"اكتب كلمة المرور.","auth/user-not-found":"البريد أو كلمة المرور غير صحيحة.","auth/wrong-password":"البريد أو كلمة المرور غير صحيحة.","auth/invalid-credential":"البريد أو كلمة المرور غير صحيحة.","auth/email-already-in-use":"هذا البريد مسجّل من قبل. سجّل الدخول.","auth/weak-password":"كلمة المرور ضعيفة، استخدم 6 أحرف على الأقل.","auth/too-many-requests":"محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.","auth/network-request-failed":"تعذّر الاتصال بالإنترنت.","auth/operation-not-allowed":"تسجيل الدخول بالبريد غير مفعّل في مشروع Firebase.","auth/unauthorized-domain":"هذا النطاق غير مضاف في Authorized domains بإعدادات Firebase."};
+  return m[(x&&x.code)||""]||"تعذّر الاتصال بالخدمة. تأكد من الإنترنت ومن إعدادات Firebase.";
+}
+async function cloudAuth(em,pw){
+  const er=$("aerr"),btn=$("asub");er.style.color="";btn.disabled=true;
+  try{
+    await fbReady();
+    if(amode==="reg"){
+      if(pw!==$("ap2").value){er.textContent="كلمتا المرور غير متطابقتين.";return}
+      await fb.auth().createUserWithEmailAndPassword(em,pw);
+    }else await fb.auth().signInWithEmailAndPassword(em,pw);
+  }catch(x){er.textContent=fbErr(x)}
+  finally{btn.disabled=false}
+}
+function setSync(t){const e=$("sync");if(e)e.textContent=t}
+function schedulePush(){clearTimeout(pushT);setSync("جارٍ الحفظ...");pushT=setTimeout(pushCloud,1200)}
+async function pushCloud(){
+  if(!fbUser)return;
+  try{
+    await fb.firestore().collection("users").doc(fbUser.uid).set({email:fbUser.email,data:JSON.stringify(S),updated:fb.firestore.FieldValue.serverTimestamp()});
+    setSync("تم الحفظ في السحابة");
+  }catch(e){setSync("تعذّر الحفظ في السحابة")}
+}
+function applyState(d){
+  cloudMute=true;
+  S=d;if(!Array.isArray(S.cats))S.cats=[...CATS];
+  S.items.forEach(i=>{i.cat=i.cat||"";i.unit=i.unit||"قطعة";if(i.cat&&!S.cats.includes(i.cat))S.cats.push(i.cat)});
+  S.people.forEach(p=>{if(!Array.isArray(p.orders))p.orders=[]});
+  S.delivery=+S.delivery>0?+S.delivery:0;sel={};$("dl").value=S.delivery||"";
+  all();cloudMute=false;
+}
+async function pullCloud(){
+  setSync("جارٍ المزامنة...");
+  try{
+    const snap=await fb.firestore().collection("users").doc(fbUser.uid).get();
+    if(snap.exists&&snap.data().data){
+      const d=JSON.parse(snap.data().data);
+      if(d&&Array.isArray(d.items)&&Array.isArray(d.people))applyState(d);
+      setSync("تمت المزامنة");
+    }else await pushCloud();
+  }catch(e){setSync("تعذّرت المزامنة")}
+}
+async function cloudStart(){
+  $("anote").textContent="حسابك محفوظ على السحابة، وبياناتك تتزامن بين أجهزتك.";
+  $("aforgot").hidden=false;
+  try{await fbReady()}catch(e){$("aerr").textContent="تعذّر تحميل خدمة Firebase. تأكد من الإنترنت.";return}
+  fb.auth().onAuthStateChanged(async u=>{
+    if(!u){
+      if(USER){try{localStorage.removeItem("orders-session")}catch(e){}location.reload()}
+      return;
+    }
+    fbUser=u;
+    if(USER!==u.email.toLowerCase()){try{localStorage.setItem("orders-session",u.email.toLowerCase())}catch(e){}location.reload();return}
+    await pullCloud();
+  });
+}
+$("aforgot").onclick=async()=>{
+  const em=$("ae").value.trim().toLowerCase(),er=$("aerr");er.style.color="";er.textContent="";
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)){er.textContent="اكتب بريدك الإلكتروني أولًا ثم اضغط نسيت كلمة المرور.";return}
+  try{await fbReady();await fb.auth().sendPasswordResetEmail(em);er.style.color="var(--mute)";er.textContent="أرسلنا رابط إعادة تعيين كلمة المرور إلى بريدك إن كان مسجّلًا."}
+  catch(x){er.textContent=fbErr(x)}
+};
+if(CLOUD)cloudStart();
+let bkPending=null;
+async function saveFile(name,text){
+  let dl=null;try{dl=window.claude&&await claude.use("downloads")}catch(e){}
+  if(dl){await dl.save({filename:name,data:text});return}
+  const url=URL.createObjectURL((text instanceof Blob?text:new Blob([text],{type:"application/json"}))),a=document.createElement("a");
+  a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$("bkExp").onclick=async()=>{
+  const m=$("bkmsg"),d=new Date().toISOString().slice(0,10);
+  try{
+    await saveFile(`orders-backup-${d}.json`,JSON.stringify({app:"orders-calc",version:2,exported:new Date().toISOString(),data:S},null,1));
+    m.textContent="تم تجهيز ملف النسخة الاحتياطية.";
+  }catch(e){m.textContent="لم يُحفظ الملف. حاول مرة أخرى."}
+};
+$("bkFile").onchange=e=>{
+  const f=e.target.files[0],m=$("bkmsg");bkPending=null;$("bkOk").hidden=true;if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      const o=JSON.parse(String(r.result)),d=o&&o.data?o.data:o;
+      if(!d||!Array.isArray(d.items)||!Array.isArray(d.people))throw 0;
+      bkPending=d;$("bkOk").hidden=false;
+      m.textContent=`الملف يحتوي ${d.items.length} بند و${d.people.length} شخص. اضغط تأكيد لاستبدال بياناتك الحالية بها.`;
+    }catch(x){m.textContent="هذا الملف ليس نسخة احتياطية صالحة لهذا التطبيق."}
+  };
+  r.onerror=()=>{m.textContent="تعذّرت قراءة الملف."};
+  r.readAsText(f,"UTF-8");
+};
+$("bkOk").onclick=()=>{
+  if(!bkPending)return;
+  const d=bkPending;bkPending=null;
+  const items=d.items.filter(i=>i&&i.id&&i.name&&isFinite(+i.price)).map(i=>({id:String(i.id),name:String(i.name),price:+i.price||0,unit:i.unit?String(i.unit):"قطعة",cat:i.cat?String(i.cat):""}));
+  const ids=new Set(items.map(i=>i.id));
+  const people=d.people.filter(p=>p&&p.id&&p.name).map(p=>({id:String(p.id),name:String(p.name),advance:+p.advance||0,color:p.color?String(p.color):"",orders:(Array.isArray(p.orders)?p.orders:[]).filter(o=>o&&o.id&&ids.has(String(o.iid))&&+o.qty>0).map(o=>({id:String(o.id),iid:String(o.iid),qty:+o.qty,disc:+o.disc>0?+o.disc:0}))}));
+  const cats=Array.isArray(d.cats)?d.cats.map(String):[...CATS];
+  items.forEach(i=>{if(i.cat&&!cats.includes(i.cat))cats.push(i.cat)});
+  S={items,people,delivery:+d.delivery>0?+d.delivery:0,cats};sel={};
+  $("dl").value=S.delivery||"";$("bkOk").hidden=true;$("bkFile").value="";all();
+  $("bkmsg").textContent="تم استرجاع البيانات.";
+};
+function applyItems(txt){
+  const {out,bad}=parseItems(txt);let add=0,upd=0;
+  out.forEach(n=>{
+    const ex=S.items.find(i=>i.name===n.name&&u(i)===n.unit);
+    if(ex){ex.price=n.price;if(n.cat)ex.cat=n.cat;upd++}
+    else{S.items.push({id:uid(),name:n.name,price:n.price,unit:n.unit,cat:n.cat||(S.cats[0]||"")});add++}
+  });
+  all();return {add,upd,bad,n:out.length};
+}
+(async()=>{
+  let sample=null;
+  try{sample=window.claude&&await claude.use("sample")}catch(e){}
+  if(!sample)return;
+  let lim=null;try{lim=await sample.limits()}catch(e){}
+  if(!lim||!lim.images)return;
+  try{$("im").accept=lim.images.mediaTypes.join(",")}catch(e){}
+  $("imgsec").hidden=false;
+  $("imgGo").onclick=async()=>{
+    const f=$("im").files[0],m=$("imgmsg");
+    if(!f){m.textContent="اختر صورة أولًا.";return}
+    if(f.size>lim.images.maxInputBytes){m.textContent="الصورة كبيرة جدًا. اختر صورة أصغر.";return}
+    const P="استخرج البنود وأسعار الوحدة من هذه الصورة (قائمة أسعار أو فاتورة أو منيو). اكتب كل بند في سطر واحد بالصيغة: الاسم، السعر، الوحدة، التصنيف. السعر هو سعر الوحدة الواحدة وليس إجمالي السطر، فإذا ظهرت كمية وإجمالي فاقسم الإجمالي على الكمية. التصنيف اختياري، ولا تكتبه إلا إذا كان واحدًا من هذه فقط: "+S.cats.join("، ")+". استخدم الفاصلة العربية ، بين الحقول، وأرقامًا إنجليزية للسعر بدون رمز العملة. تجاهل الإجماليات والضرائب والتوصيل والخصومات. لا تكتب أي شرح ولا ترقيم، فقط الأسطر.";
+    $("imgGo").disabled=true;m.textContent="جارٍ قراءة الصورة...";
+    try{
+      const {text}=await sample(P,{images:[f],cache:false});
+      $("imgtxt").value=text.trim();$("imgout").hidden=false;
+      m.textContent="راجع البنود وعدّلها إن لزم، ثم اضغط إضافة للجدول.";
+    }catch(e){
+      m.textContent=e.code==="not_granted"?"لم يُسمح باستخدام Claude لقراءة الصورة.":e.code==="rate_limited"?"تم الوصول إلى حد الاستخدام. حاول لاحقًا.":e.code==="image_rejected"?"تعذّرت قراءة الصورة. جرّب صورة أخرى.":"تعذّر استخراج البنود. حاول مرة أخرى.";
+    }
+    $("imgGo").disabled=false;
+  };
+  $("imgAdd").onclick=()=>{
+    const r=applyItems($("imgtxt").value);
+    $("imgmsg").textContent=r.n?`تمت إضافة ${r.add} بند وتحديث ${r.upd} بند`+(r.bad?`، وتجاهلت ${r.bad} سطرًا بلا سعر صالح.`:"."):"لا توجد بنود صالحة للإضافة. تأكد أن كل سطر يحتوي على الاسم ثم السعر.";
+    if(r.n){$("imgout").hidden=true;$("imgtxt").value="";$("im").value=""}
+  };
+})();
+$("dl").value=S.delivery||"";
+function parseItems(txt){
+  const out=[];let bad=0;
+  txt.replace(/^\uFEFF/,"").split(/\r?\n/).forEach(line=>{
+    line=line.trim();if(!line)return;
+    const parts=line.split(/\t|;|\||،|,|\s-\s/).map(s=>s.trim()).filter(Boolean);
+    const name=parts[0];let price=null,unit="",cat="";
+    parts.slice(1).forEach(s=>{
+      const t=s.replace(/[\u0660-\u0669]/g,c=>c.charCodeAt(0)-1632).replace(/\u066B/g,".");
+      if(price===null&&/^\d+(\.\d+)?$/.test(t))price=parseFloat(t);
+      else if(S.cats.includes(s))cat=s;
+      else if(!unit)unit=s;
+    });
+    if(!name||!(price>0)){bad++;return}
+    out.push({name,price,unit:unit||"قطعة",cat});
+  });
+  return {out,bad};
+}
+$("fi").onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{
+    const {out,bad}=parseItems(String(r.result));
+    let add=0,upd=0;
+    out.forEach(n=>{
+      const ex=S.items.find(i=>i.name===n.name&&u(i)===n.unit);
+      if(ex){ex.price=n.price;if(n.cat)ex.cat=n.cat;upd++}
+      else{S.items.push({id:uid(),name:n.name,price:n.price,unit:n.unit,cat:n.cat||(S.cats[0]||"")});add++}
+    });
+    all();
+    $("imsg").textContent=out.length?`تمت إضافة ${add} بند وتحديث ${upd} بند`+(bad?`، وتجاهلت ${bad} سطرًا بلا سعر صالح.`:"."):"لم أجد بنودًا صالحة. تأكد أن كل سطر يحتوي على الاسم ثم السعر.";
+    e.target.value="";
+  };
+  r.onerror=()=>{$("imsg").textContent="تعذّرت قراءة الملف."};
+  r.readAsText(f,"UTF-8");
+};
+$("dl").oninput=e=>{S.delivery=num(e.target.value);rSummary();rTotal();save()};
+
+document.addEventListener("change",e=>{
+  const t=e.target,d=t.dataset,P=id=>S.people.find(p=>p.id===id);
+  if(d.price){const i=item(d.price);if(i){i.price=num(t.value);all()}}
+  else if(d.adv){const p=P(d.adv);if(p){p.advance=num(t.value);all()}}
+  else if(d.od){const[pid,oid]=d.od.split("|"),p=P(pid),o=p&&p.orders.find(o=>o.id===oid),it=o&&item(o.iid);if(o&&it){o.disc=Math.min(num(t.value),it.price*o.qty);all()}}
+  else if(d.pcolor){const p=P(d.pcolor);if(p){p.color=/^#[0-9a-f]{6}$/i.test(t.value)?t.value:"";all()}}
+  else if(d.iname){const i=item(d.iname),n=t.value.trim();if(i&&n)i.name=n;all()}
+  else if(d.iunit){const i=item(d.iunit),n=t.value.trim();if(i)i.unit=n||"قطعة";all()}
+  else if(d.icat){const i=item(d.icat);if(i){i.cat=t.value;all()}}
+  else if(d.rcat!==undefined){const k=+d.rcat,old=S.cats[k],n=t.value.trim();if(n&&n!==old&&!S.cats.includes(n)){S.items.forEach(i=>{if(i.cat===old)i.cat=n});S.cats[k]=n}all()}
+  else if(d.sel){sel[d.sel]=t.value}
+  else if(d.oq){const[pid,oid]=d.oq.split("|"),p=P(pid),o=p&&p.orders.find(o=>o.id===oid);if(o){o.qty=num(t.value);if(!(o.qty>0))p.orders=p.orders.filter(x=>x.id!==oid);all()}}
+});
+document.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const d=b.dataset,P=id=>S.people.find(p=>p.id===id);
+  if(d.delp){const p=P(d.delp);if(p&&confirm("حذف "+p.name+" وكل طلباته؟")){S.people=S.people.filter(x=>x!==p);all()}}
+  else if(d.deli){const i=item(d.deli);if(i&&confirm("حذف البند "+i.name+" من كل الطلبات؟")){S.items=S.items.filter(x=>x!==i);S.people.forEach(p=>p.orders=p.orders.filter(o=>o.iid!==i.id));all()}}
+  else if(d.addo){
+    const card=b.closest(".person"),p=P(d.addo),iid=card.querySelector("select").value,qty=num(card.querySelector("[data-q]").value);
+    if(!p||!iid||!(qty>0))return;
+    const ex=p.orders.find(o=>o.iid===iid);
+    if(ex)ex.qty+=qty;else p.orders.push({id:uid(),iid,qty});
+    sel[p.id]=iid;all();
+  }
+  else if(d.delo){const[pid,oid]=d.delo.split("|"),p=P(pid);if(p){p.orders=p.orders.filter(o=>o.id!==oid);all()}}
+  else if(d.delc!==undefined){const k=+d.delc,c=S.cats[k];S.cats.splice(k,1);S.items.forEach(i=>{if(i.cat===c)i.cat=""});all()}
+  else if(d.pdfp){exportPdf(d.pdfp,b)}
+});
+$("reset").onclick=()=>{if(confirm("مسح كل البنود والأشخاص؟")){S={items:[],people:[],delivery:0,cats:[...CATS]};sel={};$("dl").value="";all()}};
+all();
+</script>
+</body>
+</html>
