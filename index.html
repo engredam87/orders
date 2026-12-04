@@ -68,6 +68,7 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 .row-action{width:30px;height:30px;border:none;border-radius:6px;cursor:pointer;font-size:13px;margin:0 2px}
 .row-action.edit{background:#f39c12;color:white}
 .row-action.del{background:#e74c3c;color:white}
+.row-action.add-to-cart{background:#27ae60;color:white;width:34px;height:34px;font-size:16px;border-radius:8px}
 
 .cell-btn{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:bold;border:2px dashed transparent;cursor:pointer;transition:0.15s;background:transparent;color:#333;font-family:inherit;text-align:right;max-width:100%}
 .cell-btn:hover{background:#f5f7fb;border-color:#e0e0e0}
@@ -660,6 +661,8 @@ function getDefaults(){return[
 {id:3,name:'سماعات لاسلكية',desc:'بلوتوث 5.0',price:250,discount:10,unit:'حبة',cat:'إلكترونيات',emoji:'🎧'},
 {id:4,name:'ساعة ذكية',desc:'مقاومة للماء',price:450,discount:0,unit:'حبة',cat:'إلكترونيات',emoji:'⌚'}]}
 
+let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false;
+const ADMIN_EMAIL='engreda10@yahoo.com';
 let products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||getDefaults();
 let cart=JSON.parse(localStorage.getItem(LS_CART))||[];
 let customers=JSON.parse(localStorage.getItem(LS_CUSTOMERS))||[];
@@ -976,6 +979,7 @@ const FIELD_CONFIG={
   cat:{title:'🏷️ تعديل التصنيف',label:'التصنيف',type:'text',placeholder:'مثال: سوبر ماركت',showChips:true}
 };
 function openCellEdit(id,field){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('التعديل متاح للمدير فقط',true);
   const p=products.find(x=>x.id===id);if(!p)return;
   cellEditCtx={id,field};
   const cfg=FIELD_CONFIG[field];if(!cfg)return;
@@ -1001,6 +1005,7 @@ function openCellEdit(id,field){
 }
 function closeCellEdit(){document.getElementById('cellEditModal').classList.remove('active');cellEditCtx=null}
 function saveCellEdit(){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('التعديل متاح للمدير فقط',true);
   if(!cellEditCtx)return;
   const{id,field}=cellEditCtx;
   const p=products.find(x=>x.id===id);if(!p)return;
@@ -1012,6 +1017,7 @@ function saveCellEdit(){
   saveProducts();closeCellEdit();renderItems();toast('✅ تم الحفظ');
 }
 function clearCellEdit(){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('التعديل متاح للمدير فقط',true);
   if(!cellEditCtx)return;
   const{id,field}=cellEditCtx;
   const p=products.find(x=>x.id===id);if(!p)return;
@@ -1071,6 +1077,7 @@ function renderDatalists(){
 
 function renderItems(){
   renderFilterBar();renderDatalists();
+  const isAdmin=isAdminAccount(cloudAuth&&cloudAuth.currentUser);
   const list=document.getElementById('itemsList');
   const filtered=applyFilterAndSort();
   if(products.length===0){
@@ -1092,7 +1099,7 @@ function renderItems(){
           <th class="${sortCls('discount')}" onclick="setSort('discount')">الخصم <span class="sort-icon">${sortIcon('discount')}</span></th>
           <th class="${sortCls('cat')}" onclick="setSort('cat')">التصنيف <span class="sort-icon">${sortIcon('cat')}</span></th>
           <th class="col-total ${sortCls('total')}" onclick="setSort('total')">السعر الإجمالي <span class="sort-icon">${sortIcon('total')}</span></th>
-          <th class="col-actions">إجراءات</th>
+          <th class="col-actions">${isAdmin?'إجراءات الإدارة':'السلة'}</th>
         </tr></thead>
         <tbody>
           ${filtered.map(p=>{
@@ -1100,20 +1107,19 @@ function renderItems(){
             const finalP=effPrice(p);
             return `<tr>
               <td class="col-name">
-                <button class="cell-btn name-cell-btn" onclick="openCellEdit(${p.id},'name')">
+                <div class="cell-btn name-cell-btn" ${isAdmin?`onclick="openCellEdit(${p.id},'name')"`:''}>
                   <span class="name-emoji">${p.emoji||'📦'}</span>
                   <span class="name-text">${esc(p.name)}</span>
-                  <span class="edit-icon">✏️</span>
-                </button>
+                  ${isAdmin?'<span class="edit-icon">✏️</span>':''}
+                </div>
               </td>
-              <td>${p.unit?`<button class="cell-btn unit-cell" onclick="openCellEdit(${p.id},'unit')">📏 ${esc(p.unit)}</button>`:`<button class="cell-btn empty-cell" onclick="openCellEdit(${p.id},'unit')">+ وحدة</button>`}</td>
-              <td><button class="cell-btn price-cell" onclick="openCellEdit(${p.id},'price')">💰 ${p.price}</button></td>
-              <td>${d>0?`<button class="cell-btn disc-cell-active" onclick="openCellEdit(${p.id},'discount')">🔥 ${d}%</button>`:`<button class="cell-btn disc-cell-empty" onclick="openCellEdit(${p.id},'discount')">+ خصم</button>`}</td>
-              <td>${p.cat?`<button class="cell-btn cat-cell" onclick="openCellEdit(${p.id},'cat')">🏷️ ${esc(p.cat)}</button>`:`<button class="cell-btn empty-cell" onclick="openCellEdit(${p.id},'cat')">+ تصنيف</button>`}</td>
+              <td>${isAdmin?(p.unit?`<button class="cell-btn unit-cell" onclick="openCellEdit(${p.id},'unit')">📏 ${esc(p.unit)}</button>`:`<button class="cell-btn empty-cell" onclick="openCellEdit(${p.id},'unit')">+ وحدة</button>`):(p.unit?'📏 '+esc(p.unit):'—')}</td>
+              <td>${isAdmin?`<button class="cell-btn price-cell" onclick="openCellEdit(${p.id},'price')">💰 ${p.price}</button>`:`💰 ${p.price}`}</td>
+              <td>${d>0?(isAdmin?`<button class="cell-btn disc-cell-active" onclick="openCellEdit(${p.id},'discount')">🔥 ${d}%</button>`:`🔥 ${d}%`):(isAdmin?`<button class="cell-btn disc-cell-empty" onclick="openCellEdit(${p.id},'discount')">+ خصم</button>`:'—')}</td>
+              <td>${isAdmin?(p.cat?`<button class="cell-btn cat-cell" onclick="openCellEdit(${p.id},'cat')">🏷️ ${esc(p.cat)}</button>`:`<button class="cell-btn empty-cell" onclick="openCellEdit(${p.id},'cat')">+ تصنيف</button>`):(p.cat?'🏷️ '+esc(p.cat):'—')}</td>
               <td class="col-total">${d>0?`<span class="old-price">${p.price}</span>`:''}${finalP} ${CURRENCY}</td>
               <td class="col-actions">
-                <button class="row-action edit" onclick="editItem(${p.id})">✏️</button>
-                <button class="row-action del" onclick="deleteItem(${p.id})">🗑️</button>
+                ${isAdmin?`<button class="row-action edit" onclick="editItem(${p.id})" title="تعديل">✏️</button><button class="row-action del" onclick="deleteItem(${p.id})" title="حذف">🗑️</button>`:`<button class="row-action add-to-cart" onclick="addProductToCart(${p.id})" title="إضافة إلى السلة" aria-label="إضافة إلى السلة">🛒</button>`}
               </td>
             </tr>`;
           }).join('')}
@@ -1126,23 +1132,18 @@ function renderItems(){
         const d=parseFloat(p.discount)||0;
         const finalP=effPrice(p);
         return `<div class="item-card-mobile">
-          <div class="ic-actions">
-            <button class="row-action edit" onclick="editItem(${p.id})">✏️</button>
-            <button class="row-action del" onclick="deleteItem(${p.id})">🗑️</button>
-          </div>
-          <div class="ic-top" onclick="openCellEdit(${p.id},'name')">
+          ${isAdmin?`<div class="ic-actions"><button class="row-action edit" onclick="editItem(${p.id})">✏️</button><button class="row-action del" onclick="deleteItem(${p.id})">🗑️</button></div>`:`<div class="ic-actions"><button class="row-action add-to-cart" onclick="addProductToCart(${p.id})" title="إضافة إلى السلة" aria-label="إضافة إلى السلة">🛒</button></div>`}
+          <div class="ic-top" ${isAdmin?`onclick="openCellEdit(${p.id},'name')"`:''}>
             <div class="ic-emoji">${p.emoji||'📦'}</div>
             <div class="ic-name">${esc(p.name)}</div>
-            <div class="ic-name-edit">✏️</div>
+            ${isAdmin?'<div class="ic-name-edit">✏️</div>':''}
           </div>
           <div class="ic-badges">
-            <button class="ic-badge ${p.unit?'unit-badge':'empty-badge'}" onclick="openCellEdit(${p.id},'unit')">📏 ${p.unit?esc(p.unit):'+ وحدة'}</button>
-            <button class="ic-badge ${p.cat?'cat-badge':'empty-badge'}" onclick="openCellEdit(${p.id},'cat')">🏷️ ${p.cat?esc(p.cat):'+ تصنيف'}</button>
-            <button class="ic-badge ${d>0?'disc-badge-txt':'disc-empty'}" onclick="openCellEdit(${p.id},'discount')">${d>0?'🔥 '+d+'%':'+ خصم'}</button>
+            ${isAdmin?`<button class="ic-badge ${p.unit?'unit-badge':'empty-badge'}" onclick="openCellEdit(${p.id},'unit')">📏 ${p.unit?esc(p.unit):'+ وحدة'}</button><button class="ic-badge ${p.cat?'cat-badge':'empty-badge'}" onclick="openCellEdit(${p.id},'cat')">🏷️ ${p.cat?esc(p.cat):'+ تصنيف'}</button><button class="ic-badge ${d>0?'disc-badge-txt':'disc-empty'}" onclick="openCellEdit(${p.id},'discount')">${d>0?'🔥 '+d+'%':'+ خصم'}</button>`:`<span class="ic-badge unit-badge">📏 ${p.unit?esc(p.unit):'—'}</span><span class="ic-badge cat-badge">🏷️ ${p.cat?esc(p.cat):'—'}</span>${d>0?`<span class="ic-badge disc-badge-txt">🔥 ${d}%</span>`:''}`}
           </div>
           <div class="ic-prices">
-            <div class="ic-price-btn" onclick="openCellEdit(${p.id},'price')">
-              <span class="ic-label">السعر ✏️</span>
+            <div class="ic-price-btn" ${isAdmin?`onclick="openCellEdit(${p.id},'price')"`:''}>
+              <span class="ic-label">السعر ${isAdmin?'✏️':''}</span>
               <span class="${d>0?'ic-old':'ic-final'}">${d>0?p.price:p.price+' '+CURRENCY}</span>
             </div>
             <div style="text-align:left">
@@ -1206,6 +1207,7 @@ function syncItemCatChips() {
 }
 
 function openItemModal(){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('إضافة البنود متاحة للمدير فقط',true);
   document.getElementById('itemModalTitle').textContent='➕ إضافة بند جديد';
   document.getElementById('editId').value='';
   ['itemName','itemDesc','itemPrice','itemDiscount','itemUnit','itemCat','itemEmoji'].forEach(id=>document.getElementById(id).value='');
@@ -1216,6 +1218,7 @@ function openItemModal(){
 }
 function closeItemModal(){document.getElementById('itemModal').classList.remove('active')}
 function editItem(id){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('التعديل متاح للمدير فقط',true);
   const p=products.find(x=>x.id===id);if(!p)return;
   document.getElementById('itemModalTitle').textContent='✏️ تعديل البند';
   document.getElementById('editId').value=id;
@@ -1233,6 +1236,7 @@ function editItem(id){
 }
 
 function saveItem(){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('إدارة البنود متاحة للمدير فقط',true);
   const name=document.getElementById('itemName').value.trim();
   const desc=document.getElementById('itemDesc').value.trim();
   const price=parseFloat(document.getElementById('itemPrice').value);
@@ -1251,6 +1255,7 @@ function saveItem(){
   saveProducts();renderItems();closeItemModal();toast('✅ تم الحفظ');
 }
 function deleteItem(id){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('حذف البنود متاح للمدير فقط',true);
   const p=products.find(x=>x.id===id);if(!p)return;
   if(!confirm(`حذف "${p.name}"؟`))return;
   products=products.filter(x=>x.id!==id);
@@ -2194,6 +2199,16 @@ function showPDFPreview(html, customerName){
   };
 }
 
+function addProductToCart(productId){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!user||!cloudReady||user.uid!==cloudUid)return toast('سجّل الدخول أولاً لإضافة البنود للسلة',true);
+  const p=products.find(x=>Number(x.id)===Number(productId));
+  if(!p)return toast('البند غير موجود',true);
+  const existing=cart.find(x=>Number(x.id)===Number(p.id));
+  if(existing) existing.qty=+((Number(existing.qty)||0)+1).toFixed(2);
+  else cart.push({id:p.id,name:p.name,price:Number(p.price)||0,discount:Number(p.discount)||0,unit:p.unit||'',emoji:p.emoji||'📦',qty:1});
+  saveCart();updateCart();toast('🛒 تمت إضافة '+p.name+' إلى السلة');
+}
 function changeQty(id,d){
   const item=cart.find(i=>i.id===id);if(!item)return;
   item.qty+=d;
@@ -2328,6 +2343,7 @@ tbody tr:last-child td{border-bottom:none}
 .row-action{width:28px;height:28px;border:none;border-radius:6px;cursor:pointer;font-size:12px;margin:0 1px}
 .row-action.edit{background:#f39c12;color:white}
 .row-action.del{background:#e74c3c;color:white}
+.row-action.add-to-cart{background:#27ae60;color:white;width:34px;height:34px;font-size:16px;border-radius:8px}
 .cell-btn{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border-radius:8px;font-size:12px;font-weight:bold;border:2px dashed transparent;cursor:pointer;transition:0.15s;background:transparent;color:#333;font-family:inherit;max-width:100%}
 .cell-btn:hover{background:#f5f7fb;border-color:#e0e0e0}
 .name-cell-btn{justify-content:flex-start;width:100%;padding:6px 8px}
@@ -2522,7 +2538,7 @@ function saveItem(){
   else products.push({id:Date.now(),name,desc,price,discount,unit,cat,emoji});
   saveProducts();render();closeModal();toast('✅ تم الحفظ');
 }
-function deleteItem(id){const p=products.find(x=>x.id===id);if(!p)return;if(!confirm('حذف "'+p.name+'"؟'))return;products=products.filter(x=>x.id!==id);saveProducts();render();toast('🗑️ تم الحذف')}
+function deleteItem(id){if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('حذف البنود متاح للمدير فقط',true);const p=products.find(x=>x.id===id);if(!p)return;if(!confirm('حذف "'+p.name+'"؟'))return;products=products.filter(x=>x.id!==id);saveProducts();render();toast('🗑️ تم الحذف')}
 let toastTimer;
 function toast(msg,isError){const t=document.getElementById('toast');t.textContent=msg;t.classList.toggle('error',!!isError);t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200)}
 document.querySelectorAll('.modal-overlay').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('active')}));
@@ -2564,8 +2580,6 @@ const firebaseConfig = {
   messagingSenderId: "820223827887",
   appId: "1:820223827887:web:0b7bf894aac26d3afe995a"
 };
-let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false;
-const ADMIN_EMAIL='engreda10@yahoo.com';
 function applyRoleUI(user){
   const isAdmin=!!user && String(user.email||'').toLowerCase()===ADMIN_EMAIL;
   document.body.classList.toggle('admin-mode',isAdmin);
