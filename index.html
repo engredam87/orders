@@ -390,11 +390,22 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
         <span class="hq-icon">👥</span>
         <span class="hq-lbl">طلبات أكثر من شخص</span>
       </button>
+      <button class="home-quick-btn" data-customer-only onclick="loadCustomerPeopleSummary()">
+        <span class="hq-icon">📊</span>
+        <span class="hq-lbl">ملخص الأشخاص</span>
+      </button>
     </div>
     <section id="homeCustomerCatalog" data-customer-only>
       <h2 style="font-size:18px;margin:18px 0 10px">🛍️ قائمة البنود</h2>
       <div class="home-catalog-tools"><input id="homeProductSearch" type="search" placeholder="🔎 ابحث باسم المنتج..." oninput="setHomeProductSearch(this.value)"><select id="homeProductCategory" onchange="setHomeProductCategory(this.value)"><option value="">كل التصنيفات</option></select></div>
       <div id="homeCustomerProducts" class="customer-product-grid"></div>
+    </section>
+    <section id="customerPeopleSummary" data-customer-only style="display:none;margin:20px 0;padding:14px;background:#fff;border:1px solid #e5e8ef;border-radius:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <h2 style="font-size:18px;margin:0">📊 ملخص الأشخاص</h2>
+        <button type="button" class="cancel-btn" onclick="closeCustomerPeopleSummary()">إغلاق</button>
+      </div>
+      <div id="customerPeopleSummaryContent" style="margin-top:12px"><div class="empty">جارٍ تحميل الملخص...</div></div>
     </section>
   </div>
 </div>
@@ -2384,6 +2395,53 @@ function toggleCart(){
   document.getElementById('cartSidebar').classList.toggle('open');
   document.getElementById('overlay').classList.toggle('active');
 }
+async function loadCustomerPeopleSummary(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  const section=document.getElementById('customerPeopleSummary');
+  const host=document.getElementById('customerPeopleSummaryContent');
+  if(!user||!cloudDb||!cloudReady||user.uid!==cloudUid||isAdminAccount(user))return toast('هذه الصفحة متاحة لحساب العميل فقط بعد تسجيل الدخول.',true);
+  section.style.display='block';
+  host.innerHTML='<div class="empty">جارٍ تحميل طلباتك...</div>';
+  section.scrollIntoView({behavior:'smooth',block:'start'});
+  try{
+    const snap=await cloudDb.ref('orders/'+user.uid).once('value');
+    const raw=snap.val()||{};
+    const orders=Object.keys(raw).map(id=>({...raw[id],orderId:raw[id]?.orderId||id})).filter(o=>o&&typeof o==='object');
+    orders.sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+    if(!orders.length){host.innerHTML='<div class="empty">لا توجد طلبات مسجلة حتى الآن. أضف طلباتك ثم اضغط إتمام الشراء لتظهر هنا.</div>';return;}
+    const people={};
+    let allTotal=0,allUnpaid=0,allPaid=0;
+    orders.forEach(order=>{
+      const paid=String(order.paymentStatus||'unpaid').toLowerCase()==='paid';
+      const orderDate=order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'تاريخ غير متاح';
+      (Array.isArray(order.items)?order.items:[]).forEach(item=>{
+        const name=String(item.personName||'طلب عام').trim()||'طلب عام';
+        const lineTotal=Number(item.lineTotal)||0;
+        if(!people[name])people[name]={lines:[],total:0,unpaid:0,paid:0,quantity:0};
+        const person=people[name];
+        person.lines.push({name:String(item.name||'بند غير معروف'),quantity:Number(item.quantity)||0,lineTotal,unit:String(item.unit||''),orderDate,orderId:order.orderId});
+        person.total+=lineTotal;person.quantity+=Number(item.quantity)||0;
+        if(paid)person.paid+=lineTotal;else person.unpaid+=lineTotal;
+        allTotal+=lineTotal;if(paid)allPaid+=lineTotal;else allUnpaid+=lineTotal;
+      });
+    });
+    const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'ar'));
+    if(!names.length){host.innerHTML='<div class="empty">الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص.</div>';return;}
+    host.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px">
+      <div class="person-order-group"><small>إجمالي الحسابات</small><strong>${allTotal.toFixed(2)} ${CURRENCY}</strong></div>
+      <div class="person-order-group"><small>المستحق غير المدفوع</small><strong style="color:#c0392b">${allUnpaid.toFixed(2)} ${CURRENCY}</strong></div>
+      <div class="person-order-group"><small>المدفوع</small><strong style="color:#16845d">${allPaid.toFixed(2)} ${CURRENCY}</strong></div>
+    </div>`+names.map(name=>{
+      const person=people[name];
+      const lines=person.lines.map(line=>`<div class="person-order-line" style="align-items:flex-start"><span>${esc(line.name)} × ${formatQty(line.quantity)}${line.unit?' '+esc(line.unit):''}<small style="display:block;color:#888">${esc(line.orderDate)}</small></span><strong>${line.lineTotal.toFixed(2)} ${CURRENCY}</strong></div>`).join('');
+      return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(name)}</strong><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>إجمالي الحساب: <b>${person.total.toFixed(2)} ${CURRENCY}</b></span><span style="color:#c0392b">متبقي: <b>${person.unpaid.toFixed(2)} ${CURRENCY}</b></span><span style="color:#16845d">مدفوع: <b>${person.paid.toFixed(2)} ${CURRENCY}</b></span></div>${lines}</div>`;
+    }).join('');
+  }catch(e){
+    host.innerHTML='<div class="empty" style="color:#c0392b">تعذر تحميل ملخص الأشخاص. تحقق من صلاحية قراءة حسابك في المسار orders/UID داخل Firebase.</div>';
+  }
+}
+function closeCustomerPeopleSummary(){const el=document.getElementById('customerPeopleSummary');if(el)el.style.display='none';}
+
 async function checkout(){
   if(cart.length===0)return toast('السلة فارغة!',true);
   const user=cloudAuth&&cloudAuth.currentUser;
