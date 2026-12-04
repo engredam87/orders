@@ -306,6 +306,10 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 #authSubmit{background:#667eea;color:white}#authToggle{background:#eef0ff;color:#555}
 #authMessage{min-height:22px;color:#c0392b;font-size:12px;text-align:center;margin-top:8px}
 #cloudAccountBtn{position:fixed;bottom:14px;left:14px;z-index:9000;border:0;border-radius:24px;background:#384a9b;color:white;padding:9px 13px;font-weight:bold;box-shadow:0 3px 12px #0002}
+#customerProfileBtn{position:fixed;bottom:14px;left:145px;z-index:9000;border:0;border-radius:24px;background:#16845d;color:white;padding:9px 13px;font-weight:bold;box-shadow:0 3px 12px #0002;display:none}
+.home-catalog-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 14px}
+.home-catalog-tools input,.home-catalog-tools select{width:100%;min-width:0;padding:11px;border:1px solid #dfe3eb;border-radius:9px;background:#fff;font-size:13px;font-family:inherit}
+@media(max-width:480px){.home-catalog-tools{grid-template-columns:1fr}}
 #adminOpenBtn{position:fixed;bottom:14px;right:14px;z-index:9000;border:0;border-radius:24px;background:#176b52;color:white;padding:10px 14px;font-weight:bold;box-shadow:0 3px 12px #0002;display:none}
 #adminPanel{display:none;position:fixed;inset:0;z-index:100001;background:#0008;padding:14px;overflow:auto;direction:rtl}
 #adminPanel .admin-card{max-width:850px;margin:20px auto;background:#fff;border-radius:16px;padding:18px;box-shadow:0 10px 35px #0003}
@@ -334,6 +338,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
   </div>
 </div>
 <button id="cloudAccountBtn" type="button" onclick="logoutCloud()" style="display:none">☁️ خروج من الحساب</button>
+<button id="customerProfileBtn" type="button" onclick="openCustomerProfile()">👤 حسابي</button>
 <button id="adminOpenBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button>
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
@@ -388,6 +393,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
     </div>
     <section id="homeCustomerCatalog" data-customer-only>
       <h2 style="font-size:18px;margin:18px 0 10px">🛍️ قائمة البنود</h2>
+      <div class="home-catalog-tools"><input id="homeProductSearch" type="search" placeholder="🔎 ابحث باسم المنتج..." oninput="setHomeProductSearch(this.value)"><select id="homeProductCategory" onchange="setHomeProductCategory(this.value)"><option value="">كل التصنيفات</option></select></div>
       <div id="homeCustomerProducts" class="customer-product-grid"></div>
     </section>
   </div>
@@ -459,6 +465,17 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
       <button type="button" class="cancel-btn" onclick="closePeopleOrderModal()">إغلاق</button>
       <button type="button" class="save-btn" onclick="commitPeopleOrdersToCart()">🛒 إضافة كل الطلبات للسلة</button>
     </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="customerProfileModal">
+  <div class="modal" style="max-width:440px">
+    <h2>👤 إعدادات حسابي</h2>
+    <p style="font-size:12px;color:#777;margin:6px 0 12px">يمكنك تعديل الاسم ورقم الجوال فقط. البريد الإلكتروني لا يمكن تغييره من هذه النافذة.</p>
+    <div class="form-group"><label>الاسم</label><input id="profileName" type="text" maxlength="80" placeholder="اكتب اسمك"></div>
+    <div class="form-group"><label>رقم الجوال</label><input id="profilePhone" type="tel" inputmode="tel" maxlength="25" placeholder="01xxxxxxxxx"></div>
+    <div id="profileMessage" style="font-size:12px;margin:8px 0;color:#c0392b"></div>
+    <div style="display:flex;gap:8px"><button type="button" class="cancel-btn" onclick="closeCustomerProfile()">إلغاء</button><button type="button" class="save-btn" id="saveCustomerProfileBtn" onclick="saveCustomerProfile()">💾 حفظ التعديلات</button></div>
   </div>
 </div>
 
@@ -767,13 +784,30 @@ function showItems(){renderItems();showPage('itemsPage')}
 function showCustomers(){renderCustomers();showPage('customersPage')}
 function openCustomerSummary(id){const c=customers.find(x=>x.id===id);if(!c)return;currentCustomerId=id;document.getElementById('customerSummaryTitle').textContent='📊 '+c.name;renderCustomerSummary();showPage('customerSummaryPage')}
 
+let homeProductSearch='';
+let homeProductCategory='';
+function setHomeProductSearch(value){homeProductSearch=String(value||'').trim().toLocaleLowerCase('ar');renderCustomerHomeCatalog();}
+function setHomeProductCategory(value){homeProductCategory=String(value||'');renderCustomerHomeCatalog();}
+function renderHomeCatalogCategories(){
+  const select=document.getElementById('homeProductCategory');if(!select)return;
+  const cats=[...new Set(products.map(p=>(p.cat||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
+  const keep=homeProductCategory;
+  select.innerHTML='<option value="">كل التصنيفات</option>'+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('')+'<option value="__NONE__">بدون تصنيف</option>';
+  select.value=cats.includes(keep)||keep==='__NONE__'?keep:'';
+  if(select.value!==keep)homeProductCategory=select.value;
+}
 function renderCustomerHomeCatalog(){
   const host=document.getElementById('homeCustomerProducts');
   if(!host)return;
   const isCustomer=!!(cloudAuth&&cloudAuth.currentUser&&!isAdminAccount(cloudAuth.currentUser));
   if(!isCustomer){host.innerHTML='';return;}
+  renderHomeCatalogCategories();
   if(!products.length){host.innerHTML='<div class="empty">لا توجد بنود متاحة حالياً</div>';return;}
-  host.innerHTML=applyFilterAndSort().map(p=>{
+  let visible=products.slice();
+  if(homeProductCategory==='__NONE__')visible=visible.filter(p=>!p.cat||!String(p.cat).trim());
+  else if(homeProductCategory)visible=visible.filter(p=>String(p.cat||'').trim()===homeProductCategory);
+  if(homeProductSearch)visible=visible.filter(p=>String(p.name||'').toLocaleLowerCase('ar').includes(homeProductSearch));
+  host.innerHTML=visible.length?visible.map(p=>{
     const d=parseFloat(p.discount)||0;
     return `<article class="customer-product-card">
       <div class="cp-name">${p.emoji||'📦'} ${esc(p.name)}</div>
@@ -781,7 +815,7 @@ function renderCustomerHomeCatalog(){
       <div class="cp-price">${effPrice(p)} ${CURRENCY}${d>0?` <small style="color:#999;text-decoration:line-through">${p.price}</small>`:''}</div>
       <button type="button" onclick="addProductToCart(${Number(p.id)})">🛒 إضافة للسلة</button>
     </article>`;
-  }).join('');
+  }).join(''):'<div class="empty">لا توجد منتجات تطابق البحث أو التصنيف المحدد</div>';
 }
 
 function renderHomeSummary(){
@@ -2693,6 +2727,7 @@ function applyRoleUI(user){
   document.body.classList.toggle('admin-mode',isAdmin);
   document.body.classList.toggle('customer-mode',!!user&&!isAdmin);
   document.getElementById('adminOpenBtn').style.display=isAdmin?'block':'none';
+  const profileBtn=document.getElementById('customerProfileBtn');if(profileBtn)profileBtn.style.display=(user&&!isAdmin)?'block':'none';
   return isAdmin;
 }
 let authIsRegister=false, cloudSaveTimer=null, hadCloudUser=false;
@@ -2814,6 +2849,45 @@ async function loadCloudForUser(user){
     document.getElementById('authMessage').textContent='تعذر تحميل البيانات. راجع قواعد Realtime Database والإنترنت.';
   }
 }
+async function openCustomerProfile(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!user||!cloudReady||user.uid!==cloudUid)return toast('سجّل الدخول أولاً',true);
+  if(isAdminAccount(user))return toast('إعدادات هذه النافذة مخصصة لحساب العميل',true);
+  const msg=document.getElementById('profileMessage');msg.textContent='جارٍ تحميل بيانات الحساب...';msg.style.color='#555';
+  document.getElementById('profileName').value=user.displayName||'';
+  document.getElementById('profilePhone').value='';
+  document.getElementById('customerProfileModal').classList.add('active');
+  try{
+    const snap=await cloudDb.ref('users/'+user.uid).once('value');
+    const data=snap.val()||{};
+    document.getElementById('profileName').value=data.name||user.displayName||'';
+    document.getElementById('profilePhone').value=data.phone||'';
+    msg.textContent='';
+  }catch(e){msg.style.color='#c0392b';msg.textContent='تعذر تحميل بياناتك. تحقق من صلاحيات users/'+user.uid;}
+}
+function closeCustomerProfile(){document.getElementById('customerProfileModal').classList.remove('active');}
+async function saveCustomerProfile(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!user||!cloudReady||user.uid!==cloudUid||isAdminAccount(user))return toast('غير مصرح بتعديل هذا الحساب',true);
+  const name=document.getElementById('profileName').value.trim();
+  const phone=document.getElementById('profilePhone').value.trim();
+  const msg=document.getElementById('profileMessage');
+  const btn=document.getElementById('saveCustomerProfileBtn');
+  if(!name){msg.style.color='#c0392b';msg.textContent='اكتب الاسم أولاً.';return;}
+  if(phone&&!/^[0-9+()\-\s]{7,25}$/.test(phone)){msg.style.color='#c0392b';msg.textContent='رقم الجوال غير صحيح.';return;}
+  btn.disabled=true;msg.style.color='#555';msg.textContent='جارٍ حفظ التعديلات...';
+  try{
+    await cloudDb.ref('users/'+user.uid).update({name,phone,email:user.email||'',updatedAt:Date.now()});
+    if(user.updateProfile)await user.updateProfile({displayName:name});
+    msg.style.color='#16845d';msg.textContent='تم حفظ الاسم ورقم الجوال.';
+    toast('تم تحديث بيانات حسابك');
+    setTimeout(closeCustomerProfile,700);
+  }catch(e){
+    msg.style.color='#c0392b';
+    msg.textContent='تعذر الحفظ. تأكد من أن قواعد Firebase تسمح للعميل بتعديل users/'+user.uid+' فقط.';
+  }finally{btn.disabled=false;}
+}
+
 async function logoutCloud(){
   if(!cloudAuth)return;
   if(!confirm('هل تريد تسجيل الخروج؟ البيانات المحفوظة في Firebase ستظل موجودة.'))return;
@@ -2881,6 +2955,7 @@ if(cloudAuth){
       cloudReady=false;cloudUid=null;
       document.getElementById('authGate').style.display='flex';
       document.getElementById('cloudAccountBtn').style.display='none';
+      document.getElementById('customerProfileBtn').style.display='none';
       document.getElementById('adminOpenBtn').style.display='none';
       document.body.classList.remove('admin-mode');
       document.body.classList.remove('customer-mode');
