@@ -292,6 +292,19 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 #authSubmit{background:#667eea;color:white}#authToggle{background:#eef0ff;color:#555}
 #authMessage{min-height:22px;color:#c0392b;font-size:12px;text-align:center;margin-top:8px}
 #cloudAccountBtn{position:fixed;bottom:14px;left:14px;z-index:9000;border:0;border-radius:24px;background:#384a9b;color:white;padding:9px 13px;font-weight:bold;box-shadow:0 3px 12px #0002}
+#adminOpenBtn{position:fixed;bottom:14px;right:14px;z-index:9000;border:0;border-radius:24px;background:#176b52;color:white;padding:10px 14px;font-weight:bold;box-shadow:0 3px 12px #0002;display:none}
+#adminPanel{display:none;position:fixed;inset:0;z-index:100001;background:#0008;padding:14px;overflow:auto;direction:rtl}
+#adminPanel .admin-card{max-width:850px;margin:20px auto;background:#fff;border-radius:16px;padding:18px;box-shadow:0 10px 35px #0003}
+#adminPanel h2{margin:0 0 8px;color:#243b63}
+#adminPanel .admin-note{font-size:12px;color:#666;line-height:1.7;margin-bottom:12px}
+#adminPanel .admin-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+#adminPanel button{border:0;border-radius:8px;padding:9px 12px;font-weight:bold;cursor:pointer;background:#eef1f8;color:#243b63}
+#adminPanel .admin-close{background:#fbe9e7;color:#a93226}
+#adminPanel .admin-user{border:1px solid #e5e8ef;border-radius:10px;padding:12px;margin:9px 0;background:#fbfcff}
+#adminPanel .admin-user strong{display:block;word-break:break-all;font-size:12px;direction:ltr;text-align:right}
+#adminPanel .admin-meta{font-size:12px;color:#555;line-height:1.9;margin-top:5px}
+#adminPanel .admin-detail{display:none;margin-top:10px;padding-top:10px;border-top:1px solid #e5e8ef;font-size:12px;line-height:1.9}
+#adminPanel .admin-status{font-size:13px;color:#555;margin:8px 0}
 </style>
 </head>
 <body>
@@ -307,6 +320,16 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
   </div>
 </div>
 <button id="cloudAccountBtn" type="button" onclick="logoutCloud()" style="display:none">☁️ خروج من الحساب</button>
+<button id="adminOpenBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button>
+<div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
+  <div class="admin-card">
+    <h2>🛡️ لوحة الإدارة الرئيسية</h2>
+    <div class="admin-note">عرض بيانات الحسابات المسجلة في قاعدة متجري. هذه اللوحة للعرض والمتابعة فقط في هذه المرحلة؛ لا تحذف أو تعدّل بيانات المستخدمين.</div>
+    <div class="admin-toolbar"><button type="button" onclick="loadAdminUsers()">🔄 تحديث البيانات</button><button type="button" class="admin-close" onclick="closeAdminPanel()">إغلاق</button></div>
+    <div id="adminStatus" class="admin-status">اضغط تحديث البيانات لعرض الحسابات.</div>
+    <div id="adminUsersList"></div>
+  </div>
+</div>
 
 <div id="storePage" class="page active">
   <header>
@@ -2580,6 +2603,7 @@ async function loadCloudForUser(user){
     cloudReady=true;hadCloudUser=true;
     document.getElementById('authGate').style.display='none';
     document.getElementById('cloudAccountBtn').style.display='block';
+    document.getElementById('adminOpenBtn').style.display=(String(user.email||'').toLowerCase()==='engreda10@yahoo.com')?'block':'none';
     refreshStoreViews();
     toast('☁️ تم الاتصال بحسابك ومزامنة البيانات');
   }catch(e){
@@ -2595,6 +2619,50 @@ async function logoutCloud(){
   cloudReady=false;cloudUid=null;
   try{await cloudAuth.signOut();}catch(e){toast('تعذر تسجيل الخروج',true);}
 }
+function closeAdminPanel(){
+  const panel=document.getElementById('adminPanel');
+  if(panel)panel.style.display='none';
+}
+async function openAdminPanel(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!user||String(user.email||'').toLowerCase()!=='engreda10@yahoo.com'){
+    toast('هذه الصفحة مخصصة لحساب المدير فقط',true);return;
+  }
+  document.getElementById('adminPanel').style.display='block';
+  await loadAdminUsers();
+}
+async function loadAdminUsers(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  const status=document.getElementById('adminStatus');
+  const list=document.getElementById('adminUsersList');
+  if(!user||String(user.email||'').toLowerCase()!=='engreda10@yahoo.com'){
+    status.textContent='غير مصرح بالوصول.';list.innerHTML='';return;
+  }
+  status.textContent='جارٍ تحميل الحسابات...';list.innerHTML='';
+  try{
+    const snap=await cloudDb.ref('mystore').once('value');
+    const data=snap.val()||{};
+    const ids=Object.keys(data).filter(uid=>data[uid]&&typeof data[uid]==='object').sort();
+    if(!ids.length){status.textContent='لا توجد بيانات حسابات في قاعدة البيانات حتى الآن.';return;}
+    status.textContent='عدد الحسابات التي لها بيانات: '+ids.length;
+    list.innerHTML=ids.map((uid,i)=>{
+      const d=data[uid]||{};
+      const pc=Array.isArray(d.products)?d.products.length:0;
+      const cc=Array.isArray(d.customers)?d.customers.length:0;
+      const cartc=Array.isArray(d.cart)?d.cart.length:0;
+      const updated=d.updatedAt?new Date(d.updatedAt).toLocaleString('ar-EG'):'غير متاح';
+      const details=(Array.isArray(d.customers)?d.customers:[]).map(c=>'<div>• '+esc(c.name||c.customerName||'عميل بدون اسم')+'</div>').join('')||'<div>لا توجد أسماء عملاء محفوظة.</div>';
+      return '<div class="admin-user"><strong>معرّف الحساب: '+esc(uid)+'</strong><div class="admin-meta">المنتجات: '+pc+' | العملاء: '+cc+' | عناصر السلة: '+cartc+'<br>آخر تحديث: '+esc(updated)+'</div><button type="button" onclick="toggleAdminDetails('+i+')">عرض أسماء العملاء</button><div class="admin-detail" id="adminDetail'+i+'">'+details+'</div></div>';
+    }).join('');
+  }catch(e){
+    status.textContent='تعذر تحميل الحسابات. تأكد من نشر القواعد وأنك مسجل بحساب المدير.';
+  }
+}
+function toggleAdminDetails(i){
+  const el=document.getElementById('adminDetail'+i);
+  if(el)el.style.display=el.style.display==='block'?'none':'block';
+}
+
 if(cloudAuth){
   cloudAuth.onAuthStateChanged(async user=>{
     if(user){await loadCloudForUser(user);}
@@ -2602,6 +2670,8 @@ if(cloudAuth){
       cloudReady=false;cloudUid=null;
       document.getElementById('authGate').style.display='flex';
       document.getElementById('cloudAccountBtn').style.display='none';
+      document.getElementById('adminOpenBtn').style.display='none';
+      closeAdminPanel();
       if(hadCloudUser){
         // Remove only the shared local cache after an explicit sign-out, preventing the next account on this device from seeing it.
         [LS_PRODUCTS,LS_CART,LS_CUSTOMERS,LS_DELIVERY].forEach(k=>localStorage.removeItem(k));
