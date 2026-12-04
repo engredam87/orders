@@ -2878,6 +2878,24 @@ async function loadCloudForUser(user){
     const ownSnap=await cloudDb.ref('mystore/'+user.uid).once('value');
     const ownData=ownSnap.val()||{};
 
+    // حفظ سجل الحساب في users حتى تظهر الحسابات المسجلة في نافذة إدارة العملاء.
+    // يكتب كل مستخدم بيانات حسابه بنفسه، بينما يقرأ المدير القائمة كاملة وفق قواعد Firebase.
+    const profileRef=cloudDb.ref('users/'+user.uid);
+    try{
+      const profileSnap=await profileRef.once('value');
+      const oldProfile=profileSnap.val()||{};
+      await profileRef.update({
+        email:user.email||oldProfile.email||'',
+        name:oldProfile.name||user.displayName||'',
+        phone:oldProfile.phone||'',
+        createdAt:oldProfile.createdAt||Date.now(),
+        updatedAt:Date.now()
+      });
+    }catch(profileError){
+      // لا نمنع تسجيل الدخول إذا كانت قواعد users لم تُحدّث بعد.
+      console.warn('تعذر تحديث سجل العميل في users:',profileError);
+    }
+
     // ترحيل آمن لمرة واحدة: المدير وحده يستطيع نقل قائمته القديمة إلى الكتالوج المشترك.
     const catalogSnap=await cloudDb.ref('catalog/products').once('value');
     let sharedProducts=normalizeProductList(catalogSnap.val());
@@ -2977,36 +2995,76 @@ async function loadAdminUsers(){
   const user=cloudAuth&&cloudAuth.currentUser;
   const status=document.getElementById('adminStatus');
   const list=document.getElementById('adminUsersList');
-  if(!user||String(user.email||'').toLowerCase()!=='engreda10@yahoo.com'){
-    status.textContent='غير مصرح بالوصول.';list.innerHTML='';return;
+  const ordersHost=document.getElementById('adminOrdersList');
+  if(!user||!isAdminAccount(user)){
+    status.textContent='غير مصرح بالوصول.';list.innerHTML='';
+    if(ordersHost)ordersHost.innerHTML='';return;
   }
-  status.textContent='جارٍ تحميل الحسابات...';list.innerHTML='';
+  status.textContent='جارٍ تحميل حسابات العملاء...';list.innerHTML='';
+  if(ordersHost)ordersHost.innerHTML='جارٍ تحميل الطلبات...';
   try{
-    const snap=await cloudDb.ref('mystore').once('value');
-    const data=snap.val()||{};
-    const ids=Object.keys(data).filter(uid=>data[uid]&&typeof data[uid]==='object').sort();
-    if(!ids.length){status.textContent='لا توجد بيانات حسابات في قاعدة البيانات حتى الآن.';return;}
-    status.textContent='عدد الحسابات التي لها بيانات: '+ids.length;
-    list.innerHTML=ids.map((uid,i)=>{
-      const d=data[uid]||{};
-      const pc=Array.isArray(d.products)?d.products.length:0;
-      const cc=Array.isArray(d.customers)?d.customers.length:0;
-      const cartc=Array.isArray(d.cart)?d.cart.length:0;
-      const updated=d.updatedAt?new Date(d.updatedAt).toLocaleString('ar-EG'):'غير متاح';
-      const details=(Array.isArray(d.customers)?d.customers:[]).map(c=>'<div>• '+esc(c.name||c.customerName||'عميل بدون اسم')+'</div>').join('')||'<div>لا توجد أسماء عملاء محفوظة.</div>';
-      return '<div class="admin-user"><strong>معرّف الحساب: '+esc(uid)+'</strong><div class="admin-meta">المنتجات: '+pc+' | العملاء: '+cc+' | عناصر السلة: '+cartc+'<br>آخر تحديث: '+esc(updated)+'</div><button type="button" onclick="toggleAdminDetails('+i+')">عرض أسماء العملاء</button><div class="admin-detail" id="adminDetail'+i+'">'+details+'</div></div>';
-    }).join('');
-    const ordersHost=document.getElementById('adminOrdersList');
-    try{
-      const ordersSnap=await cloudDb.ref('orders').once('value');
-      const allOrders=ordersSnap.val()||{};
-      const orderRows=[];
-      Object.keys(allOrders).forEach(uid=>{const userOrders=allOrders[uid]||{};Object.keys(userOrders).forEach(orderId=>{const o=userOrders[orderId];if(o&&typeof o==='object')orderRows.push({...o,ownerUid:uid,orderId:o.orderId||orderId});});});
-      orderRows.sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
-      ordersHost.innerHTML=orderRows.length?orderRows.slice(0,30).map(o=>`<div class="admin-user"><strong>طلب: ${esc(o.orderId)}</strong><div class="admin-meta">العميل: ${esc(o.customerEmail||o.ownerUid)}<br>الإجمالي: ${Number(o.total||0).toFixed(2)} ${CURRENCY} • الحالة: ${esc(o.paymentStatus||o.status||'غير محددة')}<br>${o.createdAt?new Date(Number(o.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح'}</div>${(Array.isArray(o.items)?o.items:[]).map(it=>`<div class="admin-meta">👤 ${esc(it.personName||'طلب عام')} — ${esc(it.name||'')} × ${formatQty(it.quantity||0)} = ${Number(it.lineTotal||0).toFixed(2)} ج.م</div>`).join('')}</div>`).join(''):'<div class="admin-status">لا توجد طلبات مسجلة حتى الآن.</div>';
-    }catch(orderErr){ordersHost.innerHTML='<div class="admin-status">تعذر قراءة طلبات العملاء. راجع صلاحية المدير على مسار orders.</div>';}
+    const results=await Promise.all([
+      cloudDb.ref('users').once('value'),
+      cloudDb.ref('mystore').once('value'),
+      cloudDb.ref('orders').once('value')
+    ]);
+    const profiles=results[0].val()||{};
+    const stores=results[1].val()||{};
+    const orders=results[2].val()||{};
+    // ضم الحسابات التي لها سجل مستخدم أو بيانات متجر قديمة.
+    const ids=Array.from(new Set([...Object.keys(profiles),...Object.keys(stores)]))
+      .filter(uid=>uid&&uid!==user.uid).sort();
+    if(!ids.length){status.textContent='لا توجد حسابات عملاء مسجلة في قاعدة البيانات بعد.';}
+    else{
+      status.textContent='عدد حسابات العملاء الظاهرة: '+ids.length;
+      list.innerHTML=ids.map(uid=>{
+        const p=profiles[uid]||{};
+        const legacy=stores[uid]||{};
+        const os=orders[uid]||{};
+        const orderIds=Object.keys(os).filter(k=>os[k]&&typeof os[k]==='object');
+        const spent=orderIds.reduce((sum,k)=>sum+(Number(os[k].total)||0),0);
+        // تجميع المنتجات التي اشتراها هذا العميل من طلباته المسجلة فقط.
+        const purchased={};
+        orderIds.forEach(orderId=>{
+          const order=os[orderId]||{};
+          (Array.isArray(order.items)?order.items:[]).forEach(item=>{
+            if(!item||typeof item!=='object')return;
+            const productName=String(item.name||'بند غير معروف').trim()||'بند غير معروف';
+            const unit=String(item.unit||'').trim();
+            const key=productName+'__'+unit;
+            if(!purchased[key])purchased[key]={name:productName,unit,quantity:0,total:0};
+            purchased[key].quantity+=Number(item.quantity)||0;
+            purchased[key].total+=Number(item.lineTotal)||0;
+          });
+        });
+        const purchasedRows=Object.values(purchased);
+        const purchasedHtml=purchasedRows.length
+          ? purchasedRows.map(item=>`<div class="admin-meta">🛒 ${esc(item.name)}${item.unit?' ('+esc(item.unit)+')':''} — الكمية: ${formatQty(item.quantity)} — الإجمالي: ${item.total.toFixed(2)} ${CURRENCY}</div>`).join('')
+          : '<div class="admin-meta">لا توجد منتجات مشتراة مسجلة لهذا العميل حتى الآن.</div>';
+        const name=esc(p.name||p.displayName||'اسم غير مسجل');
+        const email=esc(p.email||'البريد غير متاح');
+        const phone=esc(p.phone||'غير مسجل');
+        const created=p.createdAt?new Date(Number(p.createdAt)).toLocaleString('ar-EG'):'غير متاح';
+        const updated=p.updatedAt?new Date(Number(p.updatedAt)).toLocaleString('ar-EG'):(legacy.updatedAt?new Date(Number(legacy.updatedAt)).toLocaleString('ar-EG'):'غير متاح');
+        return `<div class="admin-user"><strong>${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 ${phone}<br>عدد الطلبات: ${orderIds.length} | إجمالي المشتريات: ${spent.toFixed(2)} ${CURRENCY}<br>تاريخ التسجيل: ${esc(created)}<br>آخر تحديث: ${esc(updated)}<br><small>معرّف الحساب: ${esc(uid)}</small></div><details style="margin-top:10px;border-top:1px solid #e5e8ef;padding-top:9px"><summary style="cursor:pointer;font-weight:bold;color:#2456a6">🧾 المنتجات التي اشتراها العميل (${purchasedRows.length})</summary><div style="margin-top:8px">${purchasedHtml}</div></details></div>`;
+      }).join('');
+    }
+    const orderRows=[];
+    Object.keys(orders).forEach(uid=>{
+      const userOrders=orders[uid]||{};
+      Object.keys(userOrders).forEach(orderId=>{
+        const o=userOrders[orderId];
+        if(o&&typeof o==='object')orderRows.push({...o,ownerUid:uid,orderId:o.orderId||orderId});
+      });
+    });
+    orderRows.sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+    if(ordersHost)ordersHost.innerHTML=orderRows.length?orderRows.slice(0,30).map(o=>{
+      const p=profiles[o.ownerUid]||{};
+      return `<div class="admin-user"><strong>طلب: ${esc(o.orderId)}</strong><div class="admin-meta">العميل: ${esc(p.name||o.customerEmail||p.email||o.ownerUid)}<br>البريد: ${esc(p.email||o.customerEmail||'غير متاح')}<br>الإجمالي: ${Number(o.total||0).toFixed(2)} ${CURRENCY} • الحالة: ${esc(o.paymentStatus||o.status||'غير محددة')}<br>${o.createdAt?new Date(Number(o.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح'}</div>${(Array.isArray(o.items)?o.items:[]).map(it=>`<div class="admin-meta">👤 ${esc(it.personName||'طلب عام')} — ${esc(it.name||'')} × ${formatQty(it.quantity||0)} = ${Number(it.lineTotal||0).toFixed(2)} ج.م</div>`).join('')}</div>`;
+    }).join(''):'<div class="admin-status">لا توجد طلبات مسجلة حتى الآن.</div>';
   }catch(e){
-    status.textContent='تعذر تحميل الحسابات. تأكد من نشر القواعد وأنك مسجل بحساب المدير.';
+    status.textContent='تعذر تحميل الحسابات. تأكد من قواعد Firebase للسماح للمدير بقراءة users وorders.';
+    if(ordersHost)ordersHost.innerHTML='تعذر تحميل الطلبات. تحقق من صلاحيات المدير.';
   }
 }
 function toggleAdminDetails(i){
