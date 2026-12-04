@@ -670,7 +670,7 @@ let currentFilter='';
 let currentSort={col:null,dir:'asc'};
 let cellEditCtx=null;
 
-const saveProducts=()=>{localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));renderHomeSummary();scheduleCloudSave();};
+const saveProducts=()=>{if(cloudAuth&&cloudAuth.currentUser&&!isAdminAccount(cloudAuth.currentUser)){toast('تعديل قائمة البنود متاح للمدير فقط',true);return;}localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));renderHomeSummary();scheduleCloudSave();};
 const saveCart=()=>{localStorage.setItem(LS_CART,JSON.stringify(cart));renderHomeSummary();scheduleCloudSave();};
 const saveCustomers=()=>{localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));renderHomeSummary();scheduleCloudSave();};
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -2614,13 +2614,31 @@ function authErrorArabic(code){
   };
   return m[code]||('تعذر إتمام العملية: '+code);
 }
-function cloudPayload(){return {products,cart,customers,delivery:getDeliveryAmount(),updatedAt:Date.now()};}
+function isAdminAccount(user){return !!user&&String(user.email||'').toLowerCase()===ADMIN_EMAIL;}
+function cloudPayload(){return {cart,customers,updatedAt:Date.now()};}
+// Firebase may return numeric child keys (0, 1, 2...) as an object, not an Array.
+// Normalize both formats so manager and customer render the same shared catalog.
+function normalizeProductList(value){
+  if(Array.isArray(value)) return value.filter(p=>p&&typeof p==='object');
+  if(value && typeof value==='object'){
+    return Object.keys(value)
+      .sort((a,b)=>{const na=Number(a),nb=Number(b);return Number.isFinite(na)&&Number.isFinite(nb)?na-nb:a.localeCompare(b,'en');})
+      .map(k=>value[k])
+      .filter(p=>p&&typeof p==='object');
+  }
+  return [];
+}
 function scheduleCloudSave(){
   if(!cloudReady||!cloudUid||!cloudDb)return;
   clearTimeout(cloudSaveTimer);
   cloudSaveTimer=setTimeout(async()=>{
-    try{await cloudDb.ref('mystore/'+cloudUid).set(cloudPayload());}
-    catch(e){toast('⚠️ تعذر حفظ التغييرات في السحابة. تحقق من الاتصال.',true);}
+    try{
+      const user=cloudAuth&&cloudAuth.currentUser;
+      await cloudDb.ref('mystore/'+cloudUid).update(cloudPayload());
+      if(isAdminAccount(user)){
+        await cloudDb.ref('catalog/products').set(products);
+      }
+    }catch(e){toast('⚠️ تعذر حفظ التغييرات في السحابة. تحقق من الاتصال.',true);}
   },650);
 }
 function refreshStoreViews(){
@@ -2632,33 +2650,40 @@ async function loadCloudForUser(user){
   document.getElementById('authMessage').style.color='#555';
   document.getElementById('authMessage').textContent='جارٍ تحميل بيانات حسابك...';
   try{
-    const snap=await cloudDb.ref('mystore/'+user.uid).once('value');
-    const remote=snap.val();
-    if(remote && (Array.isArray(remote.products)||Array.isArray(remote.customers)||Array.isArray(remote.cart))){
-      products=Array.isArray(remote.products)?remote.products:getDefaults();
-      cart=Array.isArray(remote.cart)?remote.cart:[];
-      customers=Array.isArray(remote.customers)?remote.customers:[];
-      localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
-      localStorage.setItem(LS_CART,JSON.stringify(cart));
-      localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
-      localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(remote.delivery)||0));
-    }else{
-      const hasLocal=[LS_PRODUCTS,LS_CART,LS_CUSTOMERS,LS_DELIVERY].some(k=>localStorage.getItem(k)!==null);
-      if(hasLocal && confirm('هذا الحساب لا يحتوي على بيانات سحابية بعد. هل تريد نقل البيانات الموجودة حاليًا على هذا الجهاز إلى حسابك؟\n\nاختر «إلغاء» لبدء حساب جديد ببيانات افتراضية.')){
-        // The user explicitly approved the one-time local-to-cloud import.
-      }else{
-        products=getDefaults();cart=[];customers=[];
-        localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
-        localStorage.setItem(LS_CART,'[]');localStorage.setItem(LS_CUSTOMERS,'[]');localStorage.setItem(LS_DELIVERY,'0');
-      }
-      await cloudDb.ref('mystore/'+user.uid).set(cloudPayload());
+    const isAdmin=isAdminAccount(user);
+    const ownSnap=await cloudDb.ref('mystore/'+user.uid).once('value');
+    const ownData=ownSnap.val()||{};
+
+    // ترحيل آمن لمرة واحدة: المدير وحده يستطيع نقل قائمته القديمة إلى الكتالوج المشترك.
+    const catalogSnap=await cloudDb.ref('catalog/products').once('value');
+    let sharedProducts=normalizeProductList(catalogSnap.val());
+    const legacyProducts=normalizeProductList(ownData.products);
+    if(sharedProducts.length===0 && isAdmin && legacyProducts.length){
+      await cloudDb.ref('catalog/products').set(legacyProducts);
+      sharedProducts=legacyProducts;
+    }
+    products=sharedProducts;
+    cart=Array.isArray(ownData.cart)?ownData.cart:[];
+    customers=Array.isArray(ownData.customers)?ownData.customers:[];
+    localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
+    localStorage.setItem(LS_CART,JSON.stringify(cart));
+    localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
+    localStorage.setItem(LS_DELIVERY,'0');
+
+    // لا نكتب بيانات افتراضية أو قائمة منتجات خاصة بالعميل إلى قاعدة البيانات.
+    if(!ownSnap.exists()){
+      await cloudDb.ref('mystore/'+user.uid).update({cart:[],customers:[],updatedAt:Date.now()});
     }
     cloudReady=true;hadCloudUser=true;
     document.getElementById('authGate').style.display='none';
     document.getElementById('cloudAccountBtn').style.display='block';
     applyRoleUI(user);
     refreshStoreViews();
-    toast('☁️ تم الاتصال بحسابك ومزامنة البيانات');
+    if(!products.length){
+      toast(isAdmin?'لم يتم العثور على قائمة قديمة. أضف البنود من حساب المدير.':'قائمة البنود المشتركة لم تُجهز بعد. يرجى مراجعة المدير.',true);
+    }else{
+      toast('☁️ تم تحميل قائمة البنود المشتركة وبيانات حسابك');
+    }
   }catch(e){
     cloudReady=false;cloudUid=null;
     document.getElementById('authGate').style.display='flex';
