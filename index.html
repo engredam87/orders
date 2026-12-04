@@ -2228,11 +2228,56 @@ function toggleCart(){
   document.getElementById('cartSidebar').classList.toggle('open');
   document.getElementById('overlay').classList.toggle('active');
 }
-function checkout(){
+async function checkout(){
   if(cart.length===0)return toast('السلة فارغة!',true);
-  const total=cart.reduce((s,i)=>s+effPrice(i)*i.qty,0);
-  alert(`✅ تم إتمام طلبك!\n\nعدد المنتجات: ${cart.reduce((s,i)=>s+i.qty,0)}\nالمجموع: ${total.toFixed(2)} ${CURRENCY}`);
-  cart=[];saveCart();updateCart();toggleCart();
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!user||!cloudDb||!cloudReady||!cloudUid){
+    return toast('سجّل الدخول واتصل بقاعدة البيانات قبل تأكيد الشراء.',true);
+  }
+  if(user.uid!==cloudUid)return toast('تعذر التحقق من حسابك. أعد تسجيل الدخول.',true);
+  const items=cart.map(i=>({
+    productId:i.id,
+    name:String(i.name||''),
+    unit:String(i.unit||''),
+    emoji:String(i.emoji||'📦'),
+    quantity:Number(i.qty)||0,
+    unitPrice:Number(i.price)||0,
+    discount:Number(i.discount)||0,
+    effectivePrice:Number(effPrice(i))||0,
+    lineTotal:Number((effPrice(i)*i.qty).toFixed(2))
+  }));
+  const total=Number(items.reduce((sum,i)=>sum+i.lineTotal,0).toFixed(2));
+  const quantity=items.reduce((sum,i)=>sum+i.quantity,0);
+  if(!items.length||items.some(i=>!i.name||i.quantity<=0||!Number.isFinite(i.lineTotal)))
+    return toast('توجد بيانات غير صحيحة في السلة. راجع البنود والكميات.',true);
+  const btn=document.querySelector('.checkout-btn');
+  if(btn){btn.disabled=true;btn.textContent='جارٍ تسجيل الطلب...';}
+  try{
+    const orderRef=cloudDb.ref('orders/'+user.uid).push();
+    const order={
+      orderId:orderRef.key,
+      userId:user.uid,
+      customerEmail:String(user.email||''),
+      items,
+      itemCount:quantity,
+      total,
+      currency:CURRENCY,
+      status:'pending',
+      paymentStatus:'unpaid',
+      paymentMethod:'pay_later',
+      createdAt:firebase.database.ServerValue.TIMESTAMP
+    };
+    await orderRef.set(order);
+    cart=[];saveCart();updateCart();
+    document.getElementById('cartSidebar').classList.remove('open');
+    document.getElementById('overlay').classList.remove('active');
+    toast('تم تسجيل طلبك بنجاح. لا يوجد دفع إلكتروني مطلوب.',false);
+    alert(`✅ تم تسجيل طلبك بنجاح\n\nرقم الطلب: ${orderRef.key}\nعدد الوحدات: ${quantity}\nالإجمالي المستحق: ${total.toFixed(2)} ${CURRENCY}\n\nحالة الدفع: غير مدفوع`);
+  }catch(e){
+    toast('تعذر حفظ الطلب. لم يتم تفريغ السلة؛ تحقق من قواعد Firebase والاتصال.',true);
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent='✅ إتمام الشراء';}
+  }
 }
 
 let toastTimer;
