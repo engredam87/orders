@@ -323,6 +323,17 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 #adminPanel .admin-meta{font-size:12px;color:#555;line-height:1.9;margin-top:5px}
 #adminPanel .admin-detail{display:none;margin-top:10px;padding-top:10px;border-top:1px solid #e5e8ef;font-size:12px;line-height:1.9}
 #adminPanel .admin-status{font-size:13px;color:#555;margin:8px 0}
+#registeredCustomersBtn{position:fixed;bottom:14px;right:160px;z-index:9000;border:0;border-radius:24px;background:#3156a5;color:white;padding:10px 14px;font-weight:bold;box-shadow:0 3px 12px #0002;display:none}
+#registeredCustomersModal{display:none;position:fixed;inset:0;z-index:100002;background:#0009;padding:14px;overflow:auto;direction:rtl}
+#registeredCustomersModal .rc-card{max-width:900px;margin:18px auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 10px 35px #0003}
+.rc-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.rc-toolbar button,.rc-user button{border:0;border-radius:8px;padding:9px 12px;font-weight:bold;cursor:pointer;background:#edf2ff;color:#244b91}
+.rc-user{border:1px solid #e3e8f1;border-radius:11px;padding:12px;margin:9px 0;background:#fbfcff}
+.rc-user .rc-email{direction:ltr;text-align:right;word-break:break-all;font-weight:bold}
+.rc-meta{font-size:12px;line-height:1.9;color:#555;margin-top:5px}
+.rc-detail{display:none;border-top:1px solid #e5e8ef;margin-top:10px;padding-top:10px}
+.rc-order{border:1px solid #e5e8ef;border-radius:9px;padding:9px;margin:8px 0}
+.rc-add{background:#16845d!important;color:#fff!important}
 </style>
 </head>
 <body>
@@ -340,6 +351,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 <button id="cloudAccountBtn" type="button" onclick="logoutCloud()" style="display:none">☁️ خروج من الحساب</button>
 <button id="customerProfileBtn" type="button" onclick="openCustomerProfile()">👤 حسابي</button>
 <button id="adminOpenBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button>
+<button id="registeredCustomersBtn" type="button" onclick="openRegisteredCustomersWindow()">👥 الحسابات المسجلة</button>
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
@@ -348,6 +360,19 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
     <div id="adminStatus" class="admin-status">اضغط تحديث البيانات لعرض الحسابات.</div>
     <div id="adminUsersList"></div>
     <h3 style="margin-top:18px">📥 طلبات العملاء</h3><div id="adminOrdersList"></div>
+  </div>
+</div>
+<div id="registeredCustomersModal" role="dialog" aria-modal="true" aria-label="الحسابات المسجلة">
+  <div class="rc-card">
+    <h2>👥 الحسابات المسجلة بالبريد الإلكتروني وكلمة المرور</h2>
+    <div class="rc-meta">تعرض هذه النافذة الحسابات التي لها سجل بريد إلكتروني في قاعدة بيانات المتجر، مع تفاصيل طلباتها.</div>
+    <div class="rc-toolbar">
+      <button type="button" onclick="loadRegisteredCustomersWindow()">🔄 تحديث</button>
+      <button type="button" onclick="closeRegisteredCustomersWindow();openAggregatedItems()">📦 فتح الجدول المجمع</button>
+      <button type="button" onclick="closeRegisteredCustomersWindow()">إغلاق</button>
+    </div>
+    <div id="registeredCustomersStatus" class="rc-meta">جارٍ التحميل...</div>
+    <div id="registeredCustomersList"></div>
   </div>
 </div>
 
@@ -390,6 +415,10 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
         <span class="hq-icon">👥</span>
         <span class="hq-lbl">طلبات أكثر من شخص</span>
       </button>
+      <button class="home-quick-btn" data-customer-only onclick="openCustomerOrderHistory()">
+        <span class="hq-icon">🧾</span>
+        <span class="hq-lbl">سجل الطلبات</span>
+      </button>
       <button class="home-quick-btn" data-customer-only onclick="openCustomerPeopleSummary()">
         <span class="hq-icon">📊</span>
         <span class="hq-lbl">ملخص الأشخاص</span>
@@ -407,6 +436,15 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
           <button type="button" class="cancel-btn" onclick="closeCustomerPeopleSummary()">إغلاق</button>
         </div>
         <div id="customerPeopleSummaryContent" style="margin-top:12px"><div class="empty">جارٍ تحميل الملخص...</div></div>
+      </div>
+    </div>
+    <div class="modal-overlay" id="customerOrderHistoryModal" data-customer-only>
+      <div class="modal" style="max-width:760px;width:96%;max-height:88vh;overflow:auto">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <h2 style="font-size:18px;margin:0">🧾 سجل طلباتي</h2>
+          <button type="button" class="cancel-btn" onclick="closeCustomerOrderHistory()">إغلاق</button>
+        </div>
+        <div id="customerOrderHistoryContent" style="margin-top:12px"><div class="empty">جارٍ تحميل سجل الطلبات...</div></div>
       </div>
     </div>
   </div>
@@ -729,6 +767,8 @@ function getDefaults(){return[
 {id:4,name:'ساعة ذكية',desc:'مقاومة للماء',price:450,discount:0,unit:'حبة',cat:'إلكترونيات',emoji:'⌚'}]}
 
 let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false;
+let registeredCustomersCache={profiles:{},stores:{},ordersByCustomer:{},ids:[]};
+let aggregateRegisteredCustomerIds=new Set();
 const ADMIN_EMAIL='engreda10@yahoo.com';
 let products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||getDefaults();
 let cart=JSON.parse(localStorage.getItem(LS_CART))||[];
@@ -961,8 +1001,27 @@ function renderAggregatedItems(){
     });
   });
 
+  // أضف طلبات الحسابات المسجلة التي اختار المدير إدراجها، دون تعديل بيانات الطلب الأصلية.
+  aggregateRegisteredCustomerIds.forEach(uid=>{
+    (registeredCustomersCache.ordersByCustomer[uid]||[]).forEach(order=>{
+      (Array.isArray(order.items)?order.items:[]).forEach(item=>{
+        const product=products.find(p=>String(p.id)===String(item.productId));
+        const name=String(item.name||item.productName||item.title|| (product&&product.name) || 'بند غير معروف');
+        const unit=String(item.unit||(product&&product.unit)||'');
+        const cat=String(item.category||item.cat||(product&&product.cat)||'');
+        const emoji=String(item.emoji||(product&&product.emoji)||'📦');
+        const qty=Number(item.quantity)||0;
+        const effective=Number(item.effectivePrice)||((Number(item.unitPrice)||0)*(1-(Number(item.discount)||0)/100));
+        const lineTotal=Number(item.lineTotal)||qty*effective;
+        const key=product?'p_'+product.id:'d_'+name+'_'+unit;
+        if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,qty:0,total:0,isDeleted:!product});
+        const rec=agg.get(key);rec.qty+=qty;rec.total+=lineTotal;
+      });
+    });
+  });
+
   if(agg.size === 0){
-    container.innerHTML = '<p style="text-align:center;color:#999;padding:30px">لا توجد بنود في حسابات العملاء</p>';
+    container.innerHTML = '<p style="text-align:center;color:#999;padding:30px">لا توجد بنود في حسابات العملاء أو الطلبات المحددة.</p>';
     return;
   }
 
@@ -2433,8 +2492,18 @@ async function loadCustomerPeopleSummary(){
       });
     });
     const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'ar'));
-    if(!names.length){host.innerHTML='<div class="empty">الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص.</div>';renderCustomerPeopleSummaryLocal();return;}
-    host.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px">
+    const orderHistoryHtml=`<h3 style="margin:8px 0 10px">🧾 سجل طلبات الشراء — كل عملية شراء برقم مستقل</h3>`+
+      orders.map(order=>{
+        const orderLines=(Array.isArray(order.items)?order.items:[]).map(item=>{
+          const qty=Number(item.quantity)||0;
+          const lineTotal=Number(item.lineTotal)||qty*(Number(item.effectivePrice)||Number(item.unitPrice)||0);
+          return `<div class="person-order-line"><span>${esc(item.name||'بند غير معروف')} × ${formatQty(qty)} ${esc(item.unit||'')}<small style="display:block;color:#888">${esc(item.personName||'طلب عام')}</small></span><b>${lineTotal.toFixed(2)} ${CURRENCY}</b></div>`;
+        }).join('');
+        const orderStatus=String(order.paymentStatus||'unpaid').toLowerCase()==='paid'?'مدفوع':'غير مدفوع';
+        return `<div class="person-order-group"><strong>رقم الطلب: ${esc(order.orderId||'غير متاح')}</strong><div class="rc-meta">${order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'تاريخ غير متاح'} — ${orderStatus}</div>${orderLines||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}<div style="text-align:left;font-weight:bold;margin-top:8px">إجمالي الطلب: ${(Number(order.total)||0).toFixed(2)} ${CURRENCY}</div></div>`;
+      }).join('');
+    if(!names.length){host.innerHTML=orderHistoryHtml+'<div class="empty">الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص.</div>';renderCustomerPeopleSummaryLocal();return;}
+    host.innerHTML=orderHistoryHtml+`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px">
       <div class="person-order-group"><small>إجمالي الحسابات</small><strong>${allTotal.toFixed(2)} ${CURRENCY}</strong></div>
       <div class="person-order-group"><small>المستحق غير المدفوع</small><strong style="color:#c0392b">${allUnpaid.toFixed(2)} ${CURRENCY}</strong></div>
       <div class="person-order-group"><small>المدفوع</small><strong style="color:#16845d">${allPaid.toFixed(2)} ${CURRENCY}</strong></div>
@@ -2449,6 +2518,43 @@ async function loadCustomerPeopleSummary(){
   }
 }
 function closeCustomerPeopleSummary(){const el=document.getElementById('customerPeopleSummary');if(el)el.classList.remove('active');}
+
+async function openCustomerOrderHistory(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  const modal=document.getElementById('customerOrderHistoryModal');
+  const host=document.getElementById('customerOrderHistoryContent');
+  if(!user||!cloudDb||!cloudReady||user.uid!==cloudUid||isAdminAccount(user))
+    return toast('سجّل الدخول بحساب العميل لعرض سجل الطلبات.',true);
+  modal.classList.add('active');
+  host.innerHTML='<div class="empty">جارٍ تحميل سجل الطلبات...</div>';
+  try{
+    const snap=await cloudDb.ref('orders/'+user.uid).once('value');
+    const raw=snap.val()||{};
+    const orders=Object.keys(raw).map(id=>({...raw[id],orderId:raw[id]?.orderId||id}))
+      .filter(o=>o&&typeof o==='object')
+      .sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+    if(!orders.length){
+      host.innerHTML='<div class="empty">لا توجد طلبات شراء مؤكدة حتى الآن. بعد إتمام الشراء سيظهر كل طلب هنا برقم مستقل.</div>';
+      return;
+    }
+    host.innerHTML=`<div class="rc-meta" style="margin-bottom:10px">عدد الطلبات المسجلة: <b>${orders.length}</b>. كل عملية شراء تظهر في سجل مستقل ولا يؤدي تفريغ السلة إلى حذف الطلبات السابقة.</div>`+
+      orders.map(order=>{
+        const lines=(Array.isArray(order.items)?order.items:[]).map(item=>{
+          const qty=Number(item.quantity)||0;
+          const unitPrice=Number(item.effectivePrice)||Number(item.unitPrice)||0;
+          const lineTotal=Number(item.lineTotal)||qty*unitPrice;
+          return `<div class="person-order-line"><span>${esc(item.name||'بند غير معروف')} × ${formatQty(qty)} ${esc(item.unit||'')}<small style="display:block;color:#888">${esc(item.personName||'طلب عام')} — سعر الوحدة: ${unitPrice.toFixed(2)} ${CURRENCY}</small></span><b>${lineTotal.toFixed(2)} ${CURRENCY}</b></div>`;
+        }).join('');
+        const status=String(order.paymentStatus||'unpaid').toLowerCase()==='paid'?'مدفوع':'غير مدفوع';
+        const total=Number(order.total)||((Array.isArray(order.items)?order.items:[]).reduce((sum,item)=>sum+(Number(item.lineTotal)||Number(item.quantity||0)*(Number(item.effectivePrice)||Number(item.unitPrice)||0)),0));
+        return `<div class="person-order-group"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><strong>رقم الطلب: ${esc(order.orderId||'غير متاح')}</strong><b style="color:${status==='مدفوع'?'#16845d':'#c0392b'}">${status}</b></div><div class="rc-meta">تاريخ الشراء: ${order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'غير متاح'}</div>${lines||'<div class="rc-meta">لا توجد تفاصيل بنود لهذا الطلب.</div>'}<div style="text-align:left;font-weight:bold;margin-top:9px;border-top:1px solid #eee;padding-top:8px">إجمالي الطلب: ${total.toFixed(2)} ${CURRENCY}</div></div>`;
+      }).join('');
+  }catch(e){
+    console.error('openCustomerOrderHistory failed',e);
+    host.innerHTML='<div class="empty" style="color:#c0392b">تعذر تحميل سجل الطلبات. تحقق من صلاحية قراءة orders/'+esc(user.uid)+' في Firebase.</div>';
+  }
+}
+function closeCustomerOrderHistory(){const el=document.getElementById('customerOrderHistoryModal');if(el)el.classList.remove('active');}
 
 async function checkout(){
   if(cart.length===0)return toast('السلة فارغة!',true);
@@ -2793,6 +2899,7 @@ function applyRoleUI(user){
   document.body.classList.toggle('admin-mode',isAdmin);
   document.body.classList.toggle('customer-mode',!!user&&!isAdmin);
   document.getElementById('adminOpenBtn').style.display=isAdmin?'block':'none';
+  const registeredBtn=document.getElementById('registeredCustomersBtn');if(registeredBtn)registeredBtn.style.display=isAdmin?'block':'none';
   const profileBtn=document.getElementById('customerProfileBtn');if(profileBtn)profileBtn.style.display=(user&&!isAdmin)?'block':'none';
   return isAdmin;
 }
@@ -3028,6 +3135,8 @@ async function loadAdminUsers(){
     });
     const ids=Array.from(new Set([...Object.keys(profiles),...Object.keys(stores),...Object.keys(ordersByCustomer)]))
       .filter(uid=>uid&&uid!==user.uid).sort();
+    registeredCustomersCache={profiles,stores,ordersByCustomer,ids};
+
     if(!ids.length){status.textContent='لا توجد حسابات عملاء مسجلة في قاعدة البيانات بعد.';}
     else{
       status.textContent='عدد حسابات العملاء الظاهرة: '+ids.length;
@@ -3081,6 +3190,79 @@ async function loadAdminUsers(){
     if(ordersHost)ordersHost.innerHTML='تعذر تحميل الطلبات. تحقق من صلاحيات المدير.';
   }
 }
+function closeRegisteredCustomersWindow(){
+  const el=document.getElementById('registeredCustomersModal');if(el)el.style.display='none';
+}
+async function openRegisteredCustomersWindow(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!isAdminAccount(user))return toast('هذه النافذة متاحة للمدير فقط',true);
+  document.getElementById('registeredCustomersModal').style.display='block';
+  await loadRegisteredCustomersWindow();
+}
+async function loadRegisteredCustomersWindow(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  const status=document.getElementById('registeredCustomersStatus');
+  const host=document.getElementById('registeredCustomersList');
+  if(!isAdminAccount(user)||!cloudDb){status.textContent='غير مصرح بالوصول.';host.innerHTML='';return;}
+  status.textContent='جارٍ تحميل الحسابات والطلبات...';host.innerHTML='';
+  try{
+    const snaps=await Promise.all([
+      cloudDb.ref('users').once('value'),
+      cloudDb.ref('mystore').once('value'),
+      cloudDb.ref('orders').once('value')
+    ]);
+    const profiles=snaps[0].val()||{},stores=snaps[1].val()||{},rawOrders=snaps[2].val()||{};
+    const ordersByCustomer={};
+    Object.keys(rawOrders).forEach(pathUid=>{
+      const group=rawOrders[pathUid]||{};
+      Object.keys(group).forEach(orderId=>{
+        const order=group[orderId];if(!order||typeof order!=='object')return;
+        const uid=String(order.userId||pathUid);
+        if(!ordersByCustomer[uid])ordersByCustomer[uid]=[];
+        ordersByCustomer[uid].push({...order,orderId:order.orderId||orderId,ownerUid:uid});
+      });
+    });
+    const ids=[...new Set([...Object.keys(profiles),...Object.keys(stores)])]
+      .filter(uid=>uid!==user.uid&&String((profiles[uid]||{}).email||(stores[uid]||{}).email||'').includes('@'))
+      .sort((a,b)=>String((profiles[a]||{}).name||(stores[a]||{}).name||'').localeCompare(String((profiles[b]||{}).name||(stores[b]||{}).name||''),'ar'));
+    registeredCustomersCache={profiles,stores,ordersByCustomer,ids};
+    if(!ids.length){status.textContent='لا توجد حسابات لها بريد إلكتروني مسجل في users أو mystore.';return;}
+    status.textContent='عدد الحسابات المسجلة الظاهرة: '+ids.length+' — اختر عرض الطلبات لكل عميل.';
+    host.innerHTML=ids.map(uid=>{
+      const p=profiles[uid]||{},st=stores[uid]||{},orders=(ordersByCustomer[uid]||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+      const name=p.name||p.displayName||st.name||'اسم غير مسجل';
+      const email=p.email||st.email||'غير متاح';
+      const phone=p.phone||st.phone||'غير مسجل';
+      const total=orders.reduce((sum,o)=>sum+(Number(o.total)||0),0);
+      return `<div class="rc-user"><div class="rc-email">${esc(email)}</div><div class="rc-meta"><b>${esc(name)}</b><br>📱 ${esc(phone)}<br>عدد الطلبات: ${orders.length} | إجمالي الطلبات: ${total.toFixed(2)} ${CURRENCY}<br><small>UID: ${esc(uid)}</small></div><div class="rc-toolbar"><button type="button" onclick="toggleRegisteredCustomerDetails('${uid}')">🧾 عرض تفاصيل الطلبات (${orders.length})</button><button type="button" class="rc-add" onclick="toggleCustomerOrdersInAggregate('${uid}')">${aggregateRegisteredCustomerIds.has(uid)?'✓ تمت إضافتها للجدول المجمع':'➕ إضافة طلبات العميل للجدول المجمع'}</button></div><div id="rcDetails_${uid}" class="rc-detail">${renderRegisteredCustomerOrders(uid)}</div></div>`;
+    }).join('');
+  }catch(e){
+    console.error('loadRegisteredCustomersWindow failed',e);
+    status.textContent='تعذر تحميل الحسابات. تحقق من صلاحيات المدير لقراءة users وmystore وorders.';
+  }
+}
+function renderRegisteredCustomerOrders(uid){
+  const orders=(registeredCustomersCache.ordersByCustomer[uid]||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+  if(!orders.length)return '<div class="rc-meta">لا توجد طلبات مسجلة لهذا العميل.</div>';
+  return orders.map(order=>{
+    const lines=(Array.isArray(order.items)?order.items:[]).map(it=>{
+      const qty=Number(it.quantity)||0,price=Number(it.lineTotal)||qty*(Number(it.effectivePrice)||Number(it.unitPrice)||0);
+      return `<div class="rc-meta">• ${esc(it.name||it.productName||it.title||'بند')} — ${esc(it.personName||'طلب عام')} × ${formatQty(qty)} ${esc(it.unit||'')} = ${price.toFixed(2)} ${CURRENCY}</div>`;
+    }).join('');
+    return `<div class="rc-order"><b>طلب ${esc(order.orderId)}</b><div class="rc-meta">الإجمالي: ${(Number(order.total)||0).toFixed(2)} ${CURRENCY} | الحالة: ${esc(order.paymentStatus||order.status||'غير محددة')}<br>${order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح'}</div>${lines||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}</div>`;
+  }).join('');
+}
+function toggleRegisteredCustomerDetails(uid){
+  const el=document.getElementById('rcDetails_'+uid);if(el)el.style.display=el.style.display==='block'?'none':'block';
+}
+function toggleCustomerOrdersInAggregate(uid){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('غير مصرح',true);
+  if(aggregateRegisteredCustomerIds.has(uid))aggregateRegisteredCustomerIds.delete(uid);else aggregateRegisteredCustomerIds.add(uid);
+  loadRegisteredCustomersWindow();
+  renderAggregatedItems();
+  toast(aggregateRegisteredCustomerIds.has(uid)?'تم إدراج طلبات العميل في الجدول المجمع':'تم استبعاد طلبات العميل من الجدول المجمع');
+}
+
 function toggleAdminDetails(i){
   const el=document.getElementById('adminDetail'+i);
   if(el)el.style.display=el.style.display==='block'?'none':'block';
@@ -3095,6 +3277,8 @@ if(cloudAuth){
       document.getElementById('cloudAccountBtn').style.display='none';
       document.getElementById('customerProfileBtn').style.display='none';
       document.getElementById('adminOpenBtn').style.display='none';
+      const registeredBtn=document.getElementById('registeredCustomersBtn');if(registeredBtn)registeredBtn.style.display='none';
+      closeRegisteredCustomersWindow();
       document.body.classList.remove('admin-mode');
       document.body.classList.remove('customer-mode');
       closeAdminPanel();
