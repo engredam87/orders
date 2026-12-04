@@ -975,6 +975,7 @@ const FIELD_CONFIG={
   cat:{title:'🏷️ تعديل التصنيف',label:'التصنيف',type:'text',placeholder:'مثال: سوبر ماركت',showChips:true}
 };
 function openCellEdit(id,field){
+  if(!isStoreAdmin())return toast('تعديل البنود متاح للمدير فقط',true);
   const p=products.find(x=>x.id===id);if(!p)return;
   cellEditCtx={id,field};
   const cfg=FIELD_CONFIG[field];if(!cfg)return;
@@ -1000,6 +1001,7 @@ function openCellEdit(id,field){
 }
 function closeCellEdit(){document.getElementById('cellEditModal').classList.remove('active');cellEditCtx=null}
 function saveCellEdit(){
+  if(!isStoreAdmin())return toast('تعديل البنود متاح للمدير فقط',true);
   if(!cellEditCtx)return;
   const{id,field}=cellEditCtx;
   const p=products.find(x=>x.id===id);if(!p)return;
@@ -1011,6 +1013,7 @@ function saveCellEdit(){
   saveProducts();closeCellEdit();renderItems();toast('✅ تم الحفظ');
 }
 function clearCellEdit(){
+  if(!isStoreAdmin())return toast('تعديل البنود متاح للمدير فقط',true);
   if(!cellEditCtx)return;
   const{id,field}=cellEditCtx;
   const p=products.find(x=>x.id===id);if(!p)return;
@@ -1205,6 +1208,7 @@ function syncItemCatChips() {
 }
 
 function openItemModal(){
+  if(!isStoreAdmin())return toast('إدارة البنود متاحة للمدير فقط',true);
   document.getElementById('itemModalTitle').textContent='➕ إضافة بند جديد';
   document.getElementById('editId').value='';
   ['itemName','itemDesc','itemPrice','itemDiscount','itemUnit','itemCat','itemEmoji'].forEach(id=>document.getElementById(id).value='');
@@ -1215,6 +1219,7 @@ function openItemModal(){
 }
 function closeItemModal(){document.getElementById('itemModal').classList.remove('active')}
 function editItem(id){
+  if(!isStoreAdmin())return toast('تعديل البنود متاح للمدير فقط',true);
   const p=products.find(x=>x.id===id);if(!p)return;
   document.getElementById('itemModalTitle').textContent='✏️ تعديل البند';
   document.getElementById('editId').value=id;
@@ -1232,6 +1237,7 @@ function editItem(id){
 }
 
 function saveItem(){
+  if(!isStoreAdmin())return toast('تعديل البنود متاح للمدير فقط',true);
   const name=document.getElementById('itemName').value.trim();
   const desc=document.getElementById('itemDesc').value.trim();
   const price=parseFloat(document.getElementById('itemPrice').value);
@@ -1250,6 +1256,7 @@ function saveItem(){
   saveProducts();renderItems();closeItemModal();toast('✅ تم الحفظ');
 }
 function deleteItem(id){
+  if(!isStoreAdmin())return toast('حذف البنود متاح للمدير فقط',true);
   const p=products.find(x=>x.id===id);if(!p)return;
   if(!confirm(`حذف "${p.name}"؟`))return;
   products=products.filter(x=>x.id!==id);
@@ -1636,6 +1643,7 @@ function showImportError(msg){
   document.getElementById('importModeDiv').style.display='none';
 }
 function confirmImport(){
+  if(!isStoreAdmin())return toast('استيراد البنود متاح للمدير فقط',true);
   if(!pendingImport||pendingImport.items.length===0)return toast('لا يوجد ما يُستورد',true);
   const skipDup=document.getElementById('skipDupCheck')?.checked||false;
   let added=0,updated=0,skipped=0;
@@ -2520,6 +2528,7 @@ const firebaseConfig = {
 };
 let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false;
 let authIsRegister=false, cloudSaveTimer=null, hadCloudUser=false;
+function isStoreAdmin(){return !!(cloudAuth&&cloudAuth.currentUser&&String(cloudAuth.currentUser.email||'').toLowerCase()==='engreda10@yahoo.com');}
 try {
   if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
   cloudAuth=firebase.auth();
@@ -2561,13 +2570,15 @@ function authErrorArabic(code){
   };
   return m[code]||('تعذر إتمام العملية: '+code);
 }
-function cloudPayload(){return {products,cart,customers,delivery:getDeliveryAmount(),updatedAt:Date.now()};}
+function cloudPayload(){return {cart,customers,delivery:getDeliveryAmount(),updatedAt:Date.now()};}
 function scheduleCloudSave(){
   if(!cloudReady||!cloudUid||!cloudDb)return;
   clearTimeout(cloudSaveTimer);
   cloudSaveTimer=setTimeout(async()=>{
-    try{await cloudDb.ref('mystore/'+cloudUid).set(cloudPayload());}
-    catch(e){toast('⚠️ تعذر حفظ التغييرات في السحابة. تحقق من الاتصال.',true);}
+    try{
+      await cloudDb.ref('mystore/'+cloudUid).update(cloudPayload());
+      if(isStoreAdmin())await cloudDb.ref('catalog/products').set(products);
+    }catch(e){toast('⚠️ تعذر حفظ التغييرات في السحابة. تحقق من صلاحيات قاعدة البيانات.',true);}
   },650);
 }
 function refreshStoreViews(){
@@ -2576,41 +2587,50 @@ function refreshStoreViews(){
 }
 async function loadCloudForUser(user){
   cloudReady=false;cloudUid=user.uid;
+  const isAdmin=String(user.email||'').toLowerCase()==='engreda10@yahoo.com';
   document.getElementById('authMessage').style.color='#555';
   document.getElementById('authMessage').textContent='جارٍ تحميل بيانات حسابك...';
   try{
-    const snap=await cloudDb.ref('mystore/'+user.uid).once('value');
-    const remote=snap.val();
-    if(remote && (Array.isArray(remote.products)||Array.isArray(remote.customers)||Array.isArray(remote.cart))){
-      products=Array.isArray(remote.products)?remote.products:getDefaults();
-      cart=Array.isArray(remote.cart)?remote.cart:[];
-      customers=Array.isArray(remote.customers)?remote.customers:[];
-      localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
-      localStorage.setItem(LS_CART,JSON.stringify(cart));
-      localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
-      localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(remote.delivery)||0));
-    }else{
-      const hasLocal=[LS_PRODUCTS,LS_CART,LS_CUSTOMERS,LS_DELIVERY].some(k=>localStorage.getItem(k)!==null);
-      if(hasLocal && confirm('هذا الحساب لا يحتوي على بيانات سحابية بعد. هل تريد نقل البيانات الموجودة حاليًا على هذا الجهاز إلى حسابك؟\n\nاختر «إلغاء» لبدء حساب جديد ببيانات افتراضية.')){
-        // The user explicitly approved the one-time local-to-cloud import.
+    const personalSnap=await cloudDb.ref('mystore/'+user.uid).once('value');
+    const remote=personalSnap.val()||{};
+    const catalogSnap=await cloudDb.ref('catalog/products').once('value');
+    let sharedProducts=catalogSnap.val();
+    if(!Array.isArray(sharedProducts)||sharedProducts.length===0){
+      if(isAdmin){
+        if(Array.isArray(remote.products)&&remote.products.length)sharedProducts=remote.products;
+        else if(Array.isArray(products)&&products.length)sharedProducts=products;
+        else sharedProducts=getDefaults();
+        await cloudDb.ref('catalog/products').set(sharedProducts);
       }else{
-        products=getDefaults();cart=[];customers=[];
-        localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
-        localStorage.setItem(LS_CART,'[]');localStorage.setItem(LS_CUSTOMERS,'[]');localStorage.setItem(LS_DELIVERY,'0');
+        throw new Error('SHARED_CATALOG_NOT_READY');
       }
-      await cloudDb.ref('mystore/'+user.uid).set(cloudPayload());
+    }
+    products=sharedProducts;
+    cart=Array.isArray(remote.cart)?remote.cart:[];
+    customers=Array.isArray(remote.customers)?remote.customers:[];
+    localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
+    localStorage.setItem(LS_CART,JSON.stringify(cart));
+    localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
+    localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(remote.delivery)||0));
+    if(!personalSnap.exists()){
+      // Start each new account with private, empty order/customer data; never copy another account's local data.
+      cart=[];customers=[];
+      localStorage.setItem(LS_CART,'[]');
+      localStorage.setItem(LS_CUSTOMERS,'[]');
+      localStorage.setItem(LS_DELIVERY,'0');
+      await cloudDb.ref('mystore/'+user.uid).update(cloudPayload());
     }
     cloudReady=true;hadCloudUser=true;
     document.getElementById('authGate').style.display='none';
     document.getElementById('cloudAccountBtn').style.display='block';
-    document.getElementById('adminOpenBtn').style.display=(String(user.email||'').toLowerCase()==='engreda10@yahoo.com')?'block':'none';
+    document.getElementById('adminOpenBtn').style.display=isAdmin?'block':'none';
     refreshStoreViews();
-    toast('☁️ تم الاتصال بحسابك ومزامنة البيانات');
+    toast('☁️ تم تحميل قائمة البنود المشتركة وبيانات حسابك');
   }catch(e){
     cloudReady=false;cloudUid=null;
     document.getElementById('authGate').style.display='flex';
     document.getElementById('authMessage').style.color='#c0392b';
-    document.getElementById('authMessage').textContent='تعذر تحميل البيانات. راجع قواعد Realtime Database والإنترنت.';
+    document.getElementById('authMessage').textContent=e&&e.message==='SHARED_CATALOG_NOT_READY'?'قائمة البنود المشتركة لم تُنشر بعد. سجّل الدخول بحساب المدير أولاً لتجهيزها.':'تعذر تحميل البيانات. راجع قواعد Realtime Database والإنترنت.';
   }
 }
 async function logoutCloud(){
