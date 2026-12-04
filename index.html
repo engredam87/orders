@@ -287,6 +287,7 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 #authCard{width:100%;max-width:430px;background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 40px #26346b22}
 #authCard h2{text-align:center;color:#5b60b7;margin-bottom:8px}
 #authCard p{font-size:13px;color:#777;text-align:center;line-height:1.7;margin-bottom:16px}
+.is-customer .home-summary{display:none!important}.admin-only{display:none!important}.is-admin .admin-only{display:block!important}.is-admin .page.admin-only:not(.active){display:none!important}.is-admin .page.admin-only.active{display:block!important}.is-admin .admin-only.inline-admin{display:inline-flex!important}
 #authCard input{width:100%;padding:13px;border:1px solid #ddd;border-radius:9px;font-size:15px;margin:6px 0;direction:ltr;text-align:left}
 #authCard button{width:100%;border:0;border-radius:9px;padding:13px;margin-top:9px;font-size:15px;font-weight:bold;cursor:pointer}
 #authSubmit{background:#667eea;color:white}#authToggle{background:#eef0ff;color:#555}
@@ -312,6 +313,8 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
   <div id="authCard">
     <h2>🛍️ متجري</h2>
     <p>سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على Firebase.</p>
+    <input id="authName" type="text" autocomplete="name" placeholder="الاسم الكامل" style="display:none;direction:rtl;text-align:right">
+    <input id="authPhone" type="tel" autocomplete="tel" placeholder="رقم الجوال" style="display:none">
     <input id="authEmail" type="email" autocomplete="username" placeholder="البريد الإلكتروني">
     <input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور">
     <button id="authSubmit" type="button" onclick="submitAuth()">تسجيل الدخول</button>
@@ -324,7 +327,16 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
-    <div class="admin-note">عرض بيانات الحسابات المسجلة في قاعدة متجري. هذه اللوحة للعرض والمتابعة فقط في هذه المرحلة؛ لا تحذف أو تعدّل بيانات المستخدمين.</div>
+    <div class="admin-note">إدارة حسابات العملاء المسجلة يدويًا أو ذاتيًا. المقدم والطلبات لا يطّلع عليها إلا المدير وصاحب الحساب.</div>
+    <div style="background:#f4f7ff;padding:12px;border-radius:10px;margin:12px 0">
+      <h3 style="margin-bottom:8px">➕ إنشاء حساب عميل من الإدارة</h3>
+      <input id="newUserName" placeholder="اسم العميل" style="width:100%;padding:10px;margin:4px 0;border:1px solid #ddd;border-radius:8px">
+      <input id="newUserPhone" placeholder="رقم الجوال" type="tel" style="width:100%;padding:10px;margin:4px 0;border:1px solid #ddd;border-radius:8px">
+      <input id="newUserEmail" placeholder="البريد الإلكتروني" type="email" style="width:100%;padding:10px;margin:4px 0;border:1px solid #ddd;border-radius:8px;direction:ltr">
+      <input id="newUserPassword" placeholder="كلمة مرور مؤقتة (6 أحرف على الأقل)" type="password" style="width:100%;padding:10px;margin:4px 0;border:1px solid #ddd;border-radius:8px">
+      <button type="button" onclick="adminCreateCustomer()">إنشاء حساب العميل</button>
+      <div id="createUserStatus" class="admin-status"></div>
+    </div>
     <div class="admin-toolbar"><button type="button" onclick="loadAdminUsers()">🔄 تحديث البيانات</button><button type="button" class="admin-close" onclick="closeAdminPanel()">إغلاق</button></div>
     <div id="adminStatus" class="admin-status">اضغط تحديث البيانات لعرض الحسابات.</div>
     <div id="adminUsersList"></div>
@@ -336,7 +348,7 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
     <h1>🛍️ متجري</h1>
     <div class="header-actions">
       <button class="header-btn" onclick="showItems()">📋</button>
-      <button class="header-btn" onclick="showCustomers()">👥</button>
+      <button class="header-btn admin-only" onclick="showCustomers()">👥</button>
       <button class="header-btn" onclick="toggleCart()">🛒<span id="cartCount">0</span></button>
     </div>
   </header>
@@ -350,18 +362,19 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
         <span class="hq-icon">📋</span>
         <span class="hq-lbl">إدارة البنود</span>
       </button>
-      <button class="home-quick-btn" onclick="showCustomers()">
+      <button class="home-quick-btn admin-only" onclick="showCustomers()">
         <span class="hq-icon">👥</span>
         <span class="hq-lbl">إدارة العملاء</span>
       </button>
-      <button class="home-quick-btn" onclick="openCustomersSummary()">
+      <button class="home-quick-btn admin-only" onclick="openCustomersSummary()">
         <span class="hq-icon">📊</span>
         <span class="hq-lbl">ملخص الحسابات</span>
       </button>
-      <button class="home-quick-btn" onclick="openAggregatedItems()">
+      <button class="home-quick-btn admin-only" onclick="openAggregatedItems()">
         <span class="hq-icon">📦</span>
         <span class="hq-lbl">البنود المجمعة</span>
       </button>
+      <button class="home-quick-btn" onclick="openMyAccount()"><span class="hq-icon">📊</span><span class="hq-lbl">ملخص حسابي</span></button>
       <button class="home-quick-btn" onclick="toggleCart()">
         <span class="hq-icon">🛒</span>
         <span class="hq-lbl">السلة</span>
@@ -375,19 +388,19 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
     <button class="header-btn" onclick="showStore()">←</button>
     <h1>📋 البنود</h1>
     <div class="header-actions">
-      <button class="header-btn" onclick="openImportModal()">📥</button>
+      <button class="header-btn admin-only" onclick="openImportModal()">📥</button>
       <button class="header-btn" onclick="openItemsInNewWindow()">🔗</button>
     </div>
   </header>
   <div class="container">
-    <button class="btn-primary" onclick="openItemModal()">➕ إضافة بند جديد</button>
-    <button class="btn-secondary" onclick="openImportModal()">📥 استيراد / تصدير</button>
+    <button class="btn-primary admin-only" onclick="openItemModal()">➕ إضافة بند جديد</button>
+    <button class="btn-secondary admin-only" onclick="openImportModal()">📥 استيراد / تصدير</button>
     <div id="filterBar"></div>
     <div id="itemsList"></div>
   </div>
 </div>
 
-<div id="customersPage" class="page">
+<div id="customersPage" class="page admin-only">
   <header>
     <button class="header-btn" onclick="showStore()">←</button>
     <h1>👥 العملاء</h1>
@@ -418,7 +431,7 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
     <h1 id="customerSummaryTitle">📊 ملخص</h1>
   </header>
   <div class="container">
-    <button class="btn-primary" onclick="openAddProductToCustomer()">➕ إضافة منتج للحساب</button>
+    <button class="btn-primary admin-only" onclick="openAddProductToCustomer()">➕ إضافة منتج للحساب</button>
     <div id="customerSummaryContent"></div>
   </div>
 </div>
@@ -723,7 +736,7 @@ function getCustomerTotals(customer,grandSubtotal){
 function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');window.scrollTo(0,0)}
 function showStore(){renderHomeSummary();showPage('storePage')}
 function showItems(){renderItems();showPage('itemsPage')}
-function showCustomers(){renderCustomers();showPage('customersPage')}
+function showCustomers(){if(!isStoreAdmin())return toast('هذه الصفحة للمدير فقط',true);renderCustomers();showPage('customersPage')}
 function openCustomerSummary(id){const c=customers.find(x=>x.id===id);if(!c)return;currentCustomerId=id;document.getElementById('customerSummaryTitle').textContent='📊 '+c.name;renderCustomerSummary();showPage('customerSummaryPage')}
 
 function renderHomeSummary(){
@@ -774,7 +787,8 @@ function renderHomeSummary(){
   }
 }
 
-function openCustomersSummary(){renderCustomersSummary();document.getElementById('customersSummaryModal').classList.add('active')}
+function openCustomersSummary(){
+  if(!isStoreAdmin())return toast('هذه البيانات للمدير فقط',true);renderCustomersSummary();document.getElementById('customersSummaryModal').classList.add('active')}
 function closeCustomersSummary(){document.getElementById('customersSummaryModal').classList.remove('active')}
 function renderCustomersSummary(){
   const grandSubtotal=getGrandSubtotal();
@@ -818,6 +832,7 @@ function renderCustomersSummary(){
 }
 
 function openAggregatedItems(){
+  if(!isStoreAdmin())return toast('هذه البيانات للمدير فقط',true);
   renderAggregatedItems();
   document.getElementById('aggregatedItemsModal').classList.add('active');
 }
@@ -954,11 +969,13 @@ function renderAggregatedItems(){
 }
 
 function openDeliveryModal(){
+  if(!isStoreAdmin())return toast('تعديل التوصيل للمدير فقط',true);
   document.getElementById('deliveryAmountInput').value=getDeliveryAmount()||'';
   document.getElementById('deliveryModal').classList.add('active');
 }
 function closeDeliveryModal(){document.getElementById('deliveryModal').classList.remove('active')}
 function saveDeliveryAmount(){
+  if(!isStoreAdmin())return toast('تعديل التوصيل للمدير فقط',true);
   const val=parseFloat(document.getElementById('deliveryAmountInput').value)||0;
   if(val<0)return toast('مبلغ غير صحيح',true);
   setDeliveryAmount(val);
@@ -1072,6 +1089,7 @@ function renderDatalists(){
 }
 
 function renderItems(){
+  const admin=isStoreAdmin();
   renderFilterBar();renderDatalists();
   const list=document.getElementById('itemsList');
   const filtered=applyFilterAndSort();
@@ -1094,7 +1112,7 @@ function renderItems(){
           <th class="${sortCls('discount')}" onclick="setSort('discount')">الخصم <span class="sort-icon">${sortIcon('discount')}</span></th>
           <th class="${sortCls('cat')}" onclick="setSort('cat')">التصنيف <span class="sort-icon">${sortIcon('cat')}</span></th>
           <th class="col-total ${sortCls('total')}" onclick="setSort('total')">السعر الإجمالي <span class="sort-icon">${sortIcon('total')}</span></th>
-          <th class="col-actions">إجراءات</th>
+          <th class="col-actions">${admin?'إدارة':'إضافة للسلة'}</th>
         </tr></thead>
         <tbody>
           ${filtered.map(p=>{
@@ -1102,20 +1120,19 @@ function renderItems(){
             const finalP=effPrice(p);
             return `<tr>
               <td class="col-name">
-                <button class="cell-btn name-cell-btn" onclick="openCellEdit(${p.id},'name')">
+                <button class="cell-btn name-cell-btn" ${admin?`onclick="openCellEdit(${p.id},'name')"`:'type="button"'}>
                   <span class="name-emoji">${p.emoji||'📦'}</span>
                   <span class="name-text">${esc(p.name)}</span>
-                  <span class="edit-icon">✏️</span>
+                  ${admin?'<span class="edit-icon">✏️</span>':''}
                 </button>
               </td>
-              <td>${p.unit?`<button class="cell-btn unit-cell" onclick="openCellEdit(${p.id},'unit')">📏 ${esc(p.unit)}</button>`:`<button class="cell-btn empty-cell" onclick="openCellEdit(${p.id},'unit')">+ وحدة</button>`}</td>
-              <td><button class="cell-btn price-cell" onclick="openCellEdit(${p.id},'price')">💰 ${p.price}</button></td>
-              <td>${d>0?`<button class="cell-btn disc-cell-active" onclick="openCellEdit(${p.id},'discount')">🔥 ${d}%</button>`:`<button class="cell-btn disc-cell-empty" onclick="openCellEdit(${p.id},'discount')">+ خصم</button>`}</td>
-              <td>${p.cat?`<button class="cell-btn cat-cell" onclick="openCellEdit(${p.id},'cat')">🏷️ ${esc(p.cat)}</button>`:`<button class="cell-btn empty-cell" onclick="openCellEdit(${p.id},'cat')">+ تصنيف</button>`}</td>
+              <td>${p.unit?`<button class="cell-btn unit-cell" ${admin?`onclick="openCellEdit(${p.id},'unit')"`:'type="button"'}>📏 ${esc(p.unit)}</button>`:`<button class="cell-btn empty-cell" ${admin?`onclick="openCellEdit(${p.id},'unit')"`:'type="button"'}>+ وحدة</button>`}</td>
+              <td><button class="cell-btn price-cell" ${admin?`onclick="openCellEdit(${p.id},'price')"`:'type="button"'}>💰 ${p.price}</button></td>
+              <td>${d>0?`<button class="cell-btn disc-cell-active" ${admin?`onclick="openCellEdit(${p.id},'discount')"`:'type="button"'}>🔥 ${d}%</button>`:`<button class="cell-btn disc-cell-empty" ${admin?`onclick="openCellEdit(${p.id},'discount')"`:'type="button"'}>+ خصم</button>`}</td>
+              <td>${p.cat?`<button class="cell-btn cat-cell" ${admin?`onclick="openCellEdit(${p.id},'cat')"`:'type="button"'}>🏷️ ${esc(p.cat)}</button>`:`<button class="cell-btn empty-cell" ${admin?`onclick="openCellEdit(${p.id},'cat')"`:'type="button"'}>+ تصنيف</button>`}</td>
               <td class="col-total">${d>0?`<span class="old-price">${p.price}</span>`:''}${finalP} ${CURRENCY}</td>
               <td class="col-actions">
-                <button class="row-action edit" onclick="editItem(${p.id})">✏️</button>
-                <button class="row-action del" onclick="deleteItem(${p.id})">🗑️</button>
+                ${admin?`<button class="row-action edit" onclick="editItem(${p.id})">✏️</button><button class="row-action del" onclick="deleteItem(${p.id})">🗑️</button>`:`<button class="btn-primary" style="padding:7px 10px;margin:0;width:auto" onclick="addProductToCart(${p.id})">＋ أضف</button>`}
               </td>
             </tr>`;
           }).join('')}
@@ -1128,10 +1145,7 @@ function renderItems(){
         const d=parseFloat(p.discount)||0;
         const finalP=effPrice(p);
         return `<div class="item-card-mobile">
-          <div class="ic-actions">
-            <button class="row-action edit" onclick="editItem(${p.id})">✏️</button>
-            <button class="row-action del" onclick="deleteItem(${p.id})">🗑️</button>
-          </div>
+          <div class="ic-actions">${admin?`<button class="row-action edit" onclick="editItem(${p.id})">✏️</button><button class="row-action del" onclick="deleteItem(${p.id})">🗑️</button>`:`<button class="btn-primary" style="padding:7px 10px;margin:0;width:auto" onclick="addProductToCart(${p.id})">＋ أضف للسلة</button>`}</div>
           <div class="ic-top" onclick="openCellEdit(${p.id},'name')">
             <div class="ic-emoji">${p.emoji||'📦'}</div>
             <div class="ic-name">${esc(p.name)}</div>
@@ -1533,6 +1547,7 @@ function confirmFullRestore(){
 
 /* ====== استيراد البنود فقط (القديم) ====== */
 function openImportModal(){
+  if(!isStoreAdmin())return toast('الاستيراد للمدير فقط',true);
   pendingImport = null;
   pendingFullBackup = null;
   switchImportTab('full');
@@ -1734,6 +1749,7 @@ function renderCustomers(){
   if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
 }
 function openCustomerModal(id){
+  if(!isStoreAdmin())return toast('إدارة العملاء للمدير فقط',true);
   if(id){
     const c=customers.find(x=>x.id===id);if(!c)return;
     document.getElementById('customerModalTitle').textContent='✏️ تعديل العميل';
@@ -1752,6 +1768,7 @@ function openCustomerModal(id){
 }
 function closeCustomerModal(){document.getElementById('customerModal').classList.remove('active')}
 function saveCustomer(){
+  if(!isStoreAdmin())return toast('إدارة العملاء للمدير فقط',true);
   const name=document.getElementById('custName').value.trim();
   const phone=document.getElementById('custPhone').value.trim();
   const deposit=parseFloat(document.getElementById('custDeposit').value)||0;
@@ -1767,6 +1784,7 @@ function saveCustomer(){
   saveCustomers();renderCustomers();closeCustomerModal();toast('✅ تم الحفظ');
 }
 function deleteCustomer(id){
+  if(!isStoreAdmin())return toast('إدارة العملاء للمدير فقط',true);
   const c=customers.find(x=>x.id===id);if(!c)return;
   if(!confirm(`حذف "${c.name}" وحسابه؟`))return;
   customers=customers.filter(x=>x.id!==id);
@@ -2207,6 +2225,12 @@ function changeQty(id,d){
   if(item.qty<=0)cart=cart.filter(i=>i.id!==id);
   saveCart();updateCart();
 }
+function addProductToCart(productId){
+  const p=products.find(x=>x.id===Number(productId));if(!p)return;
+  const old=cart.find(x=>x.id===p.id);
+  if(old)old.qty+=1;else cart.push({id:p.id,name:p.name,price:p.price,discount:p.discount||0,unit:p.unit||'',emoji:p.emoji||'📦',qty:1});
+  saveCart();updateCart();toast('🛒 تمت إضافة '+p.name+' إلى السلة');
+}
 function updateCart(){
   const items=document.getElementById('cartItems');
   const count=document.getElementById('cartCount');
@@ -2235,11 +2259,20 @@ function toggleCart(){
   document.getElementById('cartSidebar').classList.toggle('open');
   document.getElementById('overlay').classList.toggle('active');
 }
-function checkout(){
+async function checkout(){
   if(cart.length===0)return toast('السلة فارغة!',true);
-  const total=cart.reduce((s,i)=>s+effPrice(i)*i.qty,0);
-  alert(`✅ تم إتمام طلبك!\n\nعدد المنتجات: ${cart.reduce((s,i)=>s+i.qty,0)}\nالمجموع: ${total.toFixed(2)} ${CURRENCY}`);
-  cart=[];saveCart();updateCart();toggleCart();
+  if(!cloudReady||!cloudUid)return toast('سجّل الدخول أولاً',true);
+  const items=cart.map(i=>({...i}));
+  const total=items.reduce((s,i)=>s+effPrice(i)*i.qty,0);
+  const order={items,total,createdAt:Date.now(),status:'new',customerName:currentProfile.name||cloudAuth.currentUser.email};
+  try{
+    const ref=cloudDb.ref('orders/'+cloudUid).push();
+    await ref.set(order);
+    myOrders.push({...order,id:ref.key});
+    cart=[];saveCart();updateCart();
+    document.getElementById('cartSidebar').classList.remove('open');document.getElementById('overlay').classList.remove('active');
+    toast('✅ تم تسجيل طلبك بنجاح');
+  }catch(e){toast('تعذر حفظ الطلب. تحقق من قواعد قاعدة البيانات.',true);}
 }
 
 let toastTimer;
@@ -2366,6 +2399,7 @@ const FIELD_CONFIG={
 function esc(s){return String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 function effPrice(p){const d=parseFloat(p.discount)||0;return +(parseFloat(p.price)*(1-d/100)).toFixed(2)}
 function openCellEdit(id,field){
+  if(!isStoreAdmin())return;
   const p=products.find(x=>x.id===id);if(!p)return;
   cellEditCtx={id,field};
   const cfg=FIELD_CONFIG[field];if(!cfg)return;
@@ -2388,6 +2422,7 @@ function openCellEdit(id,field){
 }
 function closeCellEdit(){document.getElementById('cellEditModal').classList.remove('active');cellEditCtx=null}
 function saveCellEdit(){
+  if(!isStoreAdmin())return;
   if(!cellEditCtx)return;
   const p=products.find(x=>x.id===cellEditCtx.id);if(!p)return;
   const raw=document.getElementById('cellEditInput').value.trim();
@@ -2398,6 +2433,7 @@ function saveCellEdit(){
   saveProducts();closeCellEdit();render();toast('✅ تم الحفظ');
 }
 function clearCellEdit(){
+  if(!isStoreAdmin())return;
   if(!cellEditCtx)return;
   const p=products.find(x=>x.id===cellEditCtx.id);if(!p)return;
   if(cellEditCtx.field==='name'||cellEditCtx.field==='price')return toast('لا يمكن مسح هذا الحقل',true);
@@ -2469,6 +2505,7 @@ function openModal(){document.getElementById('modalTitle').textContent='➕ إض
 function closeModal(){document.getElementById('modal').classList.remove('active')}
 function editItem(id){const p=products.find(x=>x.id===id);if(!p)return;document.getElementById('modalTitle').textContent='✏️ تعديل';document.getElementById('editId').value=id;document.getElementById('itemName').value=p.name;document.getElementById('itemDesc').value=p.desc||'';document.getElementById('itemPrice').value=p.price;document.getElementById('itemDiscount').value=p.discount||0;document.getElementById('itemUnit').value=p.unit||'';document.getElementById('itemCat').value=p.cat||'';document.getElementById('itemEmoji').value=p.emoji||'';document.getElementById('modal').classList.add('active')}
 function saveItem(){
+  if(!isStoreAdmin())return toast('إدارة البنود للمدير فقط',true);
   const name=document.getElementById('itemName').value.trim();
   const desc=document.getElementById('itemDesc').value.trim();
   const price=parseFloat(document.getElementById('itemPrice').value);
@@ -2527,6 +2564,7 @@ const firebaseConfig = {
   appId: "1:820223827887:web:0b7bf894aac26d3afe995a"
 };
 let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false;
+let currentProfile={name:"",phone:"",email:""}, currentAccount={deposit:0}, myOrders=[];
 let authIsRegister=false, cloudSaveTimer=null, hadCloudUser=false;
 function isStoreAdmin(){return !!(cloudAuth&&cloudAuth.currentUser&&String(cloudAuth.currentUser.email||'').toLowerCase()==='engreda10@yahoo.com');}
 try {
@@ -2539,6 +2577,8 @@ try {
 function toggleAuthMode(){
   authIsRegister=!authIsRegister;
   document.getElementById('authSubmit').textContent=authIsRegister?'إنشاء الحساب':'تسجيل الدخول';
+  document.getElementById('authName').style.display=authIsRegister?'block':'none';
+  document.getElementById('authPhone').style.display=authIsRegister?'block':'none';
   document.getElementById('authToggle').textContent=authIsRegister?'لدي حساب بالفعل':'إنشاء حساب جديد';
   document.getElementById('authPassword').autocomplete=authIsRegister?'new-password':'current-password';
   document.getElementById('authMessage').textContent='';
@@ -2547,13 +2587,19 @@ async function submitAuth(){
   if(!cloudAuth)return;
   const email=document.getElementById('authEmail').value.trim();
   const password=document.getElementById('authPassword').value;
+  const fullName=document.getElementById('authName').value.trim();
+  const phone=document.getElementById('authPhone').value.trim();
   const msg=document.getElementById('authMessage');
   if(!email||!password){msg.textContent='أدخل البريد الإلكتروني وكلمة المرور.';return;}
+  if(authIsRegister&&(!fullName||!phone)){msg.textContent='أدخل الاسم ورقم الجوال.';return;}
   if(password.length<6){msg.textContent='كلمة المرور يجب ألا تقل عن 6 أحرف.';return;}
   const btn=document.getElementById('authSubmit');btn.disabled=true;msg.style.color='#555';msg.textContent='جارٍ الاتصال...';
   try{
-    if(authIsRegister) await cloudAuth.createUserWithEmailAndPassword(email,password);
-    else await cloudAuth.signInWithEmailAndPassword(email,password);
+    if(authIsRegister){
+      const cred=await cloudAuth.createUserWithEmailAndPassword(email,password);
+      await cred.user.updateProfile({displayName:fullName});
+      await cloudDb.ref('users/'+cred.user.uid+'/profile').set({name:fullName,phone,email:email.toLowerCase(),createdAt:Date.now(),createdBy:'self'});
+    }else await cloudAuth.signInWithEmailAndPassword(email,password);
   }catch(e){msg.style.color='#c0392b';msg.textContent=authErrorArabic(e.code);}
   finally{btn.disabled=false;}
 }
@@ -2569,6 +2615,39 @@ function authErrorArabic(code){
     'auth/too-many-requests':'محاولات كثيرة. انتظر قليلاً ثم حاول.'
   };
   return m[code]||('تعذر إتمام العملية: '+code);
+}
+async function openMyAccount(){
+  if(!cloudReady)return;
+  const name=currentProfile.name||'العميل';
+  document.getElementById('customerSummaryTitle').textContent='📊 ملخص حسابي';
+  const total=myOrders.reduce((s,o)=>s+(Number(o.total)||0),0),deposit=Number(currentAccount.deposit)||0,net=total-deposit;
+  const orderHtml=myOrders.slice().sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).map(o=>`<div class="summary-card"><strong>طلب ${new Date(o.createdAt||Date.now()).toLocaleString('ar-EG')}</strong><div class="breakdown-row"><span>عدد الأصناف</span><span>${(o.items||[]).length}</span></div><div class="breakdown-row final"><span>الإجمالي</span><span>${Number(o.total||0).toFixed(2)} ${CURRENCY}</span></div></div>`).join('')||'<div class="summary-card">لا توجد طلبات مسجلة حتى الآن.</div>';
+  document.getElementById('customerSummaryContent').innerHTML=`<div class="summary-card"><h3>👤 ${esc(name)}</h3><p>${esc(currentProfile.email||'')}</p><p>📱 ${esc(currentProfile.phone||'')}</p></div><div class="summary-card"><h3>💰 ملخص الحساب</h3><div class="breakdown-row"><span>إجمالي المشتريات</span><strong>${total.toFixed(2)} ${CURRENCY}</strong></div><div class="breakdown-row deposit"><span>المقدم المسجل من الإدارة</span><strong>-${deposit.toFixed(2)} ${CURRENCY}</strong></div><div class="breakdown-row final"><span>${net>=0?'المتبقي عليك':'الرصيد لك'}</span><strong>${Math.abs(net).toFixed(2)} ${CURRENCY}</strong></div></div><h3 style="margin:12px 0">🧾 طلباتي</h3>${orderHtml}`;
+  showPage('customerSummaryPage');
+}
+async function adminCreateCustomer(){
+  if(!isStoreAdmin())return;
+  const name=document.getElementById('newUserName').value.trim(),phone=document.getElementById('newUserPhone').value.trim(),email=document.getElementById('newUserEmail').value.trim().toLowerCase(),password=document.getElementById('newUserPassword').value;
+  const status=document.getElementById('createUserStatus');
+  if(!name||!phone||!email||password.length<6){status.textContent='أدخل الاسم والجوال والبريد وكلمة مرور من 6 أحرف على الأقل.';return;}
+  status.textContent='جارٍ إنشاء الحساب...';
+  let secondary=null;
+  try{
+    const appName='admin-create-'+Date.now();secondary=firebase.initializeApp(firebaseConfig,appName);
+    const cred=await secondary.auth().createUserWithEmailAndPassword(email,password);
+    await cloudDb.ref('users/'+cred.user.uid+'/profile').set({name,phone,email,createdAt:Date.now(),createdBy:'admin'});
+    await cloudDb.ref('users/'+cred.user.uid+'/account').set({deposit:0,updatedAt:Date.now(),updatedBy:cloudUid});
+    await secondary.auth().signOut();await secondary.delete();
+    ['newUserName','newUserPhone','newUserEmail','newUserPassword'].forEach(id=>document.getElementById(id).value='');
+    status.textContent='تم إنشاء الحساب بنجاح. أرسل للعميل البريد وكلمة المرور المؤقتة.';await loadAdminUsers();
+  }catch(e){status.textContent=authErrorArabic(e.code||e.message);try{if(secondary)await secondary.delete()}catch(_){} }
+}
+async function setCustomerDeposit(uid){
+  if(!isStoreAdmin())return;
+  const val=prompt('أدخل قيمة المقدم بالجنيه:');if(val===null)return;
+  const amount=Number(val);if(!Number.isFinite(amount)||amount<0)return toast('قيمة المقدم غير صحيحة',true);
+  try{await cloudDb.ref('users/'+uid+'/account').update({deposit:amount,updatedAt:Date.now(),updatedBy:cloudUid});toast('تم تحديث المقدم');await loadAdminUsers();}
+  catch(e){toast('تعذر تحديث المقدم. راجع قواعد Firebase.',true)}
 }
 function cloudPayload(){return {cart,customers,delivery:getDeliveryAmount(),updatedAt:Date.now()};}
 function scheduleCloudSave(){
@@ -2593,6 +2672,12 @@ async function loadCloudForUser(user){
   try{
     const personalSnap=await cloudDb.ref('mystore/'+user.uid).once('value');
     const remote=personalSnap.val()||{};
+    const profileSnap=await cloudDb.ref('users/'+user.uid+'/profile').once('value');
+    currentProfile=profileSnap.val()||{name:user.displayName||String(user.email||'').split('@')[0],phone:'',email:user.email||'',createdAt:Date.now(),createdBy:'legacy'};
+    if(!currentProfile.email)currentProfile.email=user.email||'';
+    if(!profileSnap.exists())await cloudDb.ref('users/'+user.uid+'/profile').set(currentProfile);
+    const accountSnap=await cloudDb.ref('users/'+user.uid+'/account').once('value');currentAccount=accountSnap.val()||{deposit:0};
+    const ordersSnap=await cloudDb.ref('orders/'+user.uid).once('value');const ordersData=ordersSnap.val()||{};myOrders=Object.keys(ordersData).map(k=>({...ordersData[k],id:k}));
     const catalogSnap=await cloudDb.ref('catalog/products').once('value');
     let sharedProducts=catalogSnap.val();
     if(!Array.isArray(sharedProducts)||sharedProducts.length===0){
@@ -2624,6 +2709,8 @@ async function loadCloudForUser(user){
     document.getElementById('authGate').style.display='none';
     document.getElementById('cloudAccountBtn').style.display='block';
     document.getElementById('adminOpenBtn').style.display=isAdmin?'block':'none';
+    document.body.classList.toggle('is-admin',isAdmin);document.body.classList.toggle('is-customer',!isAdmin);
+    if(!isAdmin){customers=[];localStorage.setItem(LS_CUSTOMERS,'[]');}
     refreshStoreViews();
     toast('☁️ تم تحميل قائمة البنود المشتركة وبيانات حسابك');
   }catch(e){
@@ -2652,31 +2739,15 @@ async function openAdminPanel(){
   await loadAdminUsers();
 }
 async function loadAdminUsers(){
-  const user=cloudAuth&&cloudAuth.currentUser;
-  const status=document.getElementById('adminStatus');
-  const list=document.getElementById('adminUsersList');
-  if(!user||String(user.email||'').toLowerCase()!=='engreda10@yahoo.com'){
-    status.textContent='غير مصرح بالوصول.';list.innerHTML='';return;
-  }
-  status.textContent='جارٍ تحميل الحسابات...';list.innerHTML='';
+  const user=cloudAuth&&cloudAuth.currentUser,status=document.getElementById('adminStatus'),list=document.getElementById('adminUsersList');
+  if(!user||!isStoreAdmin()){status.textContent='غير مصرح بالوصول.';list.innerHTML='';return;}
+  status.textContent='جارٍ تحميل حسابات العملاء...';list.innerHTML='';
   try{
-    const snap=await cloudDb.ref('mystore').once('value');
-    const data=snap.val()||{};
-    const ids=Object.keys(data).filter(uid=>data[uid]&&typeof data[uid]==='object').sort();
-    if(!ids.length){status.textContent='لا توجد بيانات حسابات في قاعدة البيانات حتى الآن.';return;}
-    status.textContent='عدد الحسابات التي لها بيانات: '+ids.length;
-    list.innerHTML=ids.map((uid,i)=>{
-      const d=data[uid]||{};
-      const pc=Array.isArray(d.products)?d.products.length:0;
-      const cc=Array.isArray(d.customers)?d.customers.length:0;
-      const cartc=Array.isArray(d.cart)?d.cart.length:0;
-      const updated=d.updatedAt?new Date(d.updatedAt).toLocaleString('ar-EG'):'غير متاح';
-      const details=(Array.isArray(d.customers)?d.customers:[]).map(c=>'<div>• '+esc(c.name||c.customerName||'عميل بدون اسم')+'</div>').join('')||'<div>لا توجد أسماء عملاء محفوظة.</div>';
-      return '<div class="admin-user"><strong>معرّف الحساب: '+esc(uid)+'</strong><div class="admin-meta">المنتجات: '+pc+' | العملاء: '+cc+' | عناصر السلة: '+cartc+'<br>آخر تحديث: '+esc(updated)+'</div><button type="button" onclick="toggleAdminDetails('+i+')">عرض أسماء العملاء</button><div class="admin-detail" id="adminDetail'+i+'">'+details+'</div></div>';
-    }).join('');
-  }catch(e){
-    status.textContent='تعذر تحميل الحسابات. تأكد من نشر القواعد وأنك مسجل بحساب المدير.';
-  }
+    const results=await Promise.all([cloudDb.ref('users').once('value'),cloudDb.ref('orders').once('value')]);const data=results[0].val()||{},orders=results[1].val()||{},ids=Object.keys(data);
+    if(!ids.length){status.textContent='لا توجد حسابات عملاء مسجلة بعد.';return;}
+    status.textContent='عدد الحسابات المسجلة: '+ids.length;
+    list.innerHTML=ids.map(uid=>{const d=data[uid]||{},p=d.profile||{},a=d.account||{},os=orders[uid]||{},orderIds=Object.keys(os);const spent=orderIds.reduce((sum,k)=>sum+(Number(os[k].total)||0),0);const nm=esc(p.name||'بدون اسم'),em=esc(p.email||''),ph=esc(p.phone||'غير مسجل'),dep=Number(a.deposit)||0;return `<div class="admin-user"><strong>${em}</strong><div class="admin-meta"><b>${nm}</b><br>📱 ${ph}<br>الطلبات: ${orderIds.length} | إجمالي المشتريات: ${spent.toFixed(2)} ${CURRENCY}<br>المقدم الحالي: <b>${dep.toFixed(2)} ${CURRENCY}</b><br>نوع التسجيل: ${p.createdBy==='admin'?'أُنشئ من الإدارة':(p.createdBy==='legacy'?'حساب سابق':'تسجيل ذاتي')}<br>تاريخ التسجيل: ${p.createdAt?new Date(p.createdAt).toLocaleString('ar-EG'):'غير متاح'}</div><button type="button" onclick="setCustomerDeposit('${uid}')">💵 تعديل المقدم</button></div>`}).join('');
+  }catch(e){status.textContent='تعذر تحميل العملاء. تأكد من نشر قواعد Firebase الجديدة.';}
 }
 function toggleAdminDetails(i){
   const el=document.getElementById('adminDetail'+i);
@@ -2690,7 +2761,7 @@ if(cloudAuth){
       cloudReady=false;cloudUid=null;
       document.getElementById('authGate').style.display='flex';
       document.getElementById('cloudAccountBtn').style.display='none';
-      document.getElementById('adminOpenBtn').style.display='none';
+      document.getElementById('adminOpenBtn').style.display='none';document.body.classList.remove('is-admin');document.body.classList.remove('is-customer');
       closeAdminPanel();
       if(hadCloudUser){
         // Remove only the shared local cache after an explicit sign-out, preventing the next account on this device from seeing it.
