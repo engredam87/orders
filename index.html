@@ -279,8 +279,34 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 .toast.show{transform:translateX(-50%) translateY(0)}
 .toast.error{background:#e74c3c}
 </style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<style>
+#authGate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#eef1ff,#f7f3ff);display:flex;align-items:center;justify-content:center;padding:18px;font-family:inherit}
+#authCard{width:100%;max-width:430px;background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 40px #26346b22}
+#authCard h2{text-align:center;color:#5b60b7;margin-bottom:8px}
+#authCard p{font-size:13px;color:#777;text-align:center;line-height:1.7;margin-bottom:16px}
+#authCard input{width:100%;padding:13px;border:1px solid #ddd;border-radius:9px;font-size:15px;margin:6px 0;direction:ltr;text-align:left}
+#authCard button{width:100%;border:0;border-radius:9px;padding:13px;margin-top:9px;font-size:15px;font-weight:bold;cursor:pointer}
+#authSubmit{background:#667eea;color:white}#authToggle{background:#eef0ff;color:#555}
+#authMessage{min-height:22px;color:#c0392b;font-size:12px;text-align:center;margin-top:8px}
+#cloudAccountBtn{position:fixed;bottom:14px;left:14px;z-index:9000;border:0;border-radius:24px;background:#384a9b;color:white;padding:9px 13px;font-weight:bold;box-shadow:0 3px 12px #0002}
+</style>
 </head>
 <body>
+<div id="authGate">
+  <div id="authCard">
+    <h2>🛍️ متجري</h2>
+    <p>سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على Firebase.</p>
+    <input id="authEmail" type="email" autocomplete="username" placeholder="البريد الإلكتروني">
+    <input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور">
+    <button id="authSubmit" type="button" onclick="submitAuth()">تسجيل الدخول</button>
+    <button id="authToggle" type="button" onclick="toggleAuthMode()">إنشاء حساب جديد</button>
+    <div id="authMessage"></div>
+  </div>
+</div>
+<button id="cloudAccountBtn" type="button" onclick="logoutCloud()" style="display:none">☁️ خروج من الحساب</button>
 
 <div id="storePage" class="page active">
   <header>
@@ -620,9 +646,9 @@ let currentFilter='';
 let currentSort={col:null,dir:'asc'};
 let cellEditCtx=null;
 
-const saveProducts=()=>{localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));renderHomeSummary();};
-const saveCart=()=>{localStorage.setItem(LS_CART,JSON.stringify(cart));renderHomeSummary();};
-const saveCustomers=()=>{localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));renderHomeSummary();};
+const saveProducts=()=>{localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));renderHomeSummary();scheduleCloudSave();};
+const saveCart=()=>{localStorage.setItem(LS_CART,JSON.stringify(cart));renderHomeSummary();scheduleCloudSave();};
+const saveCustomers=()=>{localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));renderHomeSummary();scheduleCloudSave();};
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
 function getNetStatus(net){
@@ -644,7 +670,7 @@ function formatQty(q) {
 
 function effPrice(p){const d=parseFloat(p.discount)||0;return +(parseFloat(p.price)*(1-d/100)).toFixed(2)}
 function getDeliveryAmount(){return parseFloat(localStorage.getItem(LS_DELIVERY))||0}
-function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(v)||0))}
+function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(v)||0));scheduleCloudSave()}
 
 function customerSubtotal(customer){
   let total=0;
@@ -2436,9 +2462,9 @@ render();
 }
 
 window.addEventListener('storage',e=>{
-  if(e.key===LS_PRODUCTS){products=JSON.parse(e.newValue)||[];renderHomeSummary();renderItems();if(currentCustomerId)renderCustomerSummary()}
-  if(e.key===LS_CUSTOMERS){customers=JSON.parse(e.newValue)||[];renderHomeSummary();renderCustomers();if(currentCustomerId)renderCustomerSummary()}
-  if(e.key===LS_DELIVERY){renderHomeSummary();renderCustomers();if(currentCustomerId)renderCustomerSummary()}
+  if(e.key===LS_PRODUCTS){products=JSON.parse(e.newValue)||[];renderHomeSummary();renderItems();if(currentCustomerId)renderCustomerSummary();scheduleCloudSave()}
+  if(e.key===LS_CUSTOMERS){customers=JSON.parse(e.newValue)||[];renderHomeSummary();renderCustomers();if(currentCustomerId)renderCustomerSummary();scheduleCloudSave()}
+  if(e.key===LS_DELIVERY){renderHomeSummary();renderCustomers();if(currentCustomerId)renderCustomerSummary();scheduleCloudSave()}
 });
 window.addEventListener('focus',()=>{
   products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||products;
@@ -2457,6 +2483,133 @@ document.addEventListener('keydown',e=>{
     if(cs.classList.contains('open'))toggleCart();
   }
 });
+
+
+// ===== Firebase Authentication + Realtime Database =====
+const firebaseConfig = {
+  apiKey: "AIzaSyCFY0ynM1I-b_WofkPvB4z-tn0ZcK9Rh5g",
+  authDomain: "myshopping-20564.firebaseapp.com",
+  databaseURL: "https://myshopping-20564-default-rtdb.firebaseio.com",
+  projectId: "myshopping-20564",
+  storageBucket: "myshopping-20564.firebasestorage.app",
+  messagingSenderId: "820223827887",
+  appId: "1:820223827887:web:0b7bf894aac26d3afe995a"
+};
+let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false;
+let authIsRegister=false, cloudSaveTimer=null, hadCloudUser=false;
+try {
+  if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+  cloudAuth=firebase.auth();
+  cloudDb=firebase.database();
+} catch(firebaseInitError) {
+  document.getElementById('authMessage').textContent='تعذر تهيئة Firebase. تحقق من الاتصال بالإنترنت.';
+}
+function toggleAuthMode(){
+  authIsRegister=!authIsRegister;
+  document.getElementById('authSubmit').textContent=authIsRegister?'إنشاء الحساب':'تسجيل الدخول';
+  document.getElementById('authToggle').textContent=authIsRegister?'لدي حساب بالفعل':'إنشاء حساب جديد';
+  document.getElementById('authPassword').autocomplete=authIsRegister?'new-password':'current-password';
+  document.getElementById('authMessage').textContent='';
+}
+async function submitAuth(){
+  if(!cloudAuth)return;
+  const email=document.getElementById('authEmail').value.trim();
+  const password=document.getElementById('authPassword').value;
+  const msg=document.getElementById('authMessage');
+  if(!email||!password){msg.textContent='أدخل البريد الإلكتروني وكلمة المرور.';return;}
+  if(password.length<6){msg.textContent='كلمة المرور يجب ألا تقل عن 6 أحرف.';return;}
+  const btn=document.getElementById('authSubmit');btn.disabled=true;msg.style.color='#555';msg.textContent='جارٍ الاتصال...';
+  try{
+    if(authIsRegister) await cloudAuth.createUserWithEmailAndPassword(email,password);
+    else await cloudAuth.signInWithEmailAndPassword(email,password);
+  }catch(e){msg.style.color='#c0392b';msg.textContent=authErrorArabic(e.code);}
+  finally{btn.disabled=false;}
+}
+function authErrorArabic(code){
+  const m={
+    'auth/invalid-email':'صيغة البريد الإلكتروني غير صحيحة.',
+    'auth/user-not-found':'لا يوجد حساب بهذا البريد.',
+    'auth/wrong-password':'كلمة المرور غير صحيحة.',
+    'auth/invalid-credential':'بيانات الدخول غير صحيحة.',
+    'auth/email-already-in-use':'هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب.',
+    'auth/weak-password':'كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل.',
+    'auth/network-request-failed':'تعذر الاتصال بالإنترنت. حاول مرة أخرى.',
+    'auth/too-many-requests':'محاولات كثيرة. انتظر قليلاً ثم حاول.'
+  };
+  return m[code]||('تعذر إتمام العملية: '+code);
+}
+function cloudPayload(){return {products,cart,customers,delivery:getDeliveryAmount(),updatedAt:Date.now()};}
+function scheduleCloudSave(){
+  if(!cloudReady||!cloudUid||!cloudDb)return;
+  clearTimeout(cloudSaveTimer);
+  cloudSaveTimer=setTimeout(async()=>{
+    try{await cloudDb.ref('mystore/'+cloudUid).set(cloudPayload());}
+    catch(e){toast('⚠️ تعذر حفظ التغييرات في السحابة. تحقق من الاتصال.',true);}
+  },650);
+}
+function refreshStoreViews(){
+  renderHomeSummary();renderItems();renderCustomers();updateCart();
+  if(currentCustomerId)renderCustomerSummary();
+}
+async function loadCloudForUser(user){
+  cloudReady=false;cloudUid=user.uid;
+  document.getElementById('authMessage').style.color='#555';
+  document.getElementById('authMessage').textContent='جارٍ تحميل بيانات حسابك...';
+  try{
+    const snap=await cloudDb.ref('mystore/'+user.uid).once('value');
+    const remote=snap.val();
+    if(remote && (Array.isArray(remote.products)||Array.isArray(remote.customers)||Array.isArray(remote.cart))){
+      products=Array.isArray(remote.products)?remote.products:getDefaults();
+      cart=Array.isArray(remote.cart)?remote.cart:[];
+      customers=Array.isArray(remote.customers)?remote.customers:[];
+      localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
+      localStorage.setItem(LS_CART,JSON.stringify(cart));
+      localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
+      localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(remote.delivery)||0));
+    }else{
+      const hasLocal=[LS_PRODUCTS,LS_CART,LS_CUSTOMERS,LS_DELIVERY].some(k=>localStorage.getItem(k)!==null);
+      if(hasLocal && confirm('هذا الحساب لا يحتوي على بيانات سحابية بعد. هل تريد نقل البيانات الموجودة حاليًا على هذا الجهاز إلى حسابك؟\n\nاختر «إلغاء» لبدء حساب جديد ببيانات افتراضية.')){
+        // The user explicitly approved the one-time local-to-cloud import.
+      }else{
+        products=getDefaults();cart=[];customers=[];
+        localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
+        localStorage.setItem(LS_CART,'[]');localStorage.setItem(LS_CUSTOMERS,'[]');localStorage.setItem(LS_DELIVERY,'0');
+      }
+      await cloudDb.ref('mystore/'+user.uid).set(cloudPayload());
+    }
+    cloudReady=true;hadCloudUser=true;
+    document.getElementById('authGate').style.display='none';
+    document.getElementById('cloudAccountBtn').style.display='block';
+    refreshStoreViews();
+    toast('☁️ تم الاتصال بحسابك ومزامنة البيانات');
+  }catch(e){
+    cloudReady=false;cloudUid=null;
+    document.getElementById('authGate').style.display='flex';
+    document.getElementById('authMessage').style.color='#c0392b';
+    document.getElementById('authMessage').textContent='تعذر تحميل البيانات. راجع قواعد Realtime Database والإنترنت.';
+  }
+}
+async function logoutCloud(){
+  if(!cloudAuth)return;
+  if(!confirm('هل تريد تسجيل الخروج؟ البيانات المحفوظة في Firebase ستظل موجودة.'))return;
+  cloudReady=false;cloudUid=null;
+  try{await cloudAuth.signOut();}catch(e){toast('تعذر تسجيل الخروج',true);}
+}
+if(cloudAuth){
+  cloudAuth.onAuthStateChanged(async user=>{
+    if(user){await loadCloudForUser(user);}
+    else{
+      cloudReady=false;cloudUid=null;
+      document.getElementById('authGate').style.display='flex';
+      document.getElementById('cloudAccountBtn').style.display='none';
+      if(hadCloudUser){
+        // Remove only the shared local cache after an explicit sign-out, preventing the next account on this device from seeing it.
+        [LS_PRODUCTS,LS_CART,LS_CUSTOMERS,LS_DELIVERY].forEach(k=>localStorage.removeItem(k));
+        products=getDefaults();cart=[];customers=[];currentCustomerId=null;
+      }
+    }
+  });
+}
 
 renderHomeSummary();
 updateCart();
