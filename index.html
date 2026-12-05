@@ -810,7 +810,15 @@ function formatQty(q) {
 
 function effPrice(p){const d=parseFloat(p.discount)||0;return +(parseFloat(p.price)*(1-d/100)).toFixed(2)}
 function getDeliveryAmount(){return parseFloat(localStorage.getItem(LS_DELIVERY))||0}
-function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(v)||0));scheduleCloudSave()}
+async function setDeliveryAmount(v){
+  const amount=Math.max(0,parseFloat(v)||0);
+  localStorage.setItem(LS_DELIVERY,JSON.stringify(amount));
+  // احفظ مبلغ التوصيل فورًا في حساب المدير قبل إغلاق نافذة الحفظ.
+  if(cloudReady&&cloudUid&&cloudDb&&isAdminAccount(cloudAuth&&cloudAuth.currentUser)){
+    await cloudDb.ref('mystore/'+cloudUid).update({delivery:amount,updatedAt:Date.now()});
+  }
+  scheduleCloudSave();
+}
 
 function customerSubtotal(customer){
   let total=0;
@@ -1153,13 +1161,19 @@ function openDeliveryModal(){
   document.getElementById('deliveryModal').classList.add('active');
 }
 function closeDeliveryModal(){document.getElementById('deliveryModal').classList.remove('active')}
-function saveDeliveryAmount(){
+async function saveDeliveryAmount(){
   const val=parseFloat(document.getElementById('deliveryAmountInput').value)||0;
   if(val<0)return toast('مبلغ غير صحيح',true);
-  setDeliveryAmount(val);
-  closeDeliveryModal();renderCustomers();renderHomeSummary();
-  if(currentCustomerId)renderCustomerSummary();
-  toast('✅ تم الحفظ');
+  const saveBtn=document.querySelector('#deliveryModal .save-btn');
+  if(saveBtn)saveBtn.disabled=true;
+  try{
+    await setDeliveryAmount(val);
+    closeDeliveryModal();renderCustomers();renderHomeSummary();
+    if(currentCustomerId)renderCustomerSummary();
+    toast('✅ تم حفظ مبلغ التوصيل');
+  }catch(e){
+    toast('تعذر حفظ مبلغ التوصيل في Firebase. تحقق من الاتصال والصلاحيات.',true);
+  }finally{if(saveBtn)saveBtn.disabled=false;}
 }
 
 const FIELD_CONFIG={
@@ -2977,7 +2991,7 @@ function authErrorArabic(code){
   return m[code]||('تعذر إتمام العملية: '+code);
 }
 function isAdminAccount(user){return !!user&&String(user.email||'').toLowerCase()===ADMIN_EMAIL;}
-function cloudPayload(){return {cart,customers,updatedAt:Date.now()};}
+function cloudPayload(){return {cart,customers,delivery:getDeliveryAmount(),updatedAt:Date.now()};}
 // Firebase may return numeric child keys (0, 1, 2...) as an object, not an Array.
 // Normalize both formats so manager and customer render the same shared catalog.
 function normalizeProductList(value){
@@ -3048,7 +3062,10 @@ async function loadCloudForUser(user){
     localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
     localStorage.setItem(LS_CART,JSON.stringify(cart));
     localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
-    localStorage.setItem(LS_DELIVERY,'0');
+    // مبلغ التوصيل إعداد محفوظ مع بيانات حساب المدير في Firebase.
+    // لا نعيد ضبطه إلى صفر عند تسجيل الدخول؛ نحافظ على القيمة المحفوظة.
+    const savedDelivery=Number(ownData.delivery);
+    localStorage.setItem(LS_DELIVERY,JSON.stringify(Number.isFinite(savedDelivery)&&savedDelivery>=0?savedDelivery:0));
 
     // لا نكتب بيانات افتراضية أو قائمة منتجات خاصة بالعميل إلى قاعدة البيانات.
     if(!ownSnap.exists()){
