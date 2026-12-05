@@ -3472,7 +3472,14 @@ function toggleAdminDetails(i){
 if(cloudAuth){
   cloudAuth.onAuthStateChanged(async user=>{
     await authPersistenceReady;
-    if(user){await loadCloudForUser(user);}
+    if(user){
+      // Apply the account role immediately so the cached page is visible
+      // while Firebase finishes loading the latest account data.
+      applyRoleUI(user);
+      document.getElementById('authGate').style.display='none';
+      document.getElementById('cloudAccountBtn').style.display='block';
+      await loadCloudForUser(user);
+    }
     else{
       cloudReady=false;cloudUid=null;
       document.getElementById('authGate').style.display='flex';
