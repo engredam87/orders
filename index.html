@@ -362,7 +362,6 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
     <div class="admin-toolbar"><button type="button" onclick="loadAdminUsers()">🔄 تحديث البيانات</button><button type="button" class="admin-close" onclick="closeAdminPanel()">إغلاق</button></div>
     <div id="adminStatus" class="admin-status">اضغط تحديث البيانات لعرض الحسابات.</div>
     <div id="adminUsersList"></div>
-    <h3 style="margin-top:18px">📥 طلبات العملاء</h3><div id="adminOrdersList"></div>
   </div>
 </div>
 <div id="registeredCustomersModal" role="dialog" aria-modal="true" aria-label="الحسابات المسجلة">
@@ -3183,44 +3182,14 @@ async function loadAdminUsers(){
         const customerOrders=ordersByCustomer[uid]||[];
         const spent=customerOrders.reduce((sum,o)=>sum+(Number(o.total)||0),0);
         const latestOrder=customerOrders.slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0))[0]||{};
-        const purchased={};
-        customerOrders.forEach(order=>{
-          (Array.isArray(order.items)?order.items:[]).forEach(item=>{
-            if(!item||typeof item!=='object')return;
-            const productName=String(item.name||item.productName||item.title||'بند غير معروف').trim()||'بند غير معروف';
-            const unit=String(item.unit||'').trim();
-            const key=productName+'__'+unit;
-            const qty=Number(item.quantity)||0;
-            const line=Number(item.lineTotal)||qty*(Number(item.effectivePrice)||Number(item.unitPrice)||0);
-            if(!purchased[key])purchased[key]={name:productName,unit,quantity:0,total:0};
-            purchased[key].quantity+=qty;purchased[key].total+=line;
-          });
-        });
-        const purchasedRows=Object.values(purchased);
-        const purchasedHtml=purchasedRows.length
-          ? purchasedRows.map(item=>`<div class="admin-meta">🛒 ${esc(item.name)}${item.unit?' ('+esc(item.unit)+')':''} — الكمية: ${formatQty(item.quantity)} — الإجمالي: ${item.total.toFixed(2)} ${CURRENCY}</div>`).join('')
-          : '<div class="admin-meta">لا توجد منتجات مشتراة مسجلة لهذا العميل حتى الآن.</div>';
-        const orderDetails=customerOrders.length?customerOrders.slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0)).map(order=>{
-          const lines=(Array.isArray(order.items)?order.items:[]).map(item=>{
-            const qty=Number(item.quantity)||0;
-            const line=Number(item.lineTotal)||qty*(Number(item.effectivePrice)||Number(item.unitPrice)||0);
-            return `<div class="admin-meta">• ${esc(item.personName||'طلب عام')} — ${esc(item.name||item.productName||item.title||'بند')} × ${formatQty(qty)} = ${line.toFixed(2)} ${CURRENCY}</div>`;
-          }).join('');
-          return `<div style="border:1px solid #e5e8ef;border-radius:8px;padding:8px;margin:8px 0"><b>طلب رقم: ${esc(order.orderId)}</b><div class="admin-meta">الإجمالي: ${(Number(order.total)||0).toFixed(2)} ${CURRENCY} — الحالة: ${esc(order.paymentStatus||order.status||'غير محددة')}<br>${order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح'}</div>${lines||'<div class="admin-meta">لا توجد تفاصيل بنود داخل هذا الطلب.</div>'}</div>`;
-        }).join(''):'<div class="admin-meta">لا توجد طلبات مسجلة لهذا العميل.</div>';
         const name=esc(p.name||p.displayName||legacy.name||latestOrder.customerName||'اسم غير مسجل');
         const email=esc(p.email||legacy.email||latestOrder.customerEmail||'البريد غير متاح');
         const phone=esc(p.phone||legacy.phone||latestOrder.customerPhone||'غير مسجل');
         const created=p.createdAt?new Date(Number(p.createdAt)).toLocaleString('ar-EG'):'غير متاح';
         const updated=p.updatedAt?new Date(Number(p.updatedAt)).toLocaleString('ar-EG'):(legacy.updatedAt?new Date(Number(legacy.updatedAt)).toLocaleString('ar-EG'):'غير متاح');
-        return `<div class="admin-user"><strong>${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 ${phone}<br>عدد الطلبات: ${customerOrders.length} | إجمالي المشتريات: ${spent.toFixed(2)} ${CURRENCY}<br>تاريخ التسجيل: ${esc(created)}<br>آخر تحديث: ${esc(updated)}<br><small>معرّف الحساب: ${esc(uid)}</small></div><details style="margin-top:10px;border-top:1px solid #e5e8ef;padding-top:9px"><summary style="cursor:pointer;font-weight:bold;color:#2456a6">🧾 تفاصيل طلبات العميل (${customerOrders.length})</summary><div style="margin-top:8px">${orderDetails}</div></details><details style="margin-top:8px;border-top:1px solid #e5e8ef;padding-top:9px"><summary style="cursor:pointer;font-weight:bold;color:#2456a6">🛒 ملخص المنتجات المشتراة (${purchasedRows.length})</summary><div style="margin-top:8px">${purchasedHtml}</div></details></div>`;
+        return `<div class="admin-user"><strong>${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 ${phone}<br>تاريخ التسجيل: ${esc(created)}<br>آخر تحديث: ${esc(updated)}<br><small>معرّف الحساب: ${esc(uid)}</small></div></div>`;
       }).join('');
     }
-    orderRows.sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
-    if(ordersHost)ordersHost.innerHTML=orderRows.length?orderRows.slice(0,30).map(o=>{
-      const p=profiles[o.ownerUid]||{};
-      return `<div class="admin-user"><strong>طلب: ${esc(o.orderId)}</strong><div class="admin-meta">العميل: ${esc(p.name||o.customerEmail||p.email||o.ownerUid)}<br>البريد: ${esc(p.email||o.customerEmail||'غير متاح')}<br>الإجمالي: ${Number(o.total||0).toFixed(2)} ${CURRENCY} • الحالة: ${esc(o.paymentStatus||o.status||'غير محددة')}<br>${o.createdAt?new Date(Number(o.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح'}</div>${(Array.isArray(o.items)?o.items:[]).map(it=>`<div class="admin-meta">👤 ${esc(it.personName||'طلب عام')} — ${esc(it.name||it.productName||it.title||'')} × ${formatQty(it.quantity||0)} = ${Number(it.lineTotal||0).toFixed(2)} ج.م</div>`).join('')}</div>`;
-    }).join(''):'<div class="admin-status">لا توجد طلبات مسجلة حتى الآن.</div>';
   }catch(e){
     console.error('loadAdminUsers failed:',e);
     status.textContent='تعذر تحميل الحسابات. تأكد من قواعد Firebase للسماح للمدير بقراءة users وorders.';
