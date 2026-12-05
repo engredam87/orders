@@ -3342,6 +3342,11 @@ function renderRegisteredCustomerOrders(uid){
   const orders=(registeredCustomersCache.ordersByCustomer[uid]||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
   if(!orders.length)return '<div class="rc-meta">لا توجد طلبات مسجلة لهذا العميل.</div>';
   return orders.map(order=>{
+    // جهّز معرّفات Firebase قبل بناء أزرار التعديل داخل تفاصيل البنود.
+    // يجب تعريفها قبل groupsHtml لأن القوالب تستخدمها أثناء إنشاء HTML.
+    const orderUid=String(order.ownerUid||uid);
+    const pathUid=String(order.firebasePathUid||order.ownerUid||uid);
+    const firebaseKey=String(order.firebaseKey||order.orderId||'');
     const grouped={};
     (Array.isArray(order.items)?order.items:[]).forEach(it=>{
       if(!it||typeof it!=='object')return;
@@ -3361,7 +3366,6 @@ function renderRegisteredCustomerOrders(uid){
       return `<div style="border-top:1px dashed #d8dfeb;margin-top:7px;padding-top:6px"><strong style="color:#243b63">${esc(person)} - طلب رقم ${esc(order.orderId)}</strong>${lines||'<div class="rc-meta">لا توجد منتجات داخل هذا الجزء من الطلب.</div>'}</div>`;
     }).join('');
     const date=order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح';
-    const orderUid=String(order.ownerUid||uid),pathUid=String(order.firebasePathUid||order.ownerUid||uid),firebaseKey=String(order.firebaseKey||order.orderId);
     return `<div class="rc-order" style="margin:9px 0;padding:9px;border:1px solid #e2e8f0;border-radius:9px;background:#fff"><div class="rc-meta">${date} | إجمالي الطلب: ${registeredOrderSubtotal(order).toFixed(2)} ${CURRENCY} | الحالة: ${esc(order.paymentStatus||order.status||'غير محددة')}</div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0;padding:8px;background:#f7f9fc;border-radius:8px"><label style="font-size:12px;font-weight:bold">💵 المقدم لهذا الطلب</label><input type="number" min="0" step="0.01" value="${Math.max(0,Number(order.deposit)||0)}" id="regDeposit_${esc(firebaseKey)}" style="width:110px;padding:7px;border:1px solid #ccd3df;border-radius:6px"><button type="button" onclick="saveRegisteredOrderDeposit('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',document.getElementById('regDeposit_${esc(firebaseKey)}').value)" style="padding:7px 12px;border:0;border-radius:6px;background:#218838;color:#fff">حفظ المقدم</button></div>${groupsHtml||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}<div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="row-action del" style="width:auto;padding:6px 12px" onclick="deleteRegisteredCustomerOrder('${esc(orderUid)}','${esc(firebaseKey)}')">🗑️ حذف هذا الطلب</button></div></div>`;
   }).join('');
 }
