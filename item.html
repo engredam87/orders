@@ -465,7 +465,6 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
     <div class="header-actions">
       <button class="header-btn" data-admin-only onclick="openAggregatedItems()">📦</button>
       <button class="header-btn" data-admin-only onclick="openCustomersSummary()">📊</button>
-      <button class="header-btn" data-admin-only onclick="openCustomerModal()">➕</button>
     </div>
   </header>
   <div class="container">
@@ -476,7 +475,6 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
       </div>
       <button onclick="openDeliveryModal()">✏️ تعديل</button>
     </div>
-    <button class="btn-primary" data-admin-only onclick="openCustomerModal()">➕ إضافة عميل جديد</button>
     <button class="btn-secondary" data-admin-only onclick="openCustomersSummary()">📊 ملخص الحسابات</button>
     <button class="btn-aggregated" data-admin-only onclick="openAggregatedItems()">📦 البنود المجمعة (حسب التصنيف)</button>
     <div id="registeredCustomersManagement" data-admin-only></div>
