@@ -3351,10 +3351,12 @@ function renderRegisteredCustomerOrders(uid){
     });
     const groupsHtml=Object.keys(grouped).map(person=>{
       const lines=grouped[person].map(it=>{
+        const itemIndex=(Array.isArray(order.items)?order.items:[]).indexOf(it);
         const qty=Number(it.quantity)||0;
         const name=it.name||it.productName||it.title||'بند';
         const unit=it.unit?` ${esc(it.unit)}`:'';
-        return `<div class="person-order-line" style="justify-content:flex-start;padding:5px 0"><span>• ${esc(name)}${unit} — الكمية: <b>${formatQty(qty)}</b></span></div>`;
+        const itemTotal=Number(it.lineTotal)||qty*(Number(it.effectivePrice)||Number(it.unitPrice)||0);
+        return `<div class="person-order-line" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid #f0f2f5"><div style="flex:1;min-width:150px">• ${esc(name)}${unit}<br><small>الكمية: <b>${formatQty(qty)}</b> — القيمة: ${itemTotal.toFixed(2)} ${CURRENCY}</small></div><div style="display:flex;align-items:center;gap:5px"><button type="button" title="تقليل الكمية" onclick="changeRegisteredOrderItemQty('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',${itemIndex},-1)" style="padding:4px 9px;border:1px solid #ccd3df;border-radius:6px;background:#fff">−</button><button type="button" title="تعديل الكمية" onclick="editRegisteredOrderItemQty('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',${itemIndex})" style="padding:4px 8px;border:1px solid #ccd3df;border-radius:6px;background:#fff">✏️ ${formatQty(qty)}</button><button type="button" title="زيادة الكمية" onclick="changeRegisteredOrderItemQty('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',${itemIndex},1)" style="padding:4px 9px;border:1px solid #ccd3df;border-radius:6px;background:#fff">+</button><button type="button" title="حذف البند" onclick="deleteRegisteredOrderItem('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',${itemIndex})" style="padding:4px 8px;border:0;border-radius:6px;background:#fdecea;color:#c0392b">🗑️</button></div></div>`;
       }).join('');
       return `<div style="border-top:1px dashed #d8dfeb;margin-top:7px;padding-top:6px"><strong style="color:#243b63">${esc(person)} - طلب رقم ${esc(order.orderId)}</strong>${lines||'<div class="rc-meta">لا توجد منتجات داخل هذا الجزء من الطلب.</div>'}</div>`;
     }).join('');
@@ -3363,6 +3365,65 @@ function renderRegisteredCustomerOrders(uid){
     return `<div class="rc-order" style="margin:9px 0;padding:9px;border:1px solid #e2e8f0;border-radius:9px;background:#fff"><div class="rc-meta">${date} | إجمالي الطلب: ${registeredOrderSubtotal(order).toFixed(2)} ${CURRENCY} | الحالة: ${esc(order.paymentStatus||order.status||'غير محددة')}</div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0;padding:8px;background:#f7f9fc;border-radius:8px"><label style="font-size:12px;font-weight:bold">💵 المقدم لهذا الطلب</label><input type="number" min="0" step="0.01" value="${Math.max(0,Number(order.deposit)||0)}" id="regDeposit_${esc(firebaseKey)}" style="width:110px;padding:7px;border:1px solid #ccd3df;border-radius:6px"><button type="button" onclick="saveRegisteredOrderDeposit('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',document.getElementById('regDeposit_${esc(firebaseKey)}').value)" style="padding:7px 12px;border:0;border-radius:6px;background:#218838;color:#fff">حفظ المقدم</button></div>${groupsHtml||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}<div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="row-action del" style="width:auto;padding:6px 12px" onclick="deleteRegisteredCustomerOrder('${esc(orderUid)}','${esc(firebaseKey)}')">🗑️ حذف هذا الطلب</button></div></div>`;
   }).join('');
 }
+function getRegisteredOrderFromCache(ownerUid,firebaseKey){
+  const list=registeredCustomersCache.ordersByCustomer[ownerUid]||[];
+  return list.find(o=>String(o.firebaseKey||o.orderId)===String(firebaseKey));
+}
+function getRegisteredItemStep(item){
+  const unit=String(item&&item.unit||'');
+  return isWeightUnit(unit)?0.25:1;
+}
+async function persistRegisteredOrderItems(ownerUid,pathUid,firebaseKey,items){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('تعديل الطلبات متاح للمدير فقط',true);
+  if(!cloudDb||!pathUid||!firebaseKey)return toast('تعذر تحديد الطلب',true);
+  const normalized=(Array.isArray(items)?items:[]).filter(x=>x&&typeof x==='object').map(item=>{
+    const quantity=Math.max(0,Number(item.quantity)||0);
+    const unitPrice=Number(item.effectivePrice)||Number(item.unitPrice)||0;
+    return {...item,quantity,lineTotal:+(quantity*unitPrice).toFixed(2)};
+  }).filter(item=>item.quantity>0);
+  const total=+normalized.reduce((sum,item)=>sum+(Number(item.lineTotal)||0),0).toFixed(2);
+  try{
+    await cloudDb.ref('orders/'+pathUid+'/'+firebaseKey).update({items:normalized,total});
+    const order=getRegisteredOrderFromCache(ownerUid,firebaseKey);
+    if(order){order.items=normalized;order.total=total;}
+    renderHomeSummary();renderCustomers();renderCustomersSummaryIfOpen();renderAggregatedItems();
+    if(document.getElementById('registeredCustomersModal')?.style.display!=='none')await loadRegisteredCustomersWindow();
+    if(document.getElementById('registeredCustomersManagement'))await loadRegisteredCustomersManagement();
+    toast('✅ تم تحديث بنود الطلب وحساب الإجمالي');
+  }catch(error){
+    console.error('persistRegisteredOrderItems failed',error);
+    toast('تعذر حفظ التعديل. تحقق من صلاحيات الكتابة في Firebase.',true);
+  }
+}
+function changeRegisteredOrderItemQty(ownerUid,pathUid,firebaseKey,itemIndex,direction){
+  const order=getRegisteredOrderFromCache(ownerUid,firebaseKey);if(!order)return;
+  const items=(Array.isArray(order.items)?order.items:[]).map(x=>({...x}));
+  const item=items[itemIndex];if(!item)return;
+  const step=getRegisteredItemStep(item);
+  item.quantity=+(Math.max(0,(Number(item.quantity)||0)+(direction*step))).toFixed(2);
+  persistRegisteredOrderItems(ownerUid,pathUid,firebaseKey,items);
+}
+function editRegisteredOrderItemQty(ownerUid,pathUid,firebaseKey,itemIndex){
+  const order=getRegisteredOrderFromCache(ownerUid,firebaseKey);if(!order)return;
+  const item=(Array.isArray(order.items)?order.items:[])[itemIndex];if(!item)return;
+  const unit=String(item.unit||'');
+  const raw=prompt(`أدخل الكمية الجديدة${unit?' ('+unit+')':''}:`,formatQty(item.quantity));
+  if(raw===null)return;
+  let quantity=Number(raw);
+  if(!Number.isFinite(quantity)||quantity<=0)return toast('أدخل كمية صحيحة أكبر من صفر',true);
+  if(!isWeightUnit(unit))quantity=Math.round(quantity);else quantity=+quantity.toFixed(2);
+  const items=order.items.map(x=>({...x}));items[itemIndex].quantity=quantity;
+  persistRegisteredOrderItems(ownerUid,pathUid,firebaseKey,items);
+}
+function deleteRegisteredOrderItem(ownerUid,pathUid,firebaseKey,itemIndex){
+  const order=getRegisteredOrderFromCache(ownerUid,firebaseKey);if(!order)return;
+  const item=(Array.isArray(order.items)?order.items:[])[itemIndex];if(!item)return;
+  const name=item.name||item.productName||item.title||'هذا البند';
+  if(!confirm(`هل تريد حذف «${name}» من الطلب؟`))return;
+  const items=order.items.map(x=>({...x}));items.splice(itemIndex,1);
+  persistRegisteredOrderItems(ownerUid,pathUid,firebaseKey,items);
+}
+
 async function saveRegisteredOrderDeposit(ownerUid,pathUid,firebaseKey,value){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('إدخال المقدم متاح للمدير فقط',true);
   const deposit=Number(value);
