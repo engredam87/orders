@@ -823,7 +823,15 @@ function customerSubtotal(customer){
   });
   return total;
 }
-function getGrandSubtotal(){return customers.reduce((s,c)=>s+customerSubtotal(c),0)}
+function registeredOrderSubtotal(order){
+  const stored=Number(order&&order.total);
+  if(Number.isFinite(stored)&&stored>0)return stored;
+  return (Array.isArray(order&&order.items)?order.items:[]).reduce((sum,item)=>sum+(Number(item.lineTotal)||((Number(item.quantity)||0)*(Number(item.effectivePrice)||Number(item.unitPrice)||0))),0);
+}
+function getRegisteredCustomersSubtotal(){
+  return Object.values(registeredCustomersCache.ordersByCustomer||{}).reduce((sum,orders)=>sum+(orders||[]).reduce((v,o)=>v+registeredOrderSubtotal(o),0),0);
+}
+function getGrandSubtotal(){return customers.reduce((s,c)=>s+customerSubtotal(c),0)+getRegisteredCustomersSubtotal()}
 function getCustomerTotals(customer,grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
   const sub=customerSubtotal(customer);
@@ -945,8 +953,8 @@ function renderCustomersSummary(){
       <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
     </div>
   `;
-  if(customers.length>0){
-    html+=`<div style="font-size:13px;color:#555;font-weight:bold;margin-bottom:4px">👥 تفاصيل العملاء (${customers.length})</div>`;
+  if(customers.length>0 || Object.values(registeredCustomersCache.ordersByCustomer||{}).some(list=>(list||[]).length>0)){
+    html+=`<div style="font-size:13px;color:#555;font-weight:bold;margin-bottom:4px">👥 تفاصيل العملاء والطلبات المسجلة (${customers.length} + طلبات الحسابات)</div>`;
     html+=`<div class="cust-calc-wrap"><table class="cust-calc-table"><thead><tr>
       <th>العميل</th><th>البنود</th><th>التوصيل</th><th>الإجمالي</th><th>المقدم</th><th>الصافي</th>
     </tr></thead><tbody>`;
@@ -961,6 +969,14 @@ function renderCustomersSummary(){
         <td class="deposit-cell">${t.deposit.toFixed(2)}</td>
         <td style="color:${cs.color};font-weight:bold;font-size:12px">${cs.abs.toFixed(2)}<br><span style="font-size:10px">(${cs.label})</span></td>
       </tr>`;
+    });
+    Object.keys(registeredCustomersCache.ordersByCustomer||{}).forEach(uid=>{
+      const orders=registeredCustomersCache.ordersByCustomer[uid]||[];if(!orders.length)return;
+      const p=registeredCustomersCache.profiles[uid]||{},st=registeredCustomersCache.stores[uid]||{};
+      const name=p.name||p.displayName||st.name||orders[0].customerName||'عميل مسجل';
+      const sub=orders.reduce((sum,o)=>sum+registeredOrderSubtotal(o),0);
+      const share=grandSubtotal>0?delivery*(sub/grandSubtotal):0;
+      html+=`<tr><td class="name-cell">👤 ${esc(name)} <small>(مسجل)</small></td><td>${sub.toFixed(2)}</td><td class="delivery-cell">${share.toFixed(2)}</td><td>${(sub+share).toFixed(2)}</td><td class="deposit-cell">0.00</td><td>—</td></tr>`;
     });
     html+=`</tbody></table></div>`;
   } else {
@@ -1859,45 +1875,44 @@ function exportTXT(){
 
 function renderCustomers(){
   const list=document.getElementById('customersList');
-  const grandSubtotal=getGrandSubtotal();
+  const manualSubtotal=customers.reduce((sum,c)=>sum+customerSubtotal(c),0);
+  const registeredSubtotal=getRegisteredCustomersSubtotal();
+  const grandSubtotal=manualSubtotal+registeredSubtotal;
   const delivery=getDeliveryAmount();
   const totalDeposits=customers.reduce((s,c)=>s+(parseFloat(c.deposit)||0),0);
   const grandTotal=grandSubtotal+delivery;
   const netTotal=grandTotal-totalDeposits;
-  const netStatus = getNetStatus(netTotal);
-  if(customers.length===0){
-    list.innerHTML='<div style="text-align:center;padding:40px;color:#999">لا يوجد عملاء</div>';
-    const dd=document.getElementById('deliveryAmountDisplay');
-    if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
-    return;
-  }
-  const totalsCard=`
-    <div class="summary-card" style="margin-bottom:12px;padding:12px">
-      <div class="breakdown-row"><span>إجمالي البنود</span><span>${grandSubtotal.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row delivery"><span>🚚 التوصيل</span><span>${delivery.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row"><span>الإجمالي</span><span>${grandTotal.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${totalDeposits.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
-    </div>
-  `;
-  list.innerHTML=totalsCard+customers.map(c=>{
-    const t=getCustomerTotals(c,grandSubtotal);
-    const cs = getNetStatus(t.net);
-    return `<div class="customer-card">
-      <div class="customer-info" onclick="openCustomerSummary(${c.id})">
-        <h3>👤 ${esc(c.name)}</h3>
-        <p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p>
-      </div>
-      <div class="customer-actions">
-        <button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button>
-        <button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button>
-        <button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button>
-      </div>
-    </div>`;
+  const netStatus=getNetStatus(netTotal);
+  const totalsCard=`<div class="summary-card" style="margin-bottom:12px;padding:12px">
+    <div class="breakdown-row"><span>إجمالي بنود العملاء</span><span>${manualSubtotal.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="breakdown-row"><span>إجمالي طلبات الحسابات المسجلة</span><span>${registeredSubtotal.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="breakdown-row"><span>إجمالي البنود شامل الطلبات المسجلة</span><span>${grandSubtotal.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="breakdown-row delivery"><span>🚚 التوصيل</span><span>${delivery.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="breakdown-row"><span>الإجمالي شامل التوصيل</span><span>${grandTotal.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${totalDeposits.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
+  </div>`;
+  const manualHtml=customers.map(c=>{
+    const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);
+    return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • البنود: ${t.sub.toFixed(2)} • التوصيل: ${t.deliveryShare.toFixed(2)} • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
   }).join('');
-  const dd=document.getElementById('deliveryAmountDisplay');
-  if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
+  const registeredHtml=Object.keys(registeredCustomersCache.ordersByCustomer||{}).map(uid=>{
+    const orders=(registeredCustomersCache.ordersByCustomer[uid]||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+    if(!orders.length)return '';
+    const profile=registeredCustomersCache.profiles[uid]||{},store=registeredCustomersCache.stores[uid]||{};
+    const name=profile.name||profile.displayName||store.name||orders[0].customerName||'عميل مسجل';
+    const email=profile.email||store.email||orders[0].customerEmail||'';
+    const sub=orders.reduce((sum,o)=>sum+registeredOrderSubtotal(o),0);
+    const share=grandSubtotal>0?delivery*(sub/grandSubtotal):0;
+    return `<div class="customer-card" style="display:block"><div class="customer-info"><h3>👤 ${esc(name)} <small style="font-size:11px;color:#777">(حساب مسجل)</small></h3><p>${esc(email)} • عدد الطلبات: ${orders.length}<br>قيمة الطلبات: ${sub.toFixed(2)} ${CURRENCY} • حصة التوصيل: ${share.toFixed(2)} ${CURRENCY} • الإجمالي: ${(sub+share).toFixed(2)} ${CURRENCY}</p></div><div style="padding:8px 12px;border-top:1px solid #eee">${orders.map(order=>{
+      const orderItems=(Array.isArray(order.items)?order.items:[]).map(item=>`<div class="admin-meta">• ${esc(item.name||item.productName||item.title||'بند غير معروف')} × ${formatQty(item.quantity||0)}${item.unit?' '+esc(item.unit):''} — ${(Number(item.lineTotal)||((Number(item.quantity)||0)*(Number(item.effectivePrice)||Number(item.unitPrice)||0))).toFixed(2)} ${CURRENCY}</div>`).join('');
+      return `<div style="border-bottom:1px dashed #ddd;padding:7px 0"><b>${esc(name)} - طلب رقم ${esc(order.orderId||'غير متاح')}</b><div class="admin-meta">قيمة الطلب: ${registeredOrderSubtotal(order).toFixed(2)} ${CURRENCY} • التاريخ: ${order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'غير متاح'}</div>${orderItems||'<div class="admin-meta">لا توجد منتجات مسجلة</div>'}</div>`;
+    }).join('')}</div></div>`;
+  }).join('');
+  list.innerHTML=totalsCard+(manualHtml||'')+(registeredHtml?`<h3 style="margin:18px 4px 8px;color:#243b63">🧾 طلبات الحسابات المسجلة</h3>${registeredHtml}`:'')+(!customers.length&&!registeredHtml?'<div style="text-align:center;padding:30px;color:#999">لا يوجد عملاء أو طلبات مسجلة</div>':'');
+  const dd=document.getElementById('deliveryAmountDisplay');if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
 }
+
 function openCustomerModal(id){
   if(id){
     const c=customers.find(x=>x.id===id);if(!c)return;
@@ -3134,7 +3149,7 @@ async function loadAdminUsers(){
         const o=userOrders[orderId];
         if(!o||typeof o!=='object')return;
         const ownerUid=String(o.userId||pathUid);
-        const normalized={...o,ownerUid,orderId:o.orderId||orderId};
+        const normalized={...o,ownerUid,orderId:o.orderId||orderId,firebasePathUid:pathUid,firebaseKey:orderId};
         if(!ordersByCustomer[ownerUid])ordersByCustomer[ownerUid]=[];
         ordersByCustomer[ownerUid].push(normalized);
         orderRows.push(normalized);
@@ -3217,7 +3232,7 @@ async function loadRegisteredCustomersManagement(){
         const order=group[orderId];if(!order||typeof order!=='object')return;
         const uid=String(order.userId||pathUid);
         if(!ordersByCustomer[uid])ordersByCustomer[uid]=[];
-        ordersByCustomer[uid].push({...order,orderId:order.orderId||orderId,ownerUid:uid});
+        ordersByCustomer[uid].push({...order,orderId:order.orderId||orderId,ownerUid:uid,firebasePathUid:pathUid,firebaseKey:orderId});
       });
     });
     const ids=[...new Set([...Object.keys(profiles),...Object.keys(stores),...Object.keys(ordersByCustomer)])]
@@ -3226,6 +3241,7 @@ async function loadRegisteredCustomersManagement(){
     registeredCustomersCache={profiles,stores,ordersByCustomer,ids};
     registeredOrderCount=Object.values(ordersByCustomer).reduce((sum,list)=>sum+list.length,0);
     renderHomeSummary();
+    renderCustomers();
     if(!ids.length){host.innerHTML='<div class="admin-status">لا توجد حسابات عملاء مسجلة حتى الآن.</div>';return;}
     host.innerHTML='<h3 style="margin:8px 0;color:#243b63">👥 الحسابات المسجلة وطلباتها</h3>'+ids.map(uid=>{
       const profile=profiles[uid]||{},store=stores[uid]||{};
@@ -3271,7 +3287,7 @@ async function loadRegisteredCustomersWindow(){
         const order=group[orderId];if(!order||typeof order!=='object')return;
         const uid=String(order.userId||pathUid);
         if(!ordersByCustomer[uid])ordersByCustomer[uid]=[];
-        ordersByCustomer[uid].push({...order,orderId:order.orderId||orderId,ownerUid:uid});
+        ordersByCustomer[uid].push({...order,orderId:order.orderId||orderId,ownerUid:uid,firebasePathUid:pathUid,firebaseKey:orderId});
       });
     });
     const ids=[...new Set([...Object.keys(profiles),...Object.keys(stores)])]
@@ -3314,9 +3330,31 @@ function renderRegisteredCustomerOrders(uid){
       return `<div style="border-top:1px dashed #d8dfeb;margin-top:7px;padding-top:6px"><strong style="color:#243b63">${esc(person)} - طلب رقم ${esc(order.orderId)}</strong>${lines||'<div class="rc-meta">لا توجد منتجات داخل هذا الجزء من الطلب.</div>'}</div>`;
     }).join('');
     const date=order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح';
-    return `<div class="rc-order" style="margin:9px 0;padding:9px;border:1px solid #e2e8f0;border-radius:9px;background:#fff"><div class="rc-meta">${date} | إجمالي الطلب: ${(Number(order.total)||0).toFixed(2)} ${CURRENCY} | الحالة: ${esc(order.paymentStatus||order.status||'غير محددة')}</div>${groupsHtml||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}</div>`;
+    return `<div class="rc-order" style="margin:9px 0;padding:9px;border:1px solid #e2e8f0;border-radius:9px;background:#fff"><div class="rc-meta">${date} | إجمالي الطلب: ${(Number(order.total)||0).toFixed(2)} ${CURRENCY} | الحالة: ${esc(order.paymentStatus||order.status||'غير محددة')}</div>${groupsHtml||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}<div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="row-action del" style="width:auto;padding:6px 12px" onclick="deleteRegisteredCustomerOrder('${esc(order.ownerUid||uid)}','${esc(order.firebaseKey||order.orderId)}')">🗑️ حذف هذا الطلب</button></div></div>`;
   }).join('');
 }
+async function deleteRegisteredCustomerOrder(uid, firebaseKey){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!isAdminAccount(user)){toast('حذف الطلبات متاح للمدير فقط',true);return;}
+  if(!cloudDb||!uid||!firebaseKey){toast('تعذر تحديد الطلب المراد حذفه',true);return;}
+  if(!confirm('هل تريد حذف هذا الطلب نهائيًا؟ لا يمكن التراجع عن الحذف.'))return;
+  try{
+    await cloudDb.ref('orders/'+uid+'/'+firebaseKey).remove();
+    toast('تم حذف الطلب');
+    aggregateRegisteredCustomerIds.delete(uid);
+    await loadRegisteredCustomersManagement();
+    const modal=document.getElementById('registeredCustomersModal');
+    if(modal&&modal.style.display!=='none')await loadRegisteredCustomersWindow();
+    if(document.getElementById('adminPanel')?.style.display!=='none')await loadAdminUsers();
+    renderHomeSummary();
+    renderCustomers();
+    renderAggregatedItems();
+  }catch(error){
+    console.error('deleteRegisteredCustomerOrder failed',error);
+    toast('تعذر حذف الطلب. تحقق من صلاحيات المدير في Firebase.',true);
+  }
+}
+
 function toggleRegisteredCustomerDetails(uid){
   const el=document.getElementById('rcDetails_'+uid);if(el)el.style.display=el.style.display==='block'?'none':'block';
 }
