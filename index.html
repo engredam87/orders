@@ -773,6 +773,7 @@ function getDefaults(){return[
 
 let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false;
 let registeredCustomersCache={profiles:{},stores:{},ordersByCustomer:{},ids:[]};
+let registeredOrderCount=0; // كل طلب لحساب مسجل يُحسب كمدخل مستقل في عداد العملاء
 let aggregateRegisteredCustomerIds=new Set();
 const ADMIN_EMAIL='engreda10@yahoo.com';
 let products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||getDefaults();
@@ -882,7 +883,7 @@ function renderHomeSummary(){
   const breakdown=document.getElementById('homeBreakdown');
   if(!grid)return;
   const totalProducts=products.length;
-  const totalCustomers=customers.length;
+  const totalCustomers=customers.length+registeredOrderCount;
   const cartItems=cart.reduce((s,i)=>s+i.qty,0);
   const cartValue=cart.reduce((s,i)=>s+effPrice(i)*i.qty,0);
   const grandSubtotal=getGrandSubtotal();
@@ -900,7 +901,7 @@ function renderHomeSummary(){
     <button class="home-stat" onclick="showCustomers()">
       <div class="hs-icon">👥</div>
       <div class="hs-val">${totalCustomers}</div>
-      <div class="hs-lbl">عملاء</div>
+      <div class="hs-lbl">عملاء وطلبات الحسابات المسجلة</div>
     </button>
     <button class="home-stat" onclick="toggleCart()">
       <div class="hs-icon">🛒</div>
@@ -3033,6 +3034,7 @@ async function loadCloudForUser(user){
     document.getElementById('cloudAccountBtn').style.display='block';
     applyRoleUI(user);
     refreshStoreViews();
+    if(isAdmin)loadRegisteredCustomersManagement();
     if(!products.length){
       toast(isAdmin?'لم يتم العثور على قائمة قديمة. أضف البنود من حساب المدير.':'قائمة البنود المشتركة لم تُجهز بعد. يرجى مراجعة المدير.',true);
     }else{
@@ -3222,6 +3224,8 @@ async function loadRegisteredCustomersManagement(){
       .filter(uid=>uid!==user.uid&&String((profiles[uid]||{}).email||(stores[uid]||{}).email||'').includes('@'))
       .sort((a,b)=>String((profiles[a]||{}).name||(stores[a]||{}).name||'').localeCompare(String((profiles[b]||{}).name||(stores[b]||{}).name||''),'ar'));
     registeredCustomersCache={profiles,stores,ordersByCustomer,ids};
+    registeredOrderCount=Object.values(ordersByCustomer).reduce((sum,list)=>sum+list.length,0);
+    renderHomeSummary();
     if(!ids.length){host.innerHTML='<div class="admin-status">لا توجد حسابات عملاء مسجلة حتى الآن.</div>';return;}
     host.innerHTML='<h3 style="margin:8px 0;color:#243b63">👥 الحسابات المسجلة وطلباتها</h3>'+ids.map(uid=>{
       const profile=profiles[uid]||{},store=stores[uid]||{};
