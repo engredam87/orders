@@ -91,6 +91,7 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 
 .items-total{background:linear-gradient(135deg,#27ae60,#2ecc71);color:white;padding:16px;border-radius:12px;text-align:center;font-size:15px;box-shadow:0 4px 15px rgba(39,174,96,0.3);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
 .items-total strong{font-size:19px}
+.items-total .count-info{font-size:13px;opacity:0.95}
 .items-cards-mobile{display:none}
 .item-card-mobile{background:white;border-radius:12px;padding:12px;margin-bottom:10px;box-shadow:0 3px 10px rgba(0,0,0,0.08);position:relative}
 .item-card-mobile .ic-top{display:flex;align-items:center;gap:8px;margin-bottom:8px;cursor:pointer;padding:4px;border-radius:8px}
@@ -158,6 +159,7 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 .cust-calc-table tbody tr:hover{background:#f7f9ff}
 .cust-calc-table tbody tr:last-child td{border-bottom:none}
 .cust-calc-table td.name-cell{text-align:right;font-weight:600;color:#333}
+.cust-calc-table td.net-cell{color:#27ae60;font-weight:bold;font-size:13px}
 .cust-calc-table td.deposit-cell{color:#e74c3c}
 .cust-calc-table td.delivery-cell{color:#2980b9}
 
@@ -239,6 +241,8 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 .full-preview-card .fp-stat{background:#f5f7fb;padding:4px 8px;border-radius:6px;color:#555}
 .full-preview-card .fp-stat strong{color:#333}
 
+.warn-box{background:#fff3cd;border:2px solid #f39c12;border-radius:10px;padding:12px;font-size:12px;color:#856404;margin-top:10px;line-height:1.6}
+.warn-box strong{color:#c0392b}
 
 .import-drop{border:3px dashed #667eea;border-radius:12px;padding:25px 15px;text-align:center;cursor:pointer;background:#f8f9ff;margin-bottom:12px}
 .import-drop .icon{font-size:40px;margin-bottom:6px}
@@ -252,6 +256,7 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 .export-row button{flex:1;padding:10px;border:none;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer}
 .exp-json{background:#27ae60;color:white}
 .exp-txt{background:#2980b9;color:white}
+.import-preview{max-height:280px;overflow-y:auto;background:#f9f9f9;border-radius:8px;padding:10px;margin-top:10px}
 .import-item-card{background:white;border-radius:8px;padding:8px 10px;margin-bottom:6px;border-right:3px solid #667eea;font-size:12px}
 .import-item-card .ii-name{font-weight:bold;color:#333;margin-bottom:4px;font-size:13px}
 .import-item-card .ii-fields{display:flex;flex-wrap:wrap;gap:6px;font-size:11px}
@@ -292,7 +297,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
-#authGate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#eef1ff,#f7f3ff);display:flex;align-items:center;justify-content:center;padding:18px;font-family:inherit}
+#authGate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#eef1ff,#f7f3ff);display:none;align-items:center;justify-content:center;padding:18px;font-family:inherit}
 #authCard{width:100%;max-width:430px;background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 40px #26346b22}
 #authCard h2{text-align:center;color:#5b60b7;margin-bottom:8px}
 #authCard p{font-size:13px;color:#777;text-align:center;line-height:1.7;margin-bottom:16px}
@@ -316,9 +321,13 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 #adminPanel .admin-user{border:1px solid #e5e8ef;border-radius:10px;padding:12px;margin:9px 0;background:#fbfcff}
 #adminPanel .admin-user strong{display:block;word-break:break-all;font-size:12px;direction:ltr;text-align:right}
 #adminPanel .admin-meta{font-size:12px;color:#555;line-height:1.9;margin-top:5px}
+#adminPanel .admin-detail{display:none;margin-top:10px;padding-top:10px;border-top:1px solid #e5e8ef;font-size:12px;line-height:1.9}
 #adminPanel .admin-status{font-size:13px;color:#555;margin:8px 0}
 #registeredCustomersBtn{display:none;white-space:nowrap;border:0;border-radius:9px;background:#3156a5;color:white;padding:8px 10px;font-weight:bold;font-size:12px;box-shadow:0 2px 8px #0002;min-height:38px}
 #registeredCustomersManagement{margin:0 0 14px}
+.registered-management-card{background:#f8faff;border:1px solid #dce5f5;border-radius:12px;padding:12px;margin:9px 0}
+.registered-management-card h3{font-size:14px;margin:0 0 5px;color:#243b63}
+.registered-management-products{margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.9}
 #registeredCustomersModal{display:none;position:fixed;inset:0;z-index:100002;background:#0009;padding:14px;overflow:auto;direction:rtl}
 #registeredCustomersModal .rc-card{max-width:900px;margin:18px auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 10px 35px #0003}
 .rc-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
@@ -328,6 +337,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 .rc-meta{font-size:12px;line-height:1.9;color:#555;margin-top:5px}
 .rc-detail{display:none;border-top:1px solid #e5e8ef;margin-top:10px;padding-top:10px}
 .rc-order{border:1px solid #e5e8ef;border-radius:9px;padding:9px;margin:8px 0}
+.rc-add{background:#16845d!important;color:#fff!important}
 </style>
 </head>
 <body>
@@ -374,7 +384,6 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
     <div class="header-actions">
       <button class="header-btn" onclick="showItems()">📋</button>
       <button class="header-btn" data-admin-only onclick="showCustomers()">👥</button>
-      <button id="registeredCustomersBtn" type="button" data-admin-only onclick="openRegisteredCustomersWindow()">👥 الحسابات المسجلة</button>
       <button class="header-btn" onclick="toggleCart()">🛒<span id="cartCount">0</span></button>
     </div>
   </header>
@@ -2926,9 +2935,14 @@ function applyRoleUI(user){
   return isAdmin;
 }
 let authIsRegister=false, cloudSaveTimer=null, hadCloudUser=false;
+let authPersistenceReady=Promise.resolve();
 try {
   if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
   cloudAuth=firebase.auth();
+  // Keep the Firebase session on this device across refreshes and browser restarts.
+  authPersistenceReady=cloudAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(persistenceError=>{
+    console.warn('تعذر ضبط حفظ جلسة الدخول محليًا، سيُستخدم إعداد Firebase الافتراضي:',persistenceError);
+  });
   cloudDb=firebase.database();
 } catch(firebaseInitError) {
   document.getElementById('authMessage').textContent='تعذر تهيئة Firebase. تحقق من الاتصال بالإنترنت.';
@@ -2942,6 +2956,7 @@ function toggleAuthMode(){
 }
 async function submitAuth(){
   if(!cloudAuth)return;
+  await authPersistenceReady;
   const email=document.getElementById('authEmail').value.trim();
   const password=document.getElementById('authPassword').value;
   const msg=document.getElementById('authMessage');
@@ -3060,10 +3075,14 @@ async function loadCloudForUser(user){
       toast('☁️ تم تحميل قائمة البنود المشتركة وبيانات حسابك');
     }
   }catch(e){
-    cloudReady=false;cloudUid=null;
-    document.getElementById('authGate').style.display='flex';
-    document.getElementById('authMessage').style.color='#c0392b';
-    document.getElementById('authMessage').textContent='تعذر تحميل البيانات. راجع قواعد Realtime Database والإنترنت.';
+    // A database-loading error does not mean the user was signed out.
+    // Keep the authenticated session and avoid showing the login form again.
+    cloudReady=false;
+    document.getElementById('authGate').style.display='none';
+    document.getElementById('cloudAccountBtn').style.display='block';
+    applyRoleUI(user);
+    console.error('loadCloudForUser failed:',e);
+    toast('تم استعادة تسجيل الدخول، لكن تعذر تحميل بيانات الحساب. تحقق من الاتصال وصلاحيات قاعدة البيانات.',true);
   }
 }
 async function openCustomerProfile(){
@@ -3295,124 +3314,17 @@ async function loadRegisteredCustomersWindow(){
     status.textContent='تعذر تحميل الحسابات. تحقق من صلاحيات المدير لقراءة users وmystore وorders.';
   }
 }
-function getRegisteredCustomerTotals(uid){
-  const orders=registeredCustomersCache.ordersByCustomer[uid]||[];
-  let sub=0,deposit=0,itemsCount=0,totalQty=0;
-  orders.forEach(o=>{
-    sub+=registeredOrderSubtotal(o);
-    deposit+=Math.max(0,Number(o.deposit)||0);
-    (Array.isArray(o.items)?o.items:[]).forEach(it=>{if(it&&typeof it==='object'){itemsCount++;totalQty+=Number(it.quantity)||0;}});
-  });
-  const grandSubtotal=getGrandSubtotal();
-  const deliveryShare=grandSubtotal>0?getDeliveryAmount()*(sub/grandSubtotal):0;
-  const total=sub+deliveryShare;
-  return{sub,deliveryShare,total,deposit,net:total-deposit,itemsCount,totalQty,ordersCount:orders.length};
-}
-function exportRegisteredCustomerPDF(uid){
-  const orders=(registeredCustomersCache.ordersByCustomer[uid]||[]).slice().sort((a,b)=>(Number(a.createdAt)||0)-(Number(b.createdAt)||0));
-  if(!orders.length){toast('لا توجد طلبات لهذا العميل',true);return;}
-  const p=registeredCustomersCache.profiles[uid]||{},st=registeredCustomersCache.stores[uid]||{};
-  const name=p.name||p.displayName||st.name||orders[0].customerName||'عميل مسجل';
-  const phone=p.phone||st.phone||'';
-  const email=p.email||st.email||orders[0].customerEmail||'';
-  const t=getRegisteredCustomerTotals(uid);
-  const ns=getNetStatus(t.net);
-  const statusLabels={unpaid:'غير مدفوع',paid:'مدفوع',pending:'قيد الانتظار'};
-  const rows=orders.map(order=>{
-    const list=(Array.isArray(order.items)?order.items:[]).filter(it=>it&&typeof it==='object');
-    const date=order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح';
-    const stRaw=String(order.paymentStatus||order.status||'');
-    const stText=stRaw?(statusLabels[stRaw]||stRaw):'غير محددة';
-    const dep=Math.max(0,Number(order.deposit)||0);
-    const head=`<tr class="order-head"><td colspan="7">طلب رقم ${esc(order.orderId||order.firebaseKey||'')} — ${esc(date)} — ${esc(stText)}${dep>0?' — المقدم: '+dep.toFixed(2)+' '+CURRENCY:''}</td></tr>`;
-    const lines=list.map(it=>{
-      const qty=Number(it.quantity)||0;
-      const eff=Number(it.effectivePrice)||Number(it.unitPrice)||0;
-      const lineTotal=Number(it.lineTotal)||qty*eff;
-      const price=Number(it.unitPrice)||eff;
-      const discount=Number(it.discount)||0;
-      const person=it.personName&&String(it.personName).trim()&&it.personName!=='طلب عام'?` <small style="color:#888">(${esc(it.personName)})</small>`:'';
-      return `<tr><td>${esc(it.name||it.productName||it.title||'بند')}${person}</td><td>${it.unit?esc(it.unit):'-'}</td><td>${price.toFixed(2)}</td><td>${discount}%</td><td>${eff.toFixed(2)}</td><td>${formatQty(qty)}</td><td>${lineTotal.toFixed(2)}</td></tr>`;
-    }).join('');
-    return head+(lines||'<tr><td colspan="7" style="text-align:center;color:#999">لا توجد بنود</td></tr>');
-  }).join('');
-  const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>كشف حساب - ${esc(name)}</title>
-  <style>
-    *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Tahoma,sans-serif}
-    body{padding:20px;color:#333;max-width:850px;margin:0 auto;line-height:1.5;background:white}
-    h1{text-align:center;color:#667eea;margin-bottom:6px;font-size:22px}
-    .subtitle{text-align:center;color:#888;font-size:12px;margin-bottom:18px}
-    .info{background:#f8f9ff;padding:12px;border-radius:8px;margin-bottom:16px;border-right:4px solid #667eea}
-    .info-row{display:flex;justify-content:space-between;padding:5px 0;font-size:13px}
-    .info-row span:first-child{color:#777}
-    .info-row strong{color:#333}
-    table{width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px}
-    th{background:#667eea;color:white;padding:9px 6px;text-align:center;font-size:11px}
-    td{padding:8px 6px;text-align:center;border-bottom:1px solid #eee}
-    td:first-child{text-align:right;font-weight:600}
-    tr.order-head td{background:#eef1ff;color:#243b63;text-align:right;font-weight:bold;font-size:12px}
-    .totals{background:#f0fff4;padding:12px;border-radius:8px;border-right:4px solid #27ae60;margin-top:8px}
-    .total-row{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
-    .total-row.final{border-top:2px solid ${ns.color};padding-top:9px;margin-top:4px;font-size:16px;font-weight:bold;color:${ns.color}}
-    .footer{text-align:center;color:#aaa;font-size:10px;margin-top:22px;padding-top:12px;border-top:1px dashed #ddd}
-  </style></head><body>
-  <h1>🛍️ كشف حساب عميل</h1>
-  <div class="subtitle">التاريخ: ${new Date().toLocaleDateString('ar-EG')}</div>
-  <div class="info">
-    <div class="info-row"><span>العميل:</span><strong>${esc(name)}</strong></div>
-    ${phone?`<div class="info-row"><span>الجوال:</span><strong>${esc(phone)}</strong></div>`:''}
-    ${email?`<div class="info-row"><span>البريد:</span><strong dir="ltr">${esc(email)}</strong></div>`:''}
-    <div class="info-row"><span>عدد الطلبات:</span><strong>${t.ordersCount}</strong></div>
-    <div class="info-row"><span>عدد البنود:</span><strong>${t.itemsCount}</strong></div>
-  </div>
-  <table>
-    <thead><tr><th>المنتج</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>السعر الفعلي</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
-    <tbody>${rows}</tbody>
-  </table>
-  <div class="totals">
-    <div class="total-row"><span>إجمالي البنود:</span><span>${t.sub.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>حصة التوصيل:</span><span>${t.deliveryShare.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>الإجمالي:</span><span>${t.total.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>المقدم:</span><span>-${t.deposit.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row final"><span>الصافي (${ns.label}):</span><span>${ns.abs.toFixed(2)} ${CURRENCY}</span></div>
-  </div>
-  <div class="footer">تم إنشاء هذا الكشف بواسطة تطبيق المتجر</div>
-  </body></html>`;
-  showPDFPreview(html,name);
-}
 function renderRegisteredCustomerOrders(uid){
   const orders=(registeredCustomersCache.ordersByCustomer[uid]||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
   if(!orders.length)return '<div class="rc-meta">لا توجد طلبات مسجلة لهذا العميل.</div>';
-  const statusLabels={unpaid:'غير مدفوع',paid:'مدفوع',pending:'قيد الانتظار'};
-  // ملخص الحساب بنفس شكل شاشة حساب العميل
-  const t=getRegisteredCustomerTotals(uid);
-  const itemsCount=t.itemsCount,totalQty=t.totalQty,sub=t.sub,deliveryShare=t.deliveryShare,total=t.total,deposit=t.deposit;
-  const ns=getNetStatus(t.net);
-  const summaryHtml=`<div class="stats-grid">
-      <div class="stat-box blue"><div class="val">${itemsCount}</div><div class="lbl">عدد البنود</div></div>
-      <div class="stat-box orange"><div class="val">${formatQty(totalQty)}</div><div class="lbl">إجمالي الكميات</div></div>
-      <div class="stat-box ${ns.boxClass}" style="grid-column:1/-1"><div class="val">${ns.abs.toFixed(2)} ${CURRENCY}</div><div class="lbl">الصافي (${ns.label})</div></div>
-    </div>
-    <div class="summary-card">
-      <h3>💰 تفاصيل الحساب</h3>
-      <div class="breakdown-row"><span>إجمالي البنود</span><span>${sub.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${deliveryShare.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row"><span>الإجمالي</span><span>${total.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${deposit.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row final" style="color:${ns.color};border-top-color:${ns.color}"><span>الصافي (${ns.label})</span><span style="color:${ns.color}">${ns.abs.toFixed(2)} ${CURRENCY}</span></div>
-    </div>
-    <button type="button" class="btn-pdf" onclick="exportRegisteredCustomerPDF('${esc(uid)}')">📄 حفظ كشف الحساب PDF</button>`;
-  const ordersHtml=orders.map(order=>{
-    // معرّفات Firebase تُجهَّز قبل بناء أزرار التعديل داخل البنود.
+  return orders.map(order=>{
+    // جهّز معرّفات Firebase قبل بناء أزرار التعديل داخل تفاصيل البنود.
+    // يجب تعريفها قبل groupsHtml لأن القوالب تستخدمها أثناء إنشاء HTML.
     const orderUid=String(order.ownerUid||uid);
     const pathUid=String(order.firebasePathUid||order.ownerUid||uid);
     const firebaseKey=String(order.firebaseKey||order.orderId||'');
-    const ids=`'${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}'`;
-    const list=Array.isArray(order.items)?order.items:[];
     const grouped={};
-    list.forEach(it=>{
+    (Array.isArray(order.items)?order.items:[]).forEach(it=>{
       if(!it||typeof it!=='object')return;
       const person=String(it.personName||order.personName||'طلب عام').trim()||'طلب عام';
       if(!grouped[person])grouped[person]=[];
@@ -3420,48 +3332,18 @@ function renderRegisteredCustomerOrders(uid){
     });
     const groupsHtml=Object.keys(grouped).map(person=>{
       const lines=grouped[person].map(it=>{
-        const itemIndex=list.indexOf(it);
+        const itemIndex=(Array.isArray(order.items)?order.items:[]).indexOf(it);
         const qty=Number(it.quantity)||0;
         const name=it.name||it.productName||it.title||'بند';
-        const unit=it.unit||'';
+        const unit=it.unit?` ${esc(it.unit)}`:'';
         const itemTotal=Number(it.lineTotal)||qty*(Number(it.effectivePrice)||Number(it.unitPrice)||0);
-        const unitPrice=Number(it.effectivePrice)||Number(it.unitPrice)||(qty>0?itemTotal/qty:0);
-        const weight=isWeightUnit(unit);
-        return `<div class="cust-item">
-          <div class="item-emoji" style="font-size:22px">${esc(it.emoji||'📦')}</div>
-          <div class="cust-item-info">
-            <h4>${esc(name)}</h4>
-            <p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${unitPrice.toFixed(2)} × ${formatQty(qty)} = <strong style="color:#27ae60">${itemTotal.toFixed(2)}</strong></p>
-          </div>
-          <div class="cust-qty-controls">
-            <button type="button" onclick="changeRegisteredOrderItemQty(${ids},${itemIndex},-1)" title="${weight?'تقليل 0.25':'تقليل'}">−</button>
-            <span onclick="editRegisteredOrderItemQty(${ids},${itemIndex})" style="cursor:pointer;border-bottom:1px dotted #999;min-width:30px;display:inline-block;text-align:center;font-weight:bold;color:#333" title="اضغط لتعديل الكمية المباشر">${formatQty(qty)}</span>
-            <button type="button" onclick="changeRegisteredOrderItemQty(${ids},${itemIndex},1)" title="${weight?'زيادة 0.25':'زيادة'}">+</button>
-          </div>
-          <button type="button" class="icon-btn btn-delete" style="width:28px;height:28px" title="حذف البند" onclick="deleteRegisteredOrderItem(${ids},${itemIndex})">🗑️</button>
-        </div>`;
+        return `<div class="person-order-line" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 0;border-bottom:1px solid #f0f2f5"><div style="flex:1;min-width:150px">• ${esc(name)}${unit}<br><small>الكمية: <b>${formatQty(qty)}</b> — القيمة: ${itemTotal.toFixed(2)} ${CURRENCY}</small></div><div style="display:flex;align-items:center;gap:5px"><button type="button" title="تقليل الكمية" onclick="changeRegisteredOrderItemQty('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',${itemIndex},-1)" style="padding:4px 9px;border:1px solid #ccd3df;border-radius:6px;background:#fff">−</button><button type="button" title="تعديل الكمية" onclick="editRegisteredOrderItemQty('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',${itemIndex})" style="padding:4px 8px;border:1px solid #ccd3df;border-radius:6px;background:#fff">✏️ ${formatQty(qty)}</button><button type="button" title="زيادة الكمية" onclick="changeRegisteredOrderItemQty('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',${itemIndex},1)" style="padding:4px 9px;border:1px solid #ccd3df;border-radius:6px;background:#fff">+</button><button type="button" title="حذف البند" onclick="deleteRegisteredOrderItem('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',${itemIndex})" style="padding:4px 8px;border:0;border-radius:6px;background:#fdecea;color:#c0392b">🗑️</button></div></div>`;
       }).join('');
-      const head=person!=='طلب عام'?`<div style="font-weight:bold;color:#243b63;font-size:13px;margin:8px 0 2px">👤 ${esc(person)}</div>`:'';
-      return head+(lines||'<div class="rc-meta">لا توجد منتجات داخل هذا الجزء من الطلب.</div>');
+      return `<div style="border-top:1px dashed #d8dfeb;margin-top:7px;padding-top:6px"><strong style="color:#243b63">${esc(person)} - طلب رقم ${esc(order.orderId)}</strong>${lines||'<div class="rc-meta">لا توجد منتجات داخل هذا الجزء من الطلب.</div>'}</div>`;
     }).join('');
     const date=order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح';
-    const stRaw=String(order.paymentStatus||order.status||'');
-    const st=stRaw?(statusLabels[stRaw]||stRaw):'غير محددة';
-    const orderDeposit=Math.max(0,Number(order.deposit)||0);
-    const depId='regDeposit_'+esc(firebaseKey);
-    return `<div class="summary-card rc-order-card">
-      <h3>📦 طلب رقم ${esc(order.orderId||firebaseKey)} (${list.length})</h3>
-      <div class="rc-meta" style="margin:0 0 8px">${date} | إجمالي الطلب: ${registeredOrderSubtotal(order).toFixed(2)} ${CURRENCY} | الحالة: ${esc(st)}</div>
-      <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0;padding:8px;background:#f7f9fc;border-radius:8px">
-        <label style="font-size:12px;font-weight:bold">💵 المقدم لهذا الطلب</label>
-        <input type="number" min="0" step="0.01" value="${orderDeposit}" id="${depId}" style="width:110px;padding:7px;border:1px solid #ccd3df;border-radius:6px">
-        <button type="button" onclick="saveRegisteredOrderDeposit(${ids},document.getElementById('${depId}').value)" style="padding:7px 12px;border:0;border-radius:6px;background:#218838;color:#fff">حفظ المقدم</button>
-      </div>
-      ${groupsHtml||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}
-      <div style="display:flex;justify-content:flex-end;margin-top:10px"><button type="button" class="row-action del" style="width:auto;padding:6px 12px" onclick="deleteRegisteredCustomerOrder('${esc(orderUid)}','${esc(firebaseKey)}')">🗑️ حذف هذا الطلب</button></div>
-    </div>`;
+    return `<div class="rc-order" style="margin:9px 0;padding:9px;border:1px solid #e2e8f0;border-radius:9px;background:#fff"><div class="rc-meta">${date} | إجمالي الطلب: ${registeredOrderSubtotal(order).toFixed(2)} ${CURRENCY} | الحالة: ${esc(order.paymentStatus||order.status||'غير محددة')}</div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0;padding:8px;background:#f7f9fc;border-radius:8px"><label style="font-size:12px;font-weight:bold">💵 المقدم لهذا الطلب</label><input type="number" min="0" step="0.01" value="${Math.max(0,Number(order.deposit)||0)}" id="regDeposit_${esc(firebaseKey)}" style="width:110px;padding:7px;border:1px solid #ccd3df;border-radius:6px"><button type="button" onclick="saveRegisteredOrderDeposit('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',document.getElementById('regDeposit_${esc(firebaseKey)}').value)" style="padding:7px 12px;border:0;border-radius:6px;background:#218838;color:#fff">حفظ المقدم</button></div>${groupsHtml||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}<div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="row-action del" style="width:auto;padding:6px 12px" onclick="deleteRegisteredCustomerOrder('${esc(orderUid)}','${esc(firebaseKey)}')">🗑️ حذف هذا الطلب</button></div></div>`;
   }).join('');
-  return summaryHtml+ordersHtml;
 }
 function getRegisteredOrderFromCache(ownerUid,firebaseKey){
   const list=registeredCustomersCache.ordersByCustomer[ownerUid]||[];
@@ -3574,9 +3456,30 @@ async function deleteRegisteredCustomerOrder(uid, firebaseKey){
 function toggleRegisteredCustomerDetails(uid){
   const el=document.getElementById('rcDetails_'+uid);if(el)el.style.display=el.style.display==='block'?'none':'block';
 }
+function toggleCustomerOrdersInAggregate(uid){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('غير مصرح',true);
+  if(aggregateRegisteredCustomerIds.has(uid))aggregateRegisteredCustomerIds.delete(uid);else aggregateRegisteredCustomerIds.add(uid);
+  loadRegisteredCustomersWindow();
+  renderAggregatedItems();
+  toast(aggregateRegisteredCustomerIds.has(uid)?'تم إدراج طلبات العميل في الجدول المجمع':'تم استبعاد طلبات العميل من الجدول المجمع');
+}
+
+function toggleAdminDetails(i){
+  const el=document.getElementById('adminDetail'+i);
+  if(el)el.style.display=el.style.display==='block'?'none':'block';
+}
+
 if(cloudAuth){
   cloudAuth.onAuthStateChanged(async user=>{
-    if(user){await loadCloudForUser(user);}
+    await authPersistenceReady;
+    if(user){
+      // Apply the account role immediately so the cached page is visible
+      // while Firebase finishes loading the latest account data.
+      applyRoleUI(user);
+      document.getElementById('authGate').style.display='none';
+      document.getElementById('cloudAccountBtn').style.display='block';
+      await loadCloudForUser(user);
+    }
     else{
       cloudReady=false;cloudUid=null;
       document.getElementById('authGate').style.display='flex';
