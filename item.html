@@ -3342,7 +3342,7 @@ function renderRegisteredCustomerOrders(uid){
       return `<div style="border-top:1px dashed #d8dfeb;margin-top:7px;padding-top:6px"><strong style="color:#243b63">${esc(person)} - طلب رقم ${esc(order.orderId)}</strong>${lines||'<div class="rc-meta">لا توجد منتجات داخل هذا الجزء من الطلب.</div>'}</div>`;
     }).join('');
     const date=order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'وقت غير متاح';
-    return `<div class="rc-order" style="margin:9px 0;padding:9px;border:1px solid #e2e8f0;border-radius:9px;background:#fff"><div class="rc-meta">${date} | إجمالي الطلب: ${registeredOrderSubtotal(order).toFixed(2)} ${CURRENCY} | الحالة: ${esc(order.paymentStatus||order.status||'غير محددة')}</div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0;padding:8px;background:#f7f9fc;border-radius:8px"><label style="font-size:12px;font-weight:bold">💵 المقدم لهذا الطلب</label><input type="number" min="0" step="0.01" value="${Math.max(0,Number(order.deposit)||0)}" id="regDeposit_${esc(firebaseKey)}" style="width:110px;padding:7px;border:1px solid #ccd3df;border-radius:6px"><button type="button" onclick="saveRegisteredOrderDeposit('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',document.getElementById('regDeposit_${esc(firebaseKey)}').value)" style="padding:7px 12px;border:0;border-radius:6px;background:#218838;color:#fff">حفظ المقدم</button></div>${groupsHtml||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}<div style="display:flex;justify-content:space-between;gap:7px;flex-wrap:wrap;margin-top:8px"><button type="button" onclick="addItemToRegisteredOrder('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}')" style="padding:7px 12px;border:0;border-radius:7px;background:#e8f5e9;color:#1e7e34;font-weight:bold">➕ إضافة بند للطلب</button><button type="button" class="row-action del" style="width:auto;padding:6px 12px" onclick="deleteRegisteredCustomerOrder('${esc(orderUid)}','${esc(firebaseKey)}')">🗑️ حذف هذا الطلب</button></div></div>`;
+    return `<div class="rc-order" style="margin:9px 0;padding:9px;border:1px solid #e2e8f0;border-radius:9px;background:#fff"><div class="rc-meta">${date} | إجمالي الطلب: ${registeredOrderSubtotal(order).toFixed(2)} ${CURRENCY} | الحالة: ${esc(order.paymentStatus||order.status||'غير محددة')}</div><div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:8px 0;padding:8px;background:#f7f9fc;border-radius:8px"><label style="font-size:12px;font-weight:bold">💵 المقدم لهذا الطلب</label><input type="number" min="0" step="0.01" value="${Math.max(0,Number(order.deposit)||0)}" id="regDeposit_${esc(firebaseKey)}" style="width:110px;padding:7px;border:1px solid #ccd3df;border-radius:6px"><button type="button" onclick="saveRegisteredOrderDeposit('${esc(orderUid)}','${esc(pathUid)}','${esc(firebaseKey)}',document.getElementById('regDeposit_${esc(firebaseKey)}').value)" style="padding:7px 12px;border:0;border-radius:6px;background:#218838;color:#fff">حفظ المقدم</button></div>${groupsHtml||'<div class="rc-meta">لا توجد تفاصيل بنود.</div>'}<div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="row-action del" style="width:auto;padding:6px 12px" onclick="deleteRegisteredCustomerOrder('${esc(orderUid)}','${esc(firebaseKey)}')">🗑️ حذف هذا الطلب</button></div></div>`;
   }).join('');
 }
 function getRegisteredOrderFromCache(ownerUid,firebaseKey){
@@ -3363,8 +3363,7 @@ async function persistRegisteredOrderItems(ownerUid,pathUid,firebaseKey,items){
   }).filter(item=>item.quantity>0);
   const total=+normalized.reduce((sum,item)=>sum+(Number(item.lineTotal)||0),0).toFixed(2);
   try{
-    const itemCount=normalized.reduce((sum,item)=>sum+(Number(item.quantity)||0),0);
-    await cloudDb.ref('orders/'+pathUid+'/'+firebaseKey).update({items:normalized,total,itemCount});
+    await cloudDb.ref('orders/'+pathUid+'/'+firebaseKey).update({items:normalized,total});
     const order=getRegisteredOrderFromCache(ownerUid,firebaseKey);
     if(order){order.items=normalized;order.total=total;}
     renderHomeSummary();renderCustomers();renderCustomersSummaryIfOpen();renderAggregatedItems();
@@ -3375,30 +3374,6 @@ async function persistRegisteredOrderItems(ownerUid,pathUid,firebaseKey,items){
     console.error('persistRegisteredOrderItems failed',error);
     toast('تعذر حفظ التعديل. تحقق من صلاحيات الكتابة في Firebase.',true);
   }
-}
-async function addItemToRegisteredOrder(ownerUid,pathUid,firebaseKey){
-  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('إضافة البنود متاحة للمدير فقط',true);
-  const order=getRegisteredOrderFromCache(ownerUid,firebaseKey);
-  if(!order)return toast('تعذر العثور على الطلب',true);
-  if(!Array.isArray(products)||!products.length)return toast('قائمة البنود فارغة',true);
-  const available=products.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'ar'));
-  const menu=available.map((p,i)=>`${i+1}) ${p.name} — ${Number(p.price||0).toFixed(2)} ${CURRENCY}`).join('\\n');
-  const choice=prompt('اختر رقم البند من قائمة المنتجات:\\n\\n'+menu);
-  if(choice===null)return;
-  const index=Number(choice)-1;
-  if(!Number.isInteger(index)||index<0||index>=available.length)return toast('رقم البند غير صحيح',true);
-  const product=available[index];
-  const rawQty=prompt(`أدخل كمية «${product.name}»:`, '1');
-  if(rawQty===null)return;
-  let quantity=Number(rawQty);
-  if(!Number.isFinite(quantity)||quantity<=0)return toast('أدخل كمية صحيحة أكبر من صفر',true);
-  if(!isWeightUnit(product.unit))quantity=Math.round(quantity);
-  else quantity=+quantity.toFixed(2);
-  const price=effPrice(product);
-  const newItem={productId:product.id,name:product.name,productName:product.name,unit:product.unit||'',quantity,unitPrice:price,effectivePrice:price,price:Number(product.price)||0,discount:Number(product.discount)||0,lineTotal:+(quantity*price).toFixed(2),personName:'إضافة المدير'};
-  const items=(Array.isArray(order.items)?order.items:[]).map(item=>({...item}));
-  items.push(newItem);
-  await persistRegisteredOrderItems(ownerUid,pathUid,firebaseKey,items);
 }
 function changeRegisteredOrderItemQty(ownerUid,pathUid,firebaseKey,itemIndex,direction){
   const order=getRegisteredOrderFromCache(ownerUid,firebaseKey);if(!order)return;
