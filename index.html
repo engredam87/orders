@@ -3234,8 +3234,18 @@ async function loadRegisteredCustomersManagement(){
       const email=profile.email||store.email||'بريد غير متاح';
       const phone=profile.phone||store.phone||'';
       const orders=(ordersByCustomer[uid]||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
-      const total=orders.reduce((sum,o)=>sum+(Number(o.total)||0),0);
-      return `<div class="registered-management-card"><h3>👤 ${esc(name)}</h3><div class="admin-meta">${esc(email)}${phone?'<br>📱 '+esc(phone):''}<br>عدد الطلبات: ${orders.length} — إجمالي الطلبات: ${total.toFixed(2)} ${CURRENCY}</div><div class="registered-management-products"><b>الطلبات والمنتجات المطلوبة:</b>${orders.length?renderRegisteredCustomerOrders(uid):'<div style="color:#888">لا توجد طلبات مسجلة لهذا الحساب حتى الآن.</div>'}</div></div>`;
+      const total=orders.reduce((sum,o)=>sum+registeredOrderSubtotal(o),0);
+      const itemCount=orders.reduce((sum,o)=>sum+(Array.isArray(o.items)?o.items.length:0),0);
+      return `<div class="registered-management-entry" style="margin-bottom:12px">
+        <div class="customer-card">
+          <div class="customer-info" onclick="toggleRegisteredCustomerDetails('${uid}')">
+            <h3>👤 ${esc(name)}</h3>
+            <p>${phone?'📱 '+esc(phone)+' • ':''}${orders.length} طلب • ${itemCount} بند • إجمالي الطلبات: ${total.toFixed(2)} ${CURRENCY}<br><small>${esc(email)}</small></p>
+          </div>
+          <div class="customer-actions"><button class="icon-btn btn-stats" type="button" title="عرض الطلبات" onclick="toggleRegisteredCustomerDetails('${uid}')">📋</button></div>
+        </div>
+        <div id="rcDetails_${uid}" class="rc-detail" style="display:block;padding:0 4px 8px">${orders.length?renderRegisteredCustomerOrders(uid):'<div class="rc-meta">لا توجد طلبات مسجلة لهذا الحساب حتى الآن.</div>'}</div>
+      </div>`;
     }).join('');
   }catch(error){
     console.error('loadRegisteredCustomersManagement failed',error);
