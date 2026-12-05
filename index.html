@@ -297,7 +297,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <style>
-#authGate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#eef1ff,#f7f3ff);display:flex;align-items:center;justify-content:center;padding:18px;font-family:inherit}
+#authGate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#eef1ff,#f7f3ff);display:none;align-items:center;justify-content:center;padding:18px;font-family:inherit}
 #authCard{width:100%;max-width:430px;background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 40px #26346b22}
 #authCard h2{text-align:center;color:#5b60b7;margin-bottom:8px}
 #authCard p{font-size:13px;color:#777;text-align:center;line-height:1.7;margin-bottom:16px}
@@ -2935,9 +2935,14 @@ function applyRoleUI(user){
   return isAdmin;
 }
 let authIsRegister=false, cloudSaveTimer=null, hadCloudUser=false;
+let authPersistenceReady=Promise.resolve();
 try {
   if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
   cloudAuth=firebase.auth();
+  // Keep the Firebase session on this device across refreshes and browser restarts.
+  authPersistenceReady=cloudAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(persistenceError=>{
+    console.warn('تعذر ضبط حفظ جلسة الدخول محليًا، سيُستخدم إعداد Firebase الافتراضي:',persistenceError);
+  });
   cloudDb=firebase.database();
 } catch(firebaseInitError) {
   document.getElementById('authMessage').textContent='تعذر تهيئة Firebase. تحقق من الاتصال بالإنترنت.';
@@ -2951,6 +2956,7 @@ function toggleAuthMode(){
 }
 async function submitAuth(){
   if(!cloudAuth)return;
+  await authPersistenceReady;
   const email=document.getElementById('authEmail').value.trim();
   const password=document.getElementById('authPassword').value;
   const msg=document.getElementById('authMessage');
@@ -3069,10 +3075,14 @@ async function loadCloudForUser(user){
       toast('☁️ تم تحميل قائمة البنود المشتركة وبيانات حسابك');
     }
   }catch(e){
-    cloudReady=false;cloudUid=null;
-    document.getElementById('authGate').style.display='flex';
-    document.getElementById('authMessage').style.color='#c0392b';
-    document.getElementById('authMessage').textContent='تعذر تحميل البيانات. راجع قواعد Realtime Database والإنترنت.';
+    // A database-loading error does not mean the user was signed out.
+    // Keep the authenticated session and avoid showing the login form again.
+    cloudReady=false;
+    document.getElementById('authGate').style.display='none';
+    document.getElementById('cloudAccountBtn').style.display='block';
+    applyRoleUI(user);
+    console.error('loadCloudForUser failed:',e);
+    toast('تم استعادة تسجيل الدخول، لكن تعذر تحميل بيانات الحساب. تحقق من الاتصال وصلاحيات قاعدة البيانات.',true);
   }
 }
 async function openCustomerProfile(){
@@ -3461,6 +3471,7 @@ function toggleAdminDetails(i){
 
 if(cloudAuth){
   cloudAuth.onAuthStateChanged(async user=>{
+    await authPersistenceReady;
     if(user){await loadCloudForUser(user);}
     else{
       cloudReady=false;cloudUid=null;
