@@ -1918,22 +1918,10 @@ function renderCustomers(){
     const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);
     return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • البنود: ${t.sub.toFixed(2)} • التوصيل: ${t.deliveryShare.toFixed(2)} • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
   }).join('');
-  const registeredHtml=Object.keys(registeredCustomersCache.ordersByCustomer||{}).map(uid=>{
-    const orders=(registeredCustomersCache.ordersByCustomer[uid]||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
-    if(!orders.length)return '';
-    const profile=registeredCustomersCache.profiles[uid]||{},store=registeredCustomersCache.stores[uid]||{};
-    const name=profile.name||profile.displayName||store.name||orders[0].customerName||'عميل مسجل';
-    const email=profile.email||store.email||orders[0].customerEmail||'';
-    const sub=orders.reduce((sum,o)=>sum+registeredOrderSubtotal(o),0);
-    const deposit=orders.reduce((sum,o)=>sum+(Number(o.deposit)||0),0);
-    const share=grandSubtotal>0?delivery*(sub/grandSubtotal):0;
-    const net=sub+share-deposit,cs=getNetStatus(net);
-    return `<div class="customer-card" style="display:block"><div class="customer-info"><h3>👤 ${esc(name)} <small style="font-size:11px;color:#777">(حساب مسجل)</small></h3><p>${esc(email)} • عدد الطلبات: ${orders.length}<br>قيمة الطلبات: ${sub.toFixed(2)} ${CURRENCY} • حصة التوصيل: ${share.toFixed(2)} ${CURRENCY} • الإجمالي: ${(sub+share).toFixed(2)} ${CURRENCY}<br>المقدم: ${deposit.toFixed(2)} ${CURRENCY} • الصافي: <b style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</b></p></div><div style="padding:8px 12px;border-top:1px solid #eee">${orders.map(order=>{
-      const orderItems=(Array.isArray(order.items)?order.items:[]).map(item=>`<div class="admin-meta">• ${esc(item.name||item.productName||item.title||'بند غير معروف')} × ${formatQty(item.quantity||0)}${item.unit?' '+esc(item.unit):''} — ${(Number(item.lineTotal)||((Number(item.quantity)||0)*(Number(item.effectivePrice)||Number(item.unitPrice)||0))).toFixed(2)} ${CURRENCY}</div>`).join('');
-      return `<div style="border-bottom:1px dashed #ddd;padding:7px 0"><b>${esc(name)} - طلب رقم ${esc(order.orderId||'غير متاح')}</b><div class="admin-meta">قيمة الطلب: ${registeredOrderSubtotal(order).toFixed(2)} ${CURRENCY} • التاريخ: ${order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'غير متاح'}</div>${orderItems||'<div class="admin-meta">لا توجد منتجات مسجلة</div>'}</div>`;
-    }).join('')}</div></div>`;
-  }).join('');
-  list.innerHTML=totalsCard+(manualHtml||'')+(registeredHtml?`<h3 style="margin:18px 4px 8px;color:#243b63">🧾 طلبات الحسابات المسجلة</h3>${registeredHtml}`:'')+(!customers.length&&!registeredHtml?'<div style="text-align:center;padding:30px;color:#999">لا يوجد عملاء أو طلبات مسجلة</div>':'');
+  const hasRegisteredOrders=Object.values(registeredCustomersCache.ordersByCustomer||{}).some(orders=>(orders||[]).length>0);
+  // تفاصيل طلبات الحسابات المسجلة تظهر مرة واحدة فقط في القسم العلوي registeredCustomersManagement.
+  // تبقى قيمها محسوبة في الإجماليات والجدول المجمع وملخص الحسابات.
+  list.innerHTML=totalsCard+(manualHtml||'')+(!customers.length&&!hasRegisteredOrders?'<div style="text-align:center;padding:30px;color:#999">لا يوجد عملاء أو طلبات مسجلة</div>':'');
   const dd=document.getElementById('deliveryAmountDisplay');if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
 }
 
