@@ -323,7 +323,11 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 #adminPanel .admin-meta{font-size:12px;color:#555;line-height:1.9;margin-top:5px}
 #adminPanel .admin-detail{display:none;margin-top:10px;padding-top:10px;border-top:1px solid #e5e8ef;font-size:12px;line-height:1.9}
 #adminPanel .admin-status{font-size:13px;color:#555;margin:8px 0}
-#registeredCustomersBtn{position:fixed;bottom:14px;right:160px;z-index:9000;border:0;border-radius:24px;background:#3156a5;color:white;padding:10px 14px;font-weight:bold;box-shadow:0 3px 12px #0002;display:none}
+#registeredCustomersBtn{display:none;white-space:nowrap;border:0;border-radius:9px;background:#3156a5;color:white;padding:8px 10px;font-weight:bold;font-size:12px;box-shadow:0 2px 8px #0002;min-height:38px}
+#registeredCustomersManagement{margin:0 0 14px}
+.registered-management-card{background:#f8faff;border:1px solid #dce5f5;border-radius:12px;padding:12px;margin:9px 0}
+.registered-management-card h3{font-size:14px;margin:0 0 5px;color:#243b63}
+.registered-management-products{margin-top:8px;padding-top:8px;border-top:1px solid #e2e8f0;font-size:12px;line-height:1.9}
 #registeredCustomersModal{display:none;position:fixed;inset:0;z-index:100002;background:#0009;padding:14px;overflow:auto;direction:rtl}
 #registeredCustomersModal .rc-card{max-width:900px;margin:18px auto;background:#fff;border-radius:16px;padding:16px;box-shadow:0 10px 35px #0003}
 .rc-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
@@ -351,7 +355,6 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 <button id="cloudAccountBtn" type="button" onclick="logoutCloud()" style="display:none">☁️ خروج من الحساب</button>
 <button id="customerProfileBtn" type="button" onclick="openCustomerProfile()">👤 حسابي</button>
 <button id="adminOpenBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button>
-<button id="registeredCustomersBtn" type="button" onclick="openRegisteredCustomersWindow()">👥 الحسابات المسجلة</button>
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
@@ -382,6 +385,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
     <div class="header-actions">
       <button class="header-btn" onclick="showItems()">📋</button>
       <button class="header-btn" data-admin-only onclick="showCustomers()">👥</button>
+      <button id="registeredCustomersBtn" type="button" data-admin-only onclick="openRegisteredCustomersWindow()">👥 الحسابات المسجلة</button>
       <button class="header-btn" onclick="toggleCart()">🛒<span id="cartCount">0</span></button>
     </div>
   </header>
@@ -488,6 +492,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
     <button class="btn-primary" data-admin-only onclick="openCustomerModal()">➕ إضافة عميل جديد</button>
     <button class="btn-secondary" data-admin-only onclick="openCustomersSummary()">📊 ملخص الحسابات</button>
     <button class="btn-aggregated" data-admin-only onclick="openAggregatedItems()">📦 البنود المجمعة (حسب التصنيف)</button>
+    <div id="registeredCustomersManagement" data-admin-only></div>
     <div id="customersList"></div>
   </div>
 </div>
@@ -834,7 +839,7 @@ function getCustomerTotals(customer,grandSubtotal){
 function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');window.scrollTo(0,0)}
 function showStore(){renderHomeSummary();showPage('storePage')}
 function showItems(){renderItems();showPage('itemsPage')}
-function showCustomers(){renderCustomers();showPage('customersPage')}
+function showCustomers(){renderCustomers();showPage('customersPage');loadRegisteredCustomersManagement();}
 function openCustomerSummary(id){const c=customers.find(x=>x.id===id);if(!c)return;currentCustomerId=id;document.getElementById('customerSummaryTitle').textContent='📊 '+c.name;renderCustomerSummary();showPage('customerSummaryPage')}
 
 let homeProductSearch='';
@@ -2899,7 +2904,7 @@ function applyRoleUI(user){
   document.body.classList.toggle('admin-mode',isAdmin);
   document.body.classList.toggle('customer-mode',!!user&&!isAdmin);
   document.getElementById('adminOpenBtn').style.display=isAdmin?'block':'none';
-  const registeredBtn=document.getElementById('registeredCustomersBtn');if(registeredBtn)registeredBtn.style.display=isAdmin?'block':'none';
+  const registeredBtn=document.getElementById('registeredCustomersBtn');if(registeredBtn)registeredBtn.style.display=isAdmin?'inline-block':'none';
   const profileBtn=document.getElementById('customerProfileBtn');if(profileBtn)profileBtn.style.display=(user&&!isAdmin)?'block':'none';
   return isAdmin;
 }
@@ -3190,6 +3195,60 @@ async function loadAdminUsers(){
     if(ordersHost)ordersHost.innerHTML='تعذر تحميل الطلبات. تحقق من صلاحيات المدير.';
   }
 }
+async function loadRegisteredCustomersManagement(){
+  const host=document.getElementById('registeredCustomersManagement');
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!host)return;
+  if(!isAdminAccount(user)||!cloudDb){host.innerHTML='';return;}
+  host.innerHTML='<div class="admin-status">جارٍ تحميل حسابات العملاء ومنتجاتهم المطلوبة...</div>';
+  try{
+    const snaps=await Promise.all([
+      cloudDb.ref('users').once('value'),
+      cloudDb.ref('mystore').once('value'),
+      cloudDb.ref('orders').once('value')
+    ]);
+    const profiles=snaps[0].val()||{},stores=snaps[1].val()||{},rawOrders=snaps[2].val()||{};
+    const ordersByCustomer={};
+    Object.keys(rawOrders).forEach(pathUid=>{
+      const group=rawOrders[pathUid]||{};
+      Object.keys(group).forEach(orderId=>{
+        const order=group[orderId];if(!order||typeof order!=='object')return;
+        const uid=String(order.userId||pathUid);
+        if(!ordersByCustomer[uid])ordersByCustomer[uid]=[];
+        ordersByCustomer[uid].push({...order,orderId:order.orderId||orderId,ownerUid:uid});
+      });
+    });
+    const ids=[...new Set([...Object.keys(profiles),...Object.keys(stores),...Object.keys(ordersByCustomer)])]
+      .filter(uid=>uid!==user.uid&&String((profiles[uid]||{}).email||(stores[uid]||{}).email||'').includes('@'))
+      .sort((a,b)=>String((profiles[a]||{}).name||(stores[a]||{}).name||'').localeCompare(String((profiles[b]||{}).name||(stores[b]||{}).name||''),'ar'));
+    registeredCustomersCache={profiles,stores,ordersByCustomer,ids};
+    if(!ids.length){host.innerHTML='<div class="admin-status">لا توجد حسابات عملاء مسجلة حتى الآن.</div>';return;}
+    host.innerHTML='<h3 style="margin:8px 0;color:#243b63">👥 الحسابات المسجلة وطلباتها</h3>'+ids.map(uid=>{
+      const profile=profiles[uid]||{},store=stores[uid]||{};
+      const name=profile.name||profile.displayName||store.name||'اسم غير مسجل';
+      const email=profile.email||store.email||'بريد غير متاح';
+      const phone=profile.phone||store.phone||'';
+      const orders=(ordersByCustomer[uid]||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
+      const requested={};
+      orders.forEach(order=>(Array.isArray(order.items)?order.items:[]).forEach(item=>{
+        if(!item||typeof item!=='object')return;
+        const productName=String(item.name||item.productName||item.title||'بند غير معروف');
+        const unit=String(item.unit||'');
+        const key=productName+'__'+unit;
+        if(!requested[key])requested[key]={name:productName,unit,qty:0};
+        requested[key].qty+=Number(item.quantity)||0;
+      }));
+      const productRows=Object.values(requested);
+      const productsHtml=productRows.length?productRows.map(item=>`<div>🛒 ${esc(item.name)}${item.unit?' ('+esc(item.unit)+')':''} — الكمية المطلوبة: <b>${formatQty(item.qty)}</b></div>`).join(''):'<div style="color:#888">لا توجد منتجات مطلوبة مسجلة لهذا الحساب حتى الآن.</div>';
+      const total=orders.reduce((sum,o)=>sum+(Number(o.total)||0),0);
+      return `<div class="registered-management-card"><h3>👤 ${esc(name)}</h3><div class="admin-meta">${esc(email)}${phone?'<br>📱 '+esc(phone):''}<br>عدد الطلبات: ${orders.length} — إجمالي الطلبات: ${total.toFixed(2)} ${CURRENCY}</div><div class="registered-management-products"><b>المنتجات المطلوبة:</b>${productsHtml}</div><details style="margin-top:8px"><summary style="cursor:pointer;color:#2456a6;font-weight:bold">🧾 تفاصيل الطلبات (${orders.length})</summary><div style="margin-top:8px">${orders.length?renderRegisteredCustomerOrders(uid):'<div class="admin-meta">لا توجد طلبات.</div>'}</div></details></div>`;
+    }).join('');
+  }catch(error){
+    console.error('loadRegisteredCustomersManagement failed',error);
+    host.innerHTML='<div class="admin-status" style="color:#c0392b">تعذر تحميل الحسابات والمنتجات. تحقق من صلاحيات المدير لقراءة users وmystore وorders في Firebase.</div>';
+  }
+}
+
 function closeRegisteredCustomersWindow(){
   const el=document.getElementById('registeredCustomersModal');if(el)el.style.display='none';
 }
