@@ -1919,21 +1919,22 @@ function exportRegisteredAccountsPDF(){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('تصدير كشف الحسابات متاح للمدير فقط',true);
   const list=(registeredCustomers||[]).filter(c=>Array.isArray(c.orders)&&c.orders.length>0);
   if(!list.length)return toast('لا توجد حسابات مسجلة لديها طلبات لتصديرها',true);
+  const choices=list.map((c,i)=>`${i+1}. ${c.name} — ${c.email}`).join('\n');
+  const answer=prompt('اختر رقم الحساب الذي تريد حفظ كشفه PDF:\n\n'+choices+'\n\nسيتم إنشاء كشف مستقل للحساب المختار.');
+  if(answer===null)return;
+  const index=Number(answer)-1;
+  if(!Number.isInteger(index)||index<0||index>=list.length)return toast('رقم الحساب غير صحيح',true);
+  const c=list[index],t=getRegisteredTotals(c),status=getNetStatus(t.net);
   const w=window.open('','_blank');
   if(!w)return toast('تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',true);
-  const rows=list.map(c=>{
-    const t=getRegisteredTotals(c);
-    const orders=(c.orders||[]).map(o=>{
-      const items=registeredOrderItems(o);
-      const lines=items.map(it=>`<tr><td>${esc(it.name||'بند')}</td><td>${esc(it.unit||'')}</td><td>${formatQty(Number(it.quantity??it.qty)||0)}</td><td>${(Number(it.effectivePrice)||Number(it.unitPrice)||0).toFixed(2)}</td><td>${(Number(it.lineTotal)||((Number(it.quantity??it.qty)||0)*(Number(it.effectivePrice)||Number(it.unitPrice)||0))).toFixed(2)}</td></tr>`).join('');
-      return `<div class="order"><h3>طلب رقم: ${esc(o.orderId||o._firebaseKey)} — ${formatRegisteredOrderDate(o.createdAt)}</h3><table><thead><tr><th>البند</th><th>الوحدة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${lines||'<tr><td colspan="5">لا توجد بنود</td></tr>'}</tbody><tfoot><tr><th colspan="4">إجمالي الطلب</th><th>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</th></tr></tfoot></table></div>`;
-    }).join('');
-    const status=getNetStatus(t.net);
-    return `<section class="customer"><h2>${esc(c.name)}</h2><p>البريد: ${esc(c.email)} ${c.phone?' | الهاتف: '+esc(c.phone):''}</p><div class="totals"><span>عدد الطلبات: ${c.orders.length}</span><span>المشتريات: ${t.sub.toFixed(2)} ${CURRENCY}</span><span>التوصيل: ${t.deliveryShare.toFixed(2)} ${CURRENCY}</span><span>الإجمالي: ${t.total.toFixed(2)} ${CURRENCY}</span><span>المقدم: ${t.deposit.toFixed(2)} ${CURRENCY}</span><strong>الصافي: ${status.abs.toFixed(2)} ${CURRENCY} (${status.label})</strong></div>${orders}</section>`;
+  const orders=(c.orders||[]).map(o=>{
+    const items=registeredOrderItems(o);
+    const lines=items.map(it=>`<tr><td>${esc(it.name||'بند')}</td><td>${esc(it.unit||'')}</td><td>${formatQty(Number(it.quantity??it.qty)||0)}</td><td>${(Number(it.effectivePrice)||Number(it.unitPrice)||0).toFixed(2)}</td><td>${(Number(it.lineTotal)||((Number(it.quantity??it.qty)||0)*(Number(it.effectivePrice)||Number(it.unitPrice)||0))).toFixed(2)}</td></tr>`).join('');
+    return `<div class="order"><h3>طلب رقم: ${esc(o.orderId||o._firebaseKey)} — ${formatRegisteredOrderDate(o.createdAt)}</h3><table><thead><tr><th>البند</th><th>الوحدة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${lines||'<tr><td colspan="5">لا توجد بنود</td></tr>'}</tbody><tfoot><tr><th colspan="4">إجمالي الطلب</th><th>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</th></tr></tfoot></table></div>`;
   }).join('');
-  const grand=list.reduce((sum,c)=>{const t=getRegisteredTotals(c);return sum+t.total;},0);
+  const safeName=String(c.name||'حساب').replace(/[\\/:*?"<>|]/g,'_');
   w.document.open();
-  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حسابات العملاء المسجلة</title><style>body{font-family:Arial,Tahoma,sans-serif;color:#172033;margin:22px;direction:rtl}h1{text-align:center;font-size:22px}h2{font-size:17px;margin:0 0 6px}h3{font-size:14px;margin:12px 0 6px}.meta{text-align:center;color:#555;margin-bottom:20px}.customer{border:1px solid #aeb8c8;border-radius:8px;padding:12px;margin:14px 0;page-break-inside:avoid}.totals{display:flex;gap:8px;flex-wrap:wrap;background:#f1f4f8;padding:9px;margin:8px 0}.totals span,.totals strong{font-size:12px}table{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:11px}th,td{border:1px solid #cbd2dc;padding:6px;text-align:right}th{background:#edf1f6}.grand{padding:12px;background:#e9eef5;font-weight:bold;margin-top:15px}@media print{body{margin:10mm}.customer{break-inside:avoid}.order{break-inside:avoid}button{display:none}}</style></head><body><h1>كشف حسابات العملاء المسجلة</h1><div class="meta">تاريخ الطباعة: ${new Date().toLocaleString('ar-EG')}</div>${rows}<div class="grand">إجمالي حسابات العملاء المسجلة شامل التوصيل: ${grand.toFixed(2)} ${CURRENCY}</div><script>window.onload=function(){setTimeout(function(){window.print()},400)};<\/script></body></html>`);
+  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب ${esc(c.name)}</title><style>body{font-family:Arial,Tahoma,sans-serif;color:#172033;margin:22px;direction:rtl}h1{text-align:center;font-size:22px}h2{font-size:17px;margin:0 0 6px}h3{font-size:14px;margin:12px 0 6px}.meta{text-align:center;color:#555;margin-bottom:16px}.customer{border:1px solid #aeb8c8;border-radius:8px;padding:12px;margin:14px 0}.totals{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f1f4f8;padding:12px;margin:10px 0}.totals div{padding:5px;border-bottom:1px solid #d8dee8}.totals strong{grid-column:1/-1;background:#e3ebf5;padding:10px;font-size:16px}table{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:11px}th,td{border:1px solid #cbd2dc;padding:6px;text-align:right}th{background:#edf1f6}.order{break-inside:avoid}@media print{body{margin:10mm}}</style></head><body><h1>كشف حساب عميل مسجل</h1><div class="meta">تاريخ الطباعة: ${new Date().toLocaleString('ar-EG')}</div><section class="customer"><h2>${esc(c.name)}</h2><p>البريد: ${esc(c.email)} ${c.phone?' | الهاتف: '+esc(c.phone):''}</p><div class="totals"><div>عدد الطلبات: <b>${c.orders.length}</b></div><div>قيمة المشتريات: <b>${t.sub.toFixed(2)} ${CURRENCY}</b></div><div>مبلغ التوصيل: <b>${t.deliveryShare.toFixed(2)} ${CURRENCY}</b></div><div>الإجمالي شامل التوصيل: <b>${t.total.toFixed(2)} ${CURRENCY}</b></div><div>المقدم المدفوع: <b>${t.deposit.toFixed(2)} ${CURRENCY}</b></div><strong>الصافي ${status.label}: ${status.abs.toFixed(2)} ${CURRENCY}</strong></div></section>${orders}<script>window.onload=function(){setTimeout(function(){window.print()},400)};<\/script></body></html>`);
   w.document.close();
 }
 
