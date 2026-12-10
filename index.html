@@ -729,7 +729,7 @@ function getDefaults(){return[
 {id:4,name:'ساعة ذكية',desc:'مقاومة للماء',price:450,discount:0,unit:'حبة',cat:'إلكترونيات',emoji:'⌚'}]}
 
 let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false;
-const ADMIN_EMAIL='engreda10@yahoo.com';
+const ADMIN_EMAILS=['engreda10@yahoo.com','engredam10@gmail.com'];
 let products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||getDefaults();
 let cart=JSON.parse(localStorage.getItem(LS_CART))||[];
 let customers=JSON.parse(localStorage.getItem(LS_CUSTOMERS))||[];
@@ -2789,7 +2789,7 @@ const firebaseConfig = {
   appId: "1:820223827887:web:0b7bf894aac26d3afe995a"
 };
 function applyRoleUI(user){
-  const isAdmin=!!user && String(user.email||'').toLowerCase()===ADMIN_EMAIL;
+  const isAdmin=isAdminAccount(user);
   document.body.classList.toggle('admin-mode',isAdmin);
   document.body.classList.toggle('customer-mode',!!user&&!isAdmin);
   document.getElementById('adminOpenBtn').style.display=isAdmin?'block':'none';
@@ -2838,7 +2838,7 @@ function authErrorArabic(code){
   };
   return m[code]||('تعذر إتمام العملية: '+code);
 }
-function isAdminAccount(user){return !!user&&String(user.email||'').toLowerCase()===ADMIN_EMAIL;}
+function isAdminAccount(user){return !!user&&ADMIN_EMAILS.includes(String(user.email||'').toLowerCase());}
 function cloudPayload(){return {cart,customers,updatedAt:Date.now()};}
 // Firebase may return numeric child keys (0, 1, 2...) as an object, not an Array.
 // Normalize both formats so manager and customer render the same shared catalog.
@@ -2999,8 +2999,8 @@ function closeAdminPanel(){
 }
 async function openAdminPanel(){
   const user=cloudAuth&&cloudAuth.currentUser;
-  if(!user || String(user.email||'').toLowerCase()!==ADMIN_EMAIL){toast('هذه الوظيفة متاحة للمدير فقط',true);return;}
-  if(!user||String(user.email||'').toLowerCase()!=='engreda10@yahoo.com'){
+  if(!isAdminAccount(user)){toast('هذه الوظيفة متاحة للمدير فقط',true);return;}
+  if(!isAdminAccount(user)){
     toast('هذه الصفحة مخصصة لحساب المدير فقط',true);return;
   }
   document.getElementById('adminPanel').style.display='block';
