@@ -310,7 +310,14 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 .home-catalog-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 14px}
 .home-catalog-tools input,.home-catalog-tools select{width:100%;min-width:0;padding:11px;border:1px solid #dfe3eb;border-radius:9px;background:#fff;font-size:13px;font-family:inherit}
 @media(max-width:480px){.home-catalog-tools{grid-template-columns:1fr}}
-#adminOpenBtn{position:fixed;bottom:14px;right:14px;z-index:9000;border:0;border-radius:24px;background:#176b52;color:white;padding:10px 14px;font-weight:bold;box-shadow:0 3px 12px #0002;display:none}
+#adminOpenBtn{display:none!important}
+#cloudAccountBtn{display:none!important}
+#adminFixedDock{position:fixed;right:10px;bottom:12px;z-index:95000;display:none;gap:6px;align-items:center;justify-content:center;padding:6px;background:#ffffffed;border:1px solid #dce3ee;border-radius:16px;box-shadow:0 4px 18px #0002;backdrop-filter:blur(8px)}
+body.admin-mode #adminFixedDock{display:flex}
+#adminFixedDock button{border:0;border-radius:10px;padding:10px 11px;font-weight:bold;font-size:12px;white-space:nowrap;color:#fff;background:#176b52}
+#adminFixedDock #dockAdminBtn{background:#384a9b}
+#adminFixedDock #dockLogoutBtn{background:#9b3838}
+@media(max-width:420px){#adminFixedDock{right:6px;left:6px;bottom:8px;gap:4px}#adminFixedDock button{flex:1;padding:10px 5px;font-size:11px}}
 #adminPanel{display:none;position:fixed;inset:0;z-index:100001;background:#0008;padding:14px;overflow:auto;direction:rtl}
 #adminPanel .admin-card{max-width:850px;margin:20px auto;background:#fff;border-radius:16px;padding:18px;box-shadow:0 10px 35px #0003}
 #adminPanel h2{margin:0 0 8px;color:#243b63}
@@ -340,6 +347,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 <button id="cloudAccountBtn" type="button" onclick="logoutCloud()" style="display:none">☁️ خروج من الحساب</button>
 <button id="customerProfileBtn" type="button" onclick="openCustomerProfile()">👤 حسابي</button>
 <button id="adminOpenBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button>
+<div id="adminFixedDock" aria-label="أدوات الإدارة الثابتة"><button type="button" onclick="showCustomers()">👥 إدارة العملاء</button><button id="dockAdminBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button><button id="dockLogoutBtn" type="button" onclick="logoutCloud()">🚪 خروج</button></div>
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
@@ -432,7 +440,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 <div id="customersPage" class="page">
   <header>
     <button class="header-btn" onclick="showStore()">←</button>
-    <h1>👥 العملاء</h1>
+    <h1 id="customersPageTitle">👥 إدارة العملاء</h1>
     <div class="header-actions">
       <button class="header-btn" data-admin-only onclick="openAggregatedItems()">📦</button>
       <button class="header-btn" data-admin-only onclick="openCustomersSummary()">📊</button>
@@ -450,7 +458,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
     <button class="btn-primary" data-admin-only onclick="openCustomerModal()">➕ إضافة عميل جديد</button>
     <button class="btn-secondary" data-admin-only onclick="openCustomersSummary()">📊 ملخص الحسابات</button>
     <button class="btn-aggregated" data-admin-only onclick="openAggregatedItems()">📦 البنود المجمعة (حسب التصنيف)</button>
-    <div id="customersList"></div>
+    <div id="customersCountLabel" style="font-weight:bold;color:#243b63;margin:10px 0">👥 إجمالي العملاء: 0</div><div id="customersList"></div>
     <section id="registeredCustomersSection" data-admin-only style="margin-top:22px;padding-top:16px;border-top:2px solid #e7eaf0">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <h3 style="margin:0;color:#243b63;font-size:16px">📥 طلبات العملاء المسجلين</h3>
@@ -459,6 +467,21 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
       <p style="font-size:12px;color:#777;margin:0 0 12px">طلبات الشراء المحفوظة في Firebase لكل حساب عميل مسجل.</p>
       <div id="registeredCustomersList"><div class="empty">افتح نافذة إدارة العملاء لتحميل الطلبات.</div></div>
     </section>
+  </div>
+</div>
+
+<div class="modal-overlay" id="registeredOrderEditorModal" style="z-index:100050">
+  <div class="modal" style="max-width:820px;width:96%;max-height:90vh;overflow:auto">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0;font-size:18px">✏️ تعديل طلب العميل المسجل</h2><button type="button" class="cancel-btn" onclick="closeRegisteredOrderEditor()">إغلاق</button></div>
+    <div id="registeredEditorCustomer" style="font-size:13px;color:#666;margin:8px 0"></div>
+    <div id="registeredEditorItems"></div>
+    <div class="summary-card" style="margin-top:12px">
+      <h3 style="margin-top:0">➕ إضافة بند من قائمة المنتجات</h3>
+      <div class="home-catalog-tools"><input id="registeredProductSearch" type="search" placeholder="🔎 ابحث باسم البند..." oninput="renderRegisteredProductPicker()"><select id="registeredProductCategory" onchange="renderRegisteredProductPicker()"><option value="">كل التصنيفات</option></select></div>
+      <div id="registeredProductPicker" style="max-height:260px;overflow:auto"></div>
+    </div>
+    <div class="summary-card"><div class="breakdown-row"><b>إجمالي الطلب بعد التعديل</b><b id="registeredEditorTotal">0.00</b></div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn-primary" type="button" onclick="saveRegisteredOrderEditor()">💾 حفظ التعديلات</button><button class="btn-secondary" type="button" onclick="closeRegisteredOrderEditor()">إلغاء</button></div>
   </div>
 </div>
 
@@ -748,6 +771,7 @@ let currentFilter='';
 let currentSort={col:null,dir:'asc'};
 let cellEditCtx=null;
 let registeredCustomers=[];
+let registeredOrderEditorState=null;
 let registeredDeposits={};
 
 const saveProducts=()=>{if(cloudAuth&&cloudAuth.currentUser&&!isAdminAccount(cloudAuth.currentUser)){toast('تعديل قائمة البنود متاح للمدير فقط',true);return;}localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));renderHomeSummary();scheduleCloudSave();};
@@ -1821,21 +1845,14 @@ function renderCustomers(){
       <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
     </div>
   `;
-  list.innerHTML=totalsCard+customers.map(c=>{
-    const t=getCustomerTotals(c,grandSubtotal);
-    const cs = getNetStatus(t.net);
-    return `<div class="customer-card">
-      <div class="customer-info" onclick="openCustomerSummary(${c.id})">
-        <h3>👤 ${esc(c.name)}</h3>
-        <p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p>
-      </div>
-      <div class="customer-actions">
-        <button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button>
-        <button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button>
-        <button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button>
-      </div>
-    </div>`;
+  const countLabel=document.getElementById('customersCountLabel');
+  if(countLabel)countLabel.textContent=`👥 إجمالي العملاء: ${customers.length+registeredCustomers.length} (عادي: ${customers.length} • مسجل: ${registeredCustomers.length})`;
+  const ordinaryHtml=customers.map(c=>{
+    const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);
+    return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
   }).join('');
+  const registeredHtml=registeredCustomers.map(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);return `<div class="customer-card" style="border-right:4px solid #4c78b8"><div class="customer-info" onclick="toggleRegisteredCustomerDetails('${c.uid}')"><h3>🌐 ${esc(c.name)}</h3><p>${esc(c.email)} • ${c.orders.length} طلب • مشتريات: ${t.sub.toFixed(2)} ${CURRENCY} • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="toggleRegisteredCustomerDetails('${c.uid}')">📊</button></div></div>`;}).join('');
+  list.innerHTML=totalsCard+ordinaryHtml+registeredHtml;
   const dd=document.getElementById('deliveryAmountDisplay');
   if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
 }
@@ -1857,31 +1874,51 @@ async function loadRegisteredCustomersInManage(){
     registeredCustomers=ids.map(uid=>{const profile=profiles[uid]||{},store=stores[uid]||{},raw=allOrders[uid]||{};
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
       const latest=orders[0]||{};return{uid,name:profile.name||profile.displayName||store.name||latest.customerName||'اسم غير مسجل',email:profile.email||store.email||latest.customerEmail||'البريد غير متاح',phone:profile.phone||store.phone||latest.customerPhone||'',orders};
-    }).filter(c=>c.orders.length).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+    }).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
     host.innerHTML=registeredCustomers.length?registeredCustomers.map(c=>{
-      const t=getRegisteredTotals(c),ordersHtml=c.orders.map(o=>{const items=registeredOrderItems(o),lines=items.map((it,i)=>{const q=Number(it.quantity??it.qty)||0,lt=Number(it.lineTotal)||(q*(Number(it.effectivePrice)||Number(it.unitPrice)||0));return `<div style="display:flex;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed #ddd"><span>${esc(it.name||'بند')} × ${formatQty(q)}</span><span>${lt.toFixed(2)} ${CURRENCY}</span></div>`;}).join('');return `<article style="background:#fff;border:1px solid #e5eaf2;border-radius:10px;padding:10px;margin-top:9px"><b>🧾 طلب رقم: ${esc(o.orderId)}</b> — ${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}<div style="font-size:11px;color:#777;margin:4px 0">${formatRegisteredOrderDate(o.createdAt)}</div>${lines}<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب</button></div></article>`;}).join('');
-      return `<section style="background:#f7f9fc;border:1px solid #dfe6f0;border-radius:12px;padding:12px;margin:10px 0"><div style="font-weight:bold;color:#243b63">👤 ${esc(c.name)}</div><div style="font-size:12px;color:#666;margin:4px 0">✉️ ${esc(c.email)} ${c.phone?' • 📱 '+esc(c.phone):''}</div><div style="font-size:12px;font-weight:bold;color:#16845d">عدد الطلبات: ${c.orders.length} • مشتريات: ${t.sub.toFixed(2)} ${CURRENCY} • مقدم: ${t.deposit.toFixed(2)} ${CURRENCY}</div>${ordersHtml}</section>`;
+      const t=getRegisteredTotals(c),ordersHtml=c.orders.map(o=>{
+        const items=registeredOrderItems(o),lines=items.map((it,i)=>{
+          const q=Number(it.quantity??it.qty)||0,price=Number(it.effectivePrice)||Number(it.unitPrice)||0,lt=Number(it.lineTotal)||(q*price);
+          return `<div class="cust-item"><div class="item-emoji" style="font-size:22px">${it.emoji||'📦'}</div><div class="cust-item-info"><h4>${esc(it.name||'بند')}</h4><p>${it.unit?esc(it.unit)+' • ':''}${price.toFixed(2)} × ${formatQty(q)} = <strong style="color:#27ae60">${lt.toFixed(2)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span style="font-weight:bold">${formatQty(q)}</span></div></div>`;
+        }).join('');
+        return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">🧾 طلب رقم: ${esc(o.orderId)}</h3><b>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${formatRegisteredOrderDate(o.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<button type="button" class="btn-primary" style="margin-top:10px" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب وإضافة بنود</button></div>`;
+      }).join('');
+      return `<section style="background:#f7f9fc;border:1px solid #dfe6f0;border-radius:12px;padding:12px;margin:10px 0"><div style="font-weight:bold;color:#243b63;font-size:16px">🌐 ${esc(c.name)}</div><div style="font-size:12px;color:#666;margin:4px 0">✉️ ${esc(c.email)} ${c.phone?' • 📱 '+esc(c.phone):''}</div><div style="font-size:12px;font-weight:bold;color:#16845d">عدد الطلبات: ${c.orders.length} • مشتريات: ${t.sub.toFixed(2)} ${CURRENCY} • مقدم: ${t.deposit.toFixed(2)} ${CURRENCY}</div>${ordersHtml}</section>`;
     }).join(''):'<div class="empty">لا توجد طلبات شراء مسجلة للعملاء حتى الآن.</div>';
-    renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
+    renderCustomers();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
   }catch(error){console.error('loadRegisteredCustomersInManage failed:',error);const detail=error&&error.code?String(error.code):'';host.innerHTML='<div class="empty" style="color:#c0392b">تعذر تحميل طلبات العملاء المسجلين. تأكد من صلاحية المدير لقراءة users وmystore وorders وdeposits في Firebase.'+(detail?' ('+esc(detail)+')':'')+'</div>';}
 }
+function asyncNoopRegisteredEditor(){return;}
 async function editRegisteredOrder(uid,orderKey){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('التعديل متاح للمدير فقط',true);
-  const customer=registeredCustomers.find(c=>c.uid===uid),order=customer&&customer.orders.find(o=>o._firebaseKey===orderKey);if(!order)return toast('لم يتم العثور على الطلب',true);
-  const items=registeredOrderItems(order).map(x=>({...x}));
-  const action=prompt('تعديل الطلب: اكتب رقم البند لتعديل كميته، أو d ثم رقم لحذف البند، أو a لإضافة منتج.\n'+items.map((x,i)=>`${i+1}) ${x.name||'بند'} — الكمية ${formatQty(x.quantity??x.qty)}`).join('\n'));
-  if(action===null)return;const cmd=action.trim().toLowerCase();
-  if(cmd==='a'){
-    const catalog=products.map(p=>`${p.id}: ${p.name} — ${effPrice(p)} ${CURRENCY}/${p.unit||''}`).join('\n');
-    const pid=prompt('اكتب رقم المنتج من القائمة:\n'+catalog);if(pid===null)return;const p=products.find(x=>String(x.id)===String(pid).trim());if(!p)return toast('رقم المنتج غير صحيح',true);
-    const q=Number(prompt('اكتب الكمية (يمكن استخدام 0.5 أو 1.25):','1'));if(!Number.isFinite(q)||q<=0)return toast('الكمية غير صحيحة',true);
-    const price=effPrice(p);items.push({productId:p.id,name:p.name,unit:p.unit||'',emoji:p.emoji||'📦',quantity:q,unitPrice:Number(p.price)||0,effectivePrice:price,discount:Number(p.discount)||0,lineTotal:price*q});
-  }else{
-    const del=cmd.startsWith('d'),idx=Number(del?cmd.slice(1):cmd)-1;if(!Number.isInteger(idx)||idx<0||idx>=items.length)return toast('رقم البند غير صحيح',true);
-    if(del)items.splice(idx,1);else{const q=Number(prompt('الكمية الجديدة (يمكن استخدام كسور):',String(items[idx].quantity??items[idx].qty??1)));if(!Number.isFinite(q)||q<0)return toast('الكمية غير صحيحة',true);if(q===0)items.splice(idx,1);else{items[idx].quantity=q;items[idx].qty=q;const unitPrice=Number(items[idx].effectivePrice)||Number(items[idx].unitPrice)||0;items[idx].lineTotal=+(q*unitPrice).toFixed(2);}}
-  }
-  const total=items.reduce((sum,x)=>sum+(Number(x.lineTotal)||((Number(x.quantity??x.qty)||0)*(Number(x.effectivePrice)||Number(x.unitPrice)||0))),0);
-  try{await cloudDb.ref('orders/'+uid+'/'+orderKey).update({items,total,itemCount:items.length,updatedAt:Date.now()});order.items=items;order.total=total;order.itemCount=items.length;renderCustomersSummary();renderAggregatedItems();renderHomeSummary();await loadRegisteredCustomersInManage();toast('تم حفظ الطلب وإعادة حساب الإجمالي');}
+  const customer=registeredCustomers.find(c=>c.uid===uid),order=customer&&customer.orders.find(o=>o._firebaseKey===orderKey);
+  if(!order)return toast('لم يتم العثور على الطلب',true);
+  registeredOrderEditorState={uid,orderKey,items:registeredOrderItems(order).map(x=>({...x}))};
+  const label=document.getElementById('registeredEditorCustomer');if(label)label.textContent=`العميل: ${customer.name} • الطلب: ${order.orderId}`;
+  const search=document.getElementById('registeredProductSearch'),cat=document.getElementById('registeredProductCategory');if(search)search.value='';
+  if(cat){const cats=[...new Set(products.map(p=>(p.cat||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));cat.innerHTML='<option value="">كل التصنيفات</option>'+cats.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');}
+  renderRegisteredOrderEditorItems();renderRegisteredProductPicker();document.getElementById('registeredOrderEditorModal').classList.add('active');
+}
+function closeRegisteredOrderEditor(){document.getElementById('registeredOrderEditorModal').classList.remove('active');registeredOrderEditorState=null;}
+function renderRegisteredOrderEditorItems(){
+  const host=document.getElementById('registeredEditorItems');if(!host||!registeredOrderEditorState)return;
+  const items=registeredOrderEditorState.items;
+  host.innerHTML=items.length?items.map((it,i)=>{const q=Number(it.quantity??it.qty)||0,price=Number(it.effectivePrice)||Number(it.unitPrice)||0,total=q*price;return `<div class="cust-item"><div class="item-emoji">${it.emoji||'📦'}</div><div class="cust-item-info"><h4>${esc(it.name||'بند')}</h4><p>${price.toFixed(2)} ${CURRENCY} × <input type="number" min="0" step="any" value="${q}" style="width:82px;padding:5px;border:1px solid #ddd;border-radius:6px" onchange="setRegisteredEditorQty(${i},this.value)"> = <b>${total.toFixed(2)} ${CURRENCY}</b></p></div><button class="icon-btn btn-delete" onclick="removeRegisteredEditorItem(${i})">🗑️</button></div>`;}).join(''):'<p class="empty">لا توجد بنود في الطلب.</p>';
+  const total=items.reduce((n,it)=>n+(Number(it.quantity??it.qty)||0)*(Number(it.effectivePrice)||Number(it.unitPrice)||0),0);const out=document.getElementById('registeredEditorTotal');if(out)out.textContent=total.toFixed(2)+' '+CURRENCY;
+}
+function setRegisteredEditorQty(index,value){if(!registeredOrderEditorState)return;const q=Number(value);if(!Number.isFinite(q)||q<0)return toast('الكمية غير صحيحة',true);if(q===0)registeredOrderEditorState.items.splice(index,1);else{const it=registeredOrderEditorState.items[index];it.quantity=q;it.qty=q;it.lineTotal=+(q*(Number(it.effectivePrice)||Number(it.unitPrice)||0)).toFixed(2);}renderRegisteredOrderEditorItems();}
+function removeRegisteredEditorItem(index){if(!registeredOrderEditorState)return;registeredOrderEditorState.items.splice(index,1);renderRegisteredOrderEditorItems();}
+function renderRegisteredProductPicker(){
+  const host=document.getElementById('registeredProductPicker');if(!host)return;const q=(document.getElementById('registeredProductSearch')?.value||'').trim().toLocaleLowerCase('ar'),cat=document.getElementById('registeredProductCategory')?.value||'';
+  const list=products.filter(p=>(!cat||p.cat===cat)&&(!q||String(p.name||'').toLocaleLowerCase('ar').includes(q)));
+  host.innerHTML=list.length?list.map(p=>`<div class="cust-item"><div class="item-emoji">${p.emoji||'📦'}</div><div class="cust-item-info"><h4>${esc(p.name)}</h4><p>${esc(p.cat||'بدون تصنيف')} • ${effPrice(p).toFixed(2)} ${CURRENCY}/${esc(p.unit||'')}</p></div><button type="button" class="btn-primary" style="width:auto;padding:7px 10px" onclick="addProductToRegisteredOrder('${String(p.id).replace(/'/g,"\'")}')">➕ إضافة</button></div>`).join(''):'<p class="empty">لا توجد منتجات مطابقة للبحث أو التصنيف.</p>';
+}
+function addProductToRegisteredOrder(productId){if(!registeredOrderEditorState)return;const p=products.find(x=>String(x.id)===String(productId));if(!p)return;const qRaw=prompt('الكمية المطلوبة (يمكن إدخال 0.5 أو 1.25):','1');if(qRaw===null)return;const q=Number(qRaw);if(!Number.isFinite(q)||q<=0)return toast('الكمية غير صحيحة',true);const price=effPrice(p);const existing=registeredOrderEditorState.items.find(x=>String(x.productId)===String(p.id));if(existing){const next=Number((existing.quantity??existing.qty)||0)+q;existing.quantity=next;existing.qty=next;existing.lineTotal=+(next*(Number(existing.effectivePrice)||price)).toFixed(2);}else registeredOrderEditorState.items.push({productId:p.id,name:p.name,unit:p.unit||'',emoji:p.emoji||'📦',quantity:q,qty:q,unitPrice:Number(p.price)||0,effectivePrice:price,discount:Number(p.discount)||0,lineTotal:+(price*q).toFixed(2)});renderRegisteredOrderEditorItems();toast('تمت إضافة البند إلى الطلب');}
+async function saveRegisteredOrderEditor(){
+  if(!registeredOrderEditorState||!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('غير مصرح بالحفظ',true);
+  const state=registeredOrderEditorState,items=state.items.map(it=>{const q=Number(it.quantity??it.qty)||0,price=Number(it.effectivePrice)||Number(it.unitPrice)||0;return {...it,quantity:q,qty:q,lineTotal:+(q*price).toFixed(2)};});
+  const total=items.reduce((n,it)=>n+(Number(it.lineTotal)||0),0);
+  try{await cloudDb.ref('orders/'+state.uid+'/'+state.orderKey).update({items,total,itemCount:items.length,updatedAt:Date.now()});const customer=registeredCustomers.find(c=>c.uid===state.uid),order=customer&&customer.orders.find(o=>o._firebaseKey===state.orderKey);if(order){order.items=items;order.total=total;order.itemCount=items.length;}closeRegisteredOrderEditor();renderCustomers();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();await loadRegisteredCustomersInManage();toast('تم حفظ الطلب وإعادة حساب الإجمالي');}
   catch(e){console.error(e);toast('تعذر حفظ التعديل. تحقق من صلاحية المدير للكتابة في orders.',true);}
 }
 
@@ -2845,7 +2882,7 @@ function applyRoleUI(user){
   const isAdmin=isAdminAccount(user);
   document.body.classList.toggle('admin-mode',isAdmin);
   document.body.classList.toggle('customer-mode',!!user&&!isAdmin);
-  document.getElementById('adminOpenBtn').style.display=isAdmin?'block':'none';
+  document.getElementById('adminOpenBtn').style.display='none';const dock=document.getElementById('adminFixedDock');if(dock)dock.style.display=isAdmin?'flex':'none';
   const profileBtn=document.getElementById('customerProfileBtn');if(profileBtn)profileBtn.style.display=(user&&!isAdmin)?'block':'none';
   return isAdmin;
 }
