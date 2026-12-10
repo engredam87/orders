@@ -617,7 +617,8 @@ body.admin-mode #adminHomeTools{display:grid}
   <div class="modal wide">
     <h2>📊 ملخص حسابات العملاء</h2>
     <div id="customersSummaryContent"></div>
-    <div class="modal-btns">
+    <div class="modal-btns" style="flex-wrap:wrap">
+      <button type="button" class="save-btn" onclick="exportRegisteredAccountsPDF()">📄 حفظ كشف الحسابات المسجلة PDF</button>
       <button class="cancel-btn" onclick="closeCustomersSummary()">إغلاق</button>
     </div>
   </div>
@@ -1888,13 +1889,54 @@ async function loadRegisteredCustomersInManage(){
           const q=Number(it.quantity??it.qty)||0,price=Number(it.effectivePrice)||Number(it.unitPrice)||0,lt=Number(it.lineTotal)||(q*price);
           return `<div class="cust-item"><div class="item-emoji" style="font-size:22px">${it.emoji||'📦'}</div><div class="cust-item-info"><h4>${esc(it.name||'بند')}</h4><p>${it.unit?esc(it.unit)+' • ':''}${price.toFixed(2)} × ${formatQty(q)} = <strong style="color:#27ae60">${lt.toFixed(2)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span style="font-weight:bold">${formatQty(q)}</span></div></div>`;
         }).join('');
-        return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">🧾 طلب رقم: ${esc(o.orderId)}</h3><b>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${formatRegisteredOrderDate(o.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<button type="button" class="btn-primary" style="margin-top:10px" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب وإضافة بنود</button></div>`;
+        return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">🧾 طلب رقم: ${esc(o.orderId)}</h3><b>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${formatRegisteredOrderDate(o.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-primary" style="margin:0;flex:1" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب وإضافة بنود</button><button type="button" class="btn-delete" style="padding:9px 12px;border:0;border-radius:8px" onclick="deleteRegisteredCustomerOrder('${c.uid}','${o._firebaseKey}')">🗑️ حذف الطلب</button></div></div>`;
       }).join('');
       return `<section style="background:#f7f9fc;border:1px solid #dfe6f0;border-radius:12px;padding:12px;margin:10px 0"><div style="font-weight:bold;color:#243b63;font-size:16px">🌐 ${esc(c.name)}</div><div style="font-size:12px;color:#666;margin:4px 0">✉️ ${esc(c.email)} ${c.phone?' • 📱 '+esc(c.phone):''}</div><div style="font-size:12px;font-weight:bold;color:#16845d">عدد الطلبات: ${c.orders.length} • مشتريات: ${t.sub.toFixed(2)} ${CURRENCY} • مقدم: ${t.deposit.toFixed(2)} ${CURRENCY}</div>${ordersHtml}</section>`;
     }).join(''):'<div class="empty">لا توجد طلبات شراء مسجلة للعملاء حتى الآن.</div>';
     renderCustomers();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
   }catch(error){console.error('loadRegisteredCustomersInManage failed:',error);const detail=error&&error.code?String(error.code):'';host.innerHTML='<div class="empty" style="color:#c0392b">تعذر تحميل طلبات العملاء المسجلين. تأكد من صلاحية المدير لقراءة users وmystore وorders وdeposits في Firebase.'+(detail?' ('+esc(detail)+')':'')+'</div>';}
 }
+async function deleteRegisteredCustomerOrder(uid,orderKey){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('حذف الطلب متاح للمدير فقط',true);
+  const customer=registeredCustomers.find(c=>c.uid===uid);
+  const order=customer&&customer.orders.find(o=>String(o._firebaseKey)===String(orderKey));
+  if(!order)return toast('لم يتم العثور على الطلب',true);
+  if(!confirm(`هل أنت متأكد من حذف الطلب رقم ${order.orderId||orderKey} للعميل ${customer.name}؟\nلا يمكن التراجع عن الحذف.`))return;
+  try{
+    await cloudDb.ref('orders/'+uid+'/'+orderKey).remove();
+    if(customer)customer.orders=customer.orders.filter(o=>String(o._firebaseKey)!==String(orderKey));
+    registeredCustomers=registeredCustomers.filter(c=>c.orders&&c.orders.length>0);
+    renderCustomers();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
+    await loadRegisteredCustomersInManage();
+    toast('تم حذف الطلب وتحديث الإجماليات');
+  }catch(error){
+    console.error('deleteRegisteredCustomerOrder failed:',error);
+    toast('تعذر حذف الطلب. تحقق من صلاحية المدير للكتابة في orders.',true);
+  }
+}
+
+function exportRegisteredAccountsPDF(){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('تصدير كشف الحسابات متاح للمدير فقط',true);
+  const list=(registeredCustomers||[]).filter(c=>Array.isArray(c.orders)&&c.orders.length>0);
+  if(!list.length)return toast('لا توجد حسابات مسجلة لديها طلبات لتصديرها',true);
+  const w=window.open('','_blank');
+  if(!w)return toast('تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',true);
+  const rows=list.map(c=>{
+    const t=getRegisteredTotals(c);
+    const orders=(c.orders||[]).map(o=>{
+      const items=registeredOrderItems(o);
+      const lines=items.map(it=>`<tr><td>${esc(it.name||'بند')}</td><td>${esc(it.unit||'')}</td><td>${formatQty(Number(it.quantity??it.qty)||0)}</td><td>${(Number(it.effectivePrice)||Number(it.unitPrice)||0).toFixed(2)}</td><td>${(Number(it.lineTotal)||((Number(it.quantity??it.qty)||0)*(Number(it.effectivePrice)||Number(it.unitPrice)||0))).toFixed(2)}</td></tr>`).join('');
+      return `<div class="order"><h3>طلب رقم: ${esc(o.orderId||o._firebaseKey)} — ${formatRegisteredOrderDate(o.createdAt)}</h3><table><thead><tr><th>البند</th><th>الوحدة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${lines||'<tr><td colspan="5">لا توجد بنود</td></tr>'}</tbody><tfoot><tr><th colspan="4">إجمالي الطلب</th><th>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</th></tr></tfoot></table></div>`;
+    }).join('');
+    const status=getNetStatus(t.net);
+    return `<section class="customer"><h2>${esc(c.name)}</h2><p>البريد: ${esc(c.email)} ${c.phone?' | الهاتف: '+esc(c.phone):''}</p><div class="totals"><span>عدد الطلبات: ${c.orders.length}</span><span>المشتريات: ${t.sub.toFixed(2)} ${CURRENCY}</span><span>التوصيل: ${t.deliveryShare.toFixed(2)} ${CURRENCY}</span><span>الإجمالي: ${t.total.toFixed(2)} ${CURRENCY}</span><span>المقدم: ${t.deposit.toFixed(2)} ${CURRENCY}</span><strong>الصافي: ${status.abs.toFixed(2)} ${CURRENCY} (${status.label})</strong></div>${orders}</section>`;
+  }).join('');
+  const grand=list.reduce((sum,c)=>{const t=getRegisteredTotals(c);return sum+t.total;},0);
+  w.document.open();
+  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حسابات العملاء المسجلة</title><style>body{font-family:Arial,Tahoma,sans-serif;color:#172033;margin:22px;direction:rtl}h1{text-align:center;font-size:22px}h2{font-size:17px;margin:0 0 6px}h3{font-size:14px;margin:12px 0 6px}.meta{text-align:center;color:#555;margin-bottom:20px}.customer{border:1px solid #aeb8c8;border-radius:8px;padding:12px;margin:14px 0;page-break-inside:avoid}.totals{display:flex;gap:8px;flex-wrap:wrap;background:#f1f4f8;padding:9px;margin:8px 0}.totals span,.totals strong{font-size:12px}table{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:11px}th,td{border:1px solid #cbd2dc;padding:6px;text-align:right}th{background:#edf1f6}.grand{padding:12px;background:#e9eef5;font-weight:bold;margin-top:15px}@media print{body{margin:10mm}.customer{break-inside:avoid}.order{break-inside:avoid}button{display:none}}</style></head><body><h1>كشف حسابات العملاء المسجلة</h1><div class="meta">تاريخ الطباعة: ${new Date().toLocaleString('ar-EG')}</div>${rows}<div class="grand">إجمالي حسابات العملاء المسجلة شامل التوصيل: ${grand.toFixed(2)} ${CURRENCY}</div><script>window.onload=function(){setTimeout(function(){window.print()},400)};<\/script></body></html>`);
+  w.document.close();
+}
+
 function asyncNoopRegisteredEditor(){return;}
 async function editRegisteredOrder(uid,orderKey){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('التعديل متاح للمدير فقط',true);
