@@ -312,12 +312,12 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 @media(max-width:480px){.home-catalog-tools{grid-template-columns:1fr}}
 #adminOpenBtn{display:none!important}
 #cloudAccountBtn{display:none!important}
-#adminFixedDock{position:fixed;right:10px;bottom:12px;z-index:95000;display:none;gap:6px;align-items:center;justify-content:center;padding:6px;background:#ffffffed;border:1px solid #dce3ee;border-radius:16px;box-shadow:0 4px 18px #0002;backdrop-filter:blur(8px)}
-body.admin-mode #adminFixedDock{display:flex}
-#adminFixedDock button{border:0;border-radius:10px;padding:10px 11px;font-weight:bold;font-size:12px;white-space:nowrap;color:#fff;background:#176b52}
-#adminFixedDock #dockAdminBtn{background:#384a9b}
-#adminFixedDock #dockLogoutBtn{background:#9b3838}
-@media(max-width:420px){#adminFixedDock{right:6px;left:6px;bottom:8px;gap:4px}#adminFixedDock button{flex:1;padding:10px 5px;font-size:11px}}
+#adminHomeTools{display:none;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0 16px;padding:12px;background:#fff;border:1px solid #dce3ee;border-radius:14px;box-shadow:0 3px 12px #0000000d;direction:rtl}
+body.admin-mode #adminHomeTools{display:grid}
+#adminHomeTools button{border:0;border-radius:10px;padding:13px 7px;font-family:inherit;font-weight:bold;font-size:13px;white-space:normal;color:#fff;background:#176b52;cursor:pointer}
+#adminHomeTools #homeAdminPanelBtn{background:#384a9b}
+#adminHomeTools #homeLogoutBtn{background:#9b3838}
+@media(max-width:480px){#adminHomeTools{gap:6px;padding:9px}#adminHomeTools button{padding:12px 4px;font-size:11px}}
 #adminPanel{display:none;position:fixed;inset:0;z-index:100001;background:#0008;padding:14px;overflow:auto;direction:rtl}
 #adminPanel .admin-card{max-width:850px;margin:20px auto;background:#fff;border-radius:16px;padding:18px;box-shadow:0 10px 35px #0003}
 #adminPanel h2{margin:0 0 8px;color:#243b63}
@@ -347,7 +347,6 @@ body.admin-mode #adminFixedDock{display:flex}
 <button id="cloudAccountBtn" type="button" onclick="logoutCloud()" style="display:none">☁️ خروج من الحساب</button>
 <button id="customerProfileBtn" type="button" onclick="openCustomerProfile()">👤 حسابي</button>
 <button id="adminOpenBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button>
-<div id="adminFixedDock" aria-label="أدوات الإدارة الثابتة"><button type="button" onclick="showCustomers()">👥 إدارة العملاء</button><button id="dockAdminBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button><button id="dockLogoutBtn" type="button" onclick="logoutCloud()">🚪 خروج</button></div>
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
@@ -364,10 +363,14 @@ body.admin-mode #adminFixedDock{display:flex}
     <h1>🛍️ متجري</h1>
     <div class="header-actions">
       <button class="header-btn" onclick="showItems()">📋</button>
-      <button class="header-btn" data-admin-only onclick="showCustomers()">👥</button>
       <button class="header-btn" onclick="toggleCart()">🛒<span id="cartCount">0</span></button>
     </div>
   </header>
+  <div id="adminHomeTools" data-admin-only aria-label="أدوات الإدارة على الصفحة الرئيسية">
+    <button type="button" onclick="showCustomers()">👥 إدارة العملاء</button>
+    <button id="homeAdminPanelBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button>
+    <button id="homeLogoutBtn" type="button" onclick="logoutCloud()">🚪 خروج</button>
+  </div>
   <div class="container">
     <div class="home-summary" data-admin-only>
       <div class="home-summary-grid" id="homeSummary"></div>
@@ -377,10 +380,6 @@ body.admin-mode #adminFixedDock{display:flex}
       <button class="home-quick-btn" data-admin-only onclick="showItems()">
         <span class="hq-icon">📋</span>
         <span class="hq-lbl">إدارة البنود</span>
-      </button>
-      <button class="home-quick-btn" data-admin-only onclick="showCustomers()">
-        <span class="hq-icon">👥</span>
-        <span class="hq-lbl">إدارة العملاء</span>
       </button>
       <button class="home-quick-btn" data-admin-only onclick="openCustomersSummary()">
         <span class="hq-icon">📊</span>
@@ -927,10 +926,11 @@ function renderCustomersSummary(){
   const grandSubtotal=getGrandSubtotal(),delivery=getDeliveryAmount(),totalDeposits=getAllDeposits();
   const grandTotal=grandSubtotal+delivery,netTotal=grandTotal-totalDeposits,netStatus=getNetStatus(netTotal);
   let html=`<div class="summary-card" style="margin-bottom:12px;padding:12px"><h3 style="font-size:14px;margin-bottom:6px;border-bottom:none;padding-bottom:0">💰 الإجمالي العام</h3><div class="breakdown-row"><span>إجمالي البنود</span><span>${grandSubtotal.toFixed(2)} ${CURRENCY}</span></div><div class="breakdown-row delivery"><span>🚚 التوصيل</span><span>${delivery.toFixed(2)} ${CURRENCY}</span></div><div class="breakdown-row"><span>الإجمالي</span><span>${grandTotal.toFixed(2)} ${CURRENCY}</span></div><div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${totalDeposits.toFixed(2)} ${CURRENCY}</span></div><div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div></div>`;
-  const count=customers.length+registeredCustomers.length;
+  const registeredWithOrders=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0);
+  const count=customers.length+registeredWithOrders.length;
   if(count){html+=`<div style="font-size:13px;color:#555;font-weight:bold;margin-bottom:4px">👥 تفاصيل العملاء (${count})</div><div class="cust-calc-wrap"><table class="cust-calc-table"><thead><tr><th>العميل</th><th>البنود</th><th>التوصيل</th><th>الإجمالي</th><th>المقدم</th><th>الصافي</th></tr></thead><tbody>`;
     customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr onclick="closeCustomersSummary();openCustomerSummary(${c.id})"><td class="name-cell">👤 ${esc(c.name)}</td><td>${t.sub.toFixed(2)}</td><td class="delivery-cell">${t.deliveryShare.toFixed(2)}</td><td>${t.total.toFixed(2)}</td><td class="deposit-cell">${t.deposit.toFixed(2)}</td><td style="color:${cs.color};font-weight:bold">${cs.abs.toFixed(2)} (${cs.label})</td></tr>`;});
-    registeredCustomers.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small>${esc(c.email)}</small></td><td>${t.sub.toFixed(2)}</td><td class="delivery-cell">${t.deliveryShare.toFixed(2)}</td><td>${t.total.toFixed(2)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.deposit}" style="width:78px" onchange="saveRegisteredDeposit('${c.uid}',this.value)"></td><td style="color:${cs.color};font-weight:bold">${cs.abs.toFixed(2)} (${cs.label})</td></tr>`;});
+    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small>${esc(c.email)}</small></td><td>${t.sub.toFixed(2)}</td><td class="delivery-cell">${t.deliveryShare.toFixed(2)}</td><td>${t.total.toFixed(2)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.deposit}" style="width:78px" onchange="saveRegisteredDeposit('${c.uid}',this.value)"></td><td style="color:${cs.color};font-weight:bold">${cs.abs.toFixed(2)} (${cs.label})</td></tr>`;});
     html+='</tbody></table></div>';
   }else html+='<p style="text-align:center;color:#999;padding:20px">لا يوجد عملاء</p>';
   document.getElementById('customersSummaryContent').innerHTML=html;
@@ -1845,13 +1845,14 @@ function renderCustomers(){
       <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
     </div>
   `;
+  const registeredWithOrders=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0);
   const countLabel=document.getElementById('customersCountLabel');
-  if(countLabel)countLabel.textContent=`👥 إجمالي العملاء: ${customers.length+registeredCustomers.length} (عادي: ${customers.length} • مسجل: ${registeredCustomers.length})`;
+  if(countLabel)countLabel.textContent=`👥 إجمالي العملاء: ${customers.length+registeredWithOrders.length} (عادي: ${customers.length} • مسجل لديه طلبات: ${registeredWithOrders.length})`;
   const ordinaryHtml=customers.map(c=>{
     const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);
     return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
   }).join('');
-  const registeredHtml=registeredCustomers.map(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);return `<div class="customer-card" style="border-right:4px solid #4c78b8"><div class="customer-info" onclick="toggleRegisteredCustomerDetails('${c.uid}')"><h3>🌐 ${esc(c.name)}</h3><p>${esc(c.email)} • ${c.orders.length} طلب • مشتريات: ${t.sub.toFixed(2)} ${CURRENCY} • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="toggleRegisteredCustomerDetails('${c.uid}')">📊</button></div></div>`;}).join('');
+  const registeredHtml=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0).map(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);return `<div class="customer-card" style="border-right:4px solid #4c78b8"><div class="customer-info" onclick="toggleRegisteredCustomerDetails('${c.uid}')"><h3>🌐 ${esc(c.name)}</h3><p>${esc(c.email)} • ${c.orders.length} طلب • مشتريات: ${t.sub.toFixed(2)} ${CURRENCY} • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="toggleRegisteredCustomerDetails('${c.uid}')">📊</button></div></div>`;}).join('');
   list.innerHTML=totalsCard+ordinaryHtml+registeredHtml;
   const dd=document.getElementById('deliveryAmountDisplay');
   if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
@@ -1874,7 +1875,7 @@ async function loadRegisteredCustomersInManage(){
     registeredCustomers=ids.map(uid=>{const profile=profiles[uid]||{},store=stores[uid]||{},raw=allOrders[uid]||{};
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
       const latest=orders[0]||{};return{uid,name:profile.name||profile.displayName||store.name||latest.customerName||'اسم غير مسجل',email:profile.email||store.email||latest.customerEmail||'البريد غير متاح',phone:profile.phone||store.phone||latest.customerPhone||'',orders};
-    }).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+    }).filter(c=>c.orders.length>0).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
     host.innerHTML=registeredCustomers.length?registeredCustomers.map(c=>{
       const t=getRegisteredTotals(c),ordersHtml=c.orders.map(o=>{
         const items=registeredOrderItems(o),lines=items.map((it,i)=>{
@@ -2882,7 +2883,7 @@ function applyRoleUI(user){
   const isAdmin=isAdminAccount(user);
   document.body.classList.toggle('admin-mode',isAdmin);
   document.body.classList.toggle('customer-mode',!!user&&!isAdmin);
-  document.getElementById('adminOpenBtn').style.display='none';const dock=document.getElementById('adminFixedDock');if(dock)dock.style.display=isAdmin?'flex':'none';
+  document.getElementById('adminOpenBtn').style.display='none';
   const profileBtn=document.getElementById('customerProfileBtn');if(profileBtn)profileBtn.style.display=(user&&!isAdmin)?'block':'none';
   return isAdmin;
 }
