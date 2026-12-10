@@ -431,6 +431,9 @@ body.admin-mode #adminHomeTools{display:grid}
   <div class="container">
     <button class="btn-primary" data-admin-only onclick="openItemModal()">➕ إضافة بند جديد</button>
     <button class="btn-secondary" data-admin-only onclick="openImportModal()">📥 استيراد / تصدير</button>
+    <div style="margin:12px 0 8px">
+      <input type="search" id="itemsNameSearch" placeholder="🔎 ابحث باسم البند..." autocomplete="off" oninput="setItemsNameSearch(this.value)" style="width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid #d7dce5;border-radius:10px;font-size:15px;background:#fff">
+    </div>
     <div id="filterBar"></div>
     <div id="itemsList"></div>
   </div>
@@ -767,6 +770,7 @@ let currentCustomerId=null;
 let pendingImport=null;
 let pendingFullBackup=null;
 let currentFilter='';
+let currentItemsNameSearch='';
 let currentSort={col:null,dir:'asc'};
 let cellEditCtx=null;
 let registeredCustomers=[];
@@ -1160,6 +1164,7 @@ function clearCellEdit(){
 }
 
 function setFilter(cat){currentFilter=cat;renderItems()}
+function setItemsNameSearch(value){currentItemsNameSearch=String(value||'').trim().toLocaleLowerCase('ar');renderItems()}
 function setSort(col){if(currentSort.col===col)currentSort.dir=currentSort.dir==='asc'?'desc':'asc';else{currentSort.col=col;currentSort.dir='asc'}renderItems()}
 function applyFilterAndSort(){
   let list=products.slice();
@@ -1167,6 +1172,7 @@ function applyFilterAndSort(){
     if(currentFilter==='__NONE__')list=list.filter(p=>!p.cat||p.cat.trim()==='');
     else list=list.filter(p=>p.cat===currentFilter);
   }
+  if(currentItemsNameSearch)list=list.filter(p=>String(p.name||'').toLocaleLowerCase('ar').includes(currentItemsNameSearch));
   if(currentSort.col){
     const c=currentSort.col,dir=currentSort.dir==='asc'?1:-1;
     list.sort((a,b)=>{
@@ -1217,7 +1223,7 @@ function renderItems(){
     return;
   }
   if(filtered.length===0){
-    list.innerHTML='<div class="items-table-wrap"><div class="empty">لا توجد بنود في هذا التصنيف</div></div>';
+    list.innerHTML='<div class="items-table-wrap"><div class="empty">لا توجد بنود تطابق البحث أو التصنيف</div></div>';
     return;
   }
   const totalFinal=filtered.reduce((s,p)=>s+effPrice(p),0);
@@ -1286,8 +1292,8 @@ function renderItems(){
         </div>`;
       }).join('')}
     </div>`;
-  const filterInfo=currentFilter!==''||currentSort.col
-    ?`<div class="filter-info">عرض ${filtered.length} من ${products.length}${currentSort.col?` • مرتب حسب: ${{name:'الاسم',unit:'الوحدة',price:'السعر',discount:'الخصم',cat:'التصنيف',total:'السعر الإجمالي'}[currentSort.col]} (${currentSort.dir==='asc'?'↑':'↓'})`:''}</div>`
+  const filterInfo=currentFilter!==''||currentItemsNameSearch||currentSort.col
+    ?`<div class="filter-info">عرض ${filtered.length} من ${products.length}${currentItemsNameSearch?' • البحث: '+esc(currentItemsNameSearch):''}${currentSort.col?` • مرتب حسب: ${{name:'الاسم',unit:'الوحدة',price:'السعر',discount:'الخصم',cat:'التصنيف',total:'السعر الإجمالي'}[currentSort.col]} (${currentSort.dir==='asc'?'↑':'↓'})`:''}</div>`
     :'';
   list.innerHTML=filterInfo+tableHtml+cardsHtml;
 }
