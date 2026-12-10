@@ -2979,7 +2979,7 @@ function authErrorArabic(code){
   return m[code]||('تعذر إتمام العملية: '+code);
 }
 function isAdminAccount(user){return !!user&&ADMIN_EMAILS.includes(String(user.email||'').toLowerCase());}
-function cloudPayload(){return {cart,customers,updatedAt:Date.now()};}
+function cloudPayload(){return {cart,customers,delivery:getDeliveryAmount(),updatedAt:Date.now()};}
 // Firebase may return numeric child keys (0, 1, 2...) as an object, not an Array.
 // Normalize both formats so manager and customer render the same shared catalog.
 function normalizeProductList(value){
@@ -3055,7 +3055,11 @@ async function loadCloudForUser(user){
     localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
     localStorage.setItem(LS_CART,JSON.stringify(cart));
     localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
-    localStorage.setItem(LS_DELIVERY,'0');
+    // استرجاع مبلغ التوصيل المحفوظ في حساب Firebase؛ لا تصفّره عند تسجيل الدخول.
+    const savedDelivery = ownData.delivery !== undefined && ownData.delivery !== null
+      ? (parseFloat(ownData.delivery) || 0)
+      : (parseFloat(localStorage.getItem(LS_DELIVERY)) || 0);
+    localStorage.setItem(LS_DELIVERY, String(savedDelivery));
 
     // لا نكتب بيانات افتراضية أو قائمة منتجات خاصة بالعميل إلى قاعدة البيانات.
     if(!ownSnap.exists()){
