@@ -1924,18 +1924,63 @@ function exportRegisteredAccountsPDF(){
   if(answer===null)return;
   const index=Number(answer)-1;
   if(!Number.isInteger(index)||index<0||index>=list.length)return toast('رقم الحساب غير صحيح',true);
-  const c=list[index],t=getRegisteredTotals(c),status=getNetStatus(t.net);
-  const w=window.open('','_blank');
-  if(!w)return toast('تعذر فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',true);
-  const orders=(c.orders||[]).map(o=>{
-    const items=registeredOrderItems(o);
-    const lines=items.map(it=>`<tr><td>${esc(it.name||'بند')}</td><td>${esc(it.unit||'')}</td><td>${formatQty(Number(it.quantity??it.qty)||0)}</td><td>${(Number(it.effectivePrice)||Number(it.unitPrice)||0).toFixed(2)}</td><td>${(Number(it.lineTotal)||((Number(it.quantity??it.qty)||0)*(Number(it.effectivePrice)||Number(it.unitPrice)||0))).toFixed(2)}</td></tr>`).join('');
-    return `<div class="order"><h3>طلب رقم: ${esc(o.orderId||o._firebaseKey)} — ${formatRegisteredOrderDate(o.createdAt)}</h3><table><thead><tr><th>البند</th><th>الوحدة</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead><tbody>${lines||'<tr><td colspan="5">لا توجد بنود</td></tr>'}</tbody><tfoot><tr><th colspan="4">إجمالي الطلب</th><th>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</th></tr></tfoot></table></div>`;
-  }).join('');
-  const safeName=String(c.name||'حساب').replace(/[\\/:*?"<>|]/g,'_');
-  w.document.open();
-  w.document.write(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف حساب ${esc(c.name)}</title><style>body{font-family:Arial,Tahoma,sans-serif;color:#172033;margin:22px;direction:rtl}h1{text-align:center;font-size:22px}h2{font-size:17px;margin:0 0 6px}h3{font-size:14px;margin:12px 0 6px}.meta{text-align:center;color:#555;margin-bottom:16px}.customer{border:1px solid #aeb8c8;border-radius:8px;padding:12px;margin:14px 0}.totals{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:#f1f4f8;padding:12px;margin:10px 0}.totals div{padding:5px;border-bottom:1px solid #d8dee8}.totals strong{grid-column:1/-1;background:#e3ebf5;padding:10px;font-size:16px}table{width:100%;border-collapse:collapse;margin:6px 0 12px;font-size:11px}th,td{border:1px solid #cbd2dc;padding:6px;text-align:right}th{background:#edf1f6}.order{break-inside:avoid}@media print{body{margin:10mm}}</style></head><body><h1>كشف حساب عميل مسجل</h1><div class="meta">تاريخ الطباعة: ${new Date().toLocaleString('ar-EG')}</div><section class="customer"><h2>${esc(c.name)}</h2><p>البريد: ${esc(c.email)} ${c.phone?' | الهاتف: '+esc(c.phone):''}</p><div class="totals"><div>عدد الطلبات: <b>${c.orders.length}</b></div><div>قيمة المشتريات: <b>${t.sub.toFixed(2)} ${CURRENCY}</b></div><div>مبلغ التوصيل: <b>${t.deliveryShare.toFixed(2)} ${CURRENCY}</b></div><div>الإجمالي شامل التوصيل: <b>${t.total.toFixed(2)} ${CURRENCY}</b></div><div>المقدم المدفوع: <b>${t.deposit.toFixed(2)} ${CURRENCY}</b></div><strong>الصافي ${status.label}: ${status.abs.toFixed(2)} ${CURRENCY}</strong></div></section>${orders}<script>window.onload=function(){setTimeout(function(){window.print()},400)};<\/script></body></html>`);
-  w.document.close();
+  const c=list[index],t=getRegisteredTotals(c),netStatus=getNetStatus(t.net);
+  const itemsRows=(c.orders||[]).flatMap(o=>registeredOrderItems(o).map(item=>{
+    const quantity=Number(item.quantity??item.qty)||0;
+    const effective=Number(item.effectivePrice)||Number(item.unitPrice)||0;
+    const discount=Number(item.discount)||0;
+    const price=Number(item.price)|| (discount<100?effective/(1-discount/100):effective);
+    const unit=item.unit||'';
+    const lineTotal=Number(item.lineTotal)||(effective*quantity);
+    const orderLabel=`طلب رقم ${esc(o.orderId||o._firebaseKey||'')}`;
+    return `<tr><td>${esc(item.name||'بند')}<div style="font-size:10px;color:#999;font-weight:normal">${orderLabel}</div></td><td>${unit?esc(unit):'-'}</td><td>${price.toFixed(2)}</td><td>${discount}%</td><td>${effective.toFixed(2)}</td><td>${formatQty(quantity)}</td><td>${lineTotal.toFixed(2)}</td></tr>`;
+  })).join('');
+  const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>كشف حساب - ${esc(c.name)}</title>
+  <style>
+    *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Tahoma,sans-serif}
+    body{padding:20px;color:#333;max-width:850px;margin:0 auto;line-height:1.5;background:white}
+    h1{text-align:center;color:#667eea;margin-bottom:6px;font-size:22px}
+    .subtitle{text-align:center;color:#888;font-size:12px;margin-bottom:18px}
+    .info{background:#f8f9ff;padding:12px;border-radius:8px;margin-bottom:16px;border-right:4px solid #667eea}
+    .info-row{display:flex;justify-content:space-between;padding:5px 0;font-size:13px}
+    .info-row span:first-child{color:#777}
+    .info-row strong{color:#333}
+    table{width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px}
+    th{background:#667eea;color:white;padding:9px 6px;text-align:center;font-size:11px}
+    td{padding:8px 6px;text-align:center;border-bottom:1px solid #eee}
+    td:first-child{text-align:right;font-weight:600}
+    tr:nth-child(even) td{background:#fafafa}
+    .totals{background:#f0fff4;padding:12px;border-radius:8px;border-right:4px solid #27ae60;margin-top:8px}
+    .total-row{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
+    .total-row.final{border-top:2px solid ${netStatus.color};padding-top:9px;margin-top:4px;font-size:16px;font-weight:bold;color:${netStatus.color}}
+    .footer{text-align:center;color:#aaa;font-size:10px;margin-top:22px;padding-top:12px;border-top:1px dashed #ddd}
+    @media print{body{padding:12px}}
+  </style></head><body>
+  <h1>🛍️ كشف حساب عميل</h1>
+  <div class="subtitle">التاريخ: ${new Date().toLocaleDateString('ar-EG')}</div>
+  <div class="info">
+    <div class="info-row"><span>العميل:</span><strong>${esc(c.name)}</strong></div>
+    <div class="info-row"><span>البريد الإلكتروني:</span><strong>${esc(c.email||'-')}</strong></div>
+    ${c.phone?`<div class="info-row"><span>الجوال:</span><strong>${esc(c.phone)}</strong></div>`:''}
+    <div class="info-row"><span>عدد الطلبات:</span><strong>${(c.orders||[]).length}</strong></div>
+    <div class="info-row"><span>عدد البنود:</span><strong>${t.itemsCount}</strong></div>
+  </div>
+  <table>
+    <thead><tr><th>المنتج</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>السعر الفعلي</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
+    <tbody>${itemsRows||'<tr><td colspan="7" style="text-align:center;color:#999;padding:15px">لا توجد بنود</td></tr>'}</tbody>
+  </table>
+  <div class="totals">
+    <div class="total-row"><span>إجمالي البنود:</span><span>${t.sub.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>حصة التوصيل:</span><span>${t.deliveryShare.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>الإجمالي:</span><span>${t.total.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>المقدم:</span><span>-${t.deposit.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="total-row final"><span>الصافي (${netStatus.label}):</span><span>${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
+  </div>
+  <div class="footer">تم إنشاء هذا الكشف بواسطة تطبيق المتجر</div>
+  </body></html>`;
+  showPDFPreview(html,c.name);
 }
 
 function asyncNoopRegisteredEditor(){return;}
