@@ -207,26 +207,6 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 .item-name-suggestion:last-child{border-bottom:0}
 .item-name-suggestion:active,.item-name-suggestion:hover{background:#eef2ff;color:#4f46a5}
 
-/* Spreadsheet-style product editor */
-.sheet-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
-.sheet-toolbar input,.sheet-toolbar select{flex:1;min-width:130px;padding:10px;border:1px solid #ccd3df;border-radius:8px;background:#fff;color:#222;font-size:13px}
-.sheet-wrap{width:100%;overflow:auto;max-height:62vh;border:1px solid #dce1ea;border-radius:9px;background:#fff;-webkit-overflow-scrolling:touch}
-.sheet-table{width:100%;min-width:760px;border-collapse:separate;border-spacing:0;font-size:12px}
-.sheet-table th{position:sticky;top:0;background:#eaf0ff;color:#26365d;padding:10px 7px;border-bottom:2px solid #cbd5ef;white-space:nowrap;cursor:pointer;z-index:2}
-.sheet-table td{padding:5px;border-bottom:1px solid #edf0f5;border-left:1px solid #f0f2f6}
-.sheet-table tr:nth-child(even){background:#fafbfe}
-.sheet-table input{width:100%;min-width:75px;padding:8px 6px;border:1px solid transparent;border-radius:5px;background:transparent;color:inherit;font-size:12px}
-.sheet-table input:focus{outline:2px solid #7188e8;background:#fff;border-color:#7188e8}
-.sheet-table .sheet-name{min-width:150px}
-.sheet-table .sheet-number{min-width:75px;text-align:center}
-.sheet-delete{border:0;border-radius:6px;background:#fde8e7;color:#c0392b;padding:7px 9px;font-size:14px}
-.sheet-footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:#667}
-#itemsSheetModal .modal{width:98%;max-width:1100px;max-height:94vh;overflow:hidden;padding:12px}
-body.dark-mode .sheet-wrap{background:#1b2230;border-color:#354052}
-body.dark-mode .sheet-table th{background:#29344a;color:#e7eaf0;border-color:#45536d}
-body.dark-mode .sheet-table tr:nth-child(even){background:#202a3a}
-body.dark-mode .sheet-table input{color:#e7eaf0}
-@media(max-width:600px){#itemsSheetModal .modal{padding:9px}.sheet-toolbar input,.sheet-toolbar select{min-width:100%}.sheet-wrap{max-height:66vh}}
 
 .modal-overlay{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.6);display:none;align-items:center;justify-content:center;z-index:400;padding:15px}
 .modal-overlay.active{display:flex}
@@ -283,6 +263,8 @@ body.dark-mode .sheet-table input{color:#e7eaf0}
 .export-row button{flex:1;padding:10px;border:none;border-radius:8px;font-size:12px;font-weight:bold;cursor:pointer}
 .exp-json{background:#27ae60;color:white}
 .exp-txt{background:#2980b9;color:white}
+.exp-xlsx{background:#1d6f42;color:white}
+.type-xlsx{background:#fff3e0;color:#e67e22}
 .import-preview{max-height:280px;overflow-y:auto;background:#f9f9f9;border-radius:8px;padding:10px;margin-top:10px}
 .import-item-card{background:white;border-radius:8px;padding:8px 10px;margin-bottom:6px;border-right:3px solid #667eea;font-size:12px}
 .import-item-card .ii-name{font-weight:bold;color:#333;margin-bottom:4px;font-size:13px}
@@ -323,6 +305,7 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer onerror="window.__xlsxLoadFailed=true"></script>
 <style>
 #authGate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#eef1ff,#f7f3ff);display:flex;align-items:center;justify-content:center;padding:18px;font-family:inherit}
 #authCard{width:100%;max-width:430px;background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 40px #26346b22}
@@ -481,7 +464,6 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
   <div class="container">
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn-primary" data-admin-only onclick="openItemModal()" style="flex:1;min-width:145px">➕ إضافة بند جديد</button>
-      <button class="btn-secondary" data-admin-only onclick="openItemsSheet()" style="flex:1;min-width:145px">📊 Sheet - جدول البنود</button>
     </div>
     <button class="btn-secondary" data-admin-only onclick="openImportModal()">📥 استيراد / تصدير</button>
     <div style="margin:12px 0 8px">
@@ -608,22 +590,6 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
       <button class="cancel-btn" onclick="closeItemModal()">إلغاء</button>
       <button class="save-btn" onclick="saveItem()">💾 حفظ</button>
     </div>
-  </div>
-</div>
-
-<div class="modal-overlay" id="itemsSheetModal">
-  <div class="modal">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-      <h2 style="font-size:18px;margin:0">📊 جدول البنود - Sheet</h2>
-      <button type="button" class="cancel-btn" onclick="closeItemsSheet()">إغلاق</button>
-    </div>
-    <div class="sheet-toolbar">
-      <input id="sheetSearch" type="search" placeholder="🔎 ابحث في جميع البنود..." oninput="sheetState.search=this.value;renderItemsSheet()">
-      <select id="sheetCategory" onchange="sheetState.category=this.value;renderItemsSheet()"><option value="">كل التصنيفات</option></select>
-      <button type="button" class="btn-primary" style="width:auto;margin:0;padding:10px 13px" onclick="addItemFromSheet()">➕ إضافة بند</button>
-    </div>
-    <div id="itemsSheetContent"></div>
-    <div class="sheet-footer"><span>✏️ اضغط داخل أي خلية لتعديلها، ويتم الحفظ عند الخروج منها.</span><span id="sheetCount"></span></div>
   </div>
 </div>
 
@@ -767,12 +733,13 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
       <div class="import-types">
         <div class="import-type-badge type-json">📄 JSON</div>
         <div class="import-type-badge type-txt">📝 TXT</div>
+        <div class="import-type-badge type-xlsx">📊 Excel</div>
       </div>
 
-      <input type="file" id="importFile" accept=".json,.txt,application/json,text/plain" style="display:none" onchange="handleImportFile(event)">
+      <input type="file" id="importFile" accept=".json,.txt,.xlsx,.xls,.xlsm,application/json,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" style="display:none" onchange="handleImportFile(event)">
       <div class="import-drop" onclick="document.getElementById('importFile').click()">
         <div class="icon">📂</div>
-        <div class="title">اضغط لاختيار ملف JSON أو TXT</div>
+        <div class="title">اضغط لاختيار ملف JSON أو TXT أو Excel</div>
         <div class="sub">سيتم عرض كل الحقول قبل الاستيراد</div>
       </div>
 
@@ -789,6 +756,7 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
         <div>• <code>اسم | وحدة | سعر | تصنيف | خصم</code></div>
         <div>• <code>اسم | وحدة | سعر | تصنيف</code></div>
         <div>• <code>اسم | سعر</code></div>
+        <div>• <code>Excel: الاسم | الوحدة | السعر | الخصم | التصنيف | الإيموجي | الوصف</code></div>
       </div>
 
       <div class="modal-btns">
@@ -801,6 +769,7 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
         <div class="export-row" data-admin-only>
           <button class="exp-json" onclick="exportJSON()">📄 JSON</button>
           <button class="exp-txt" onclick="exportTXT()">📝 TXT</button>
+          <button class="exp-xlsx" onclick="exportExcel()">📊 Excel</button>
         </div>
       </div>
     </div>
@@ -835,14 +804,12 @@ let pendingFullBackup=null;
 let currentFilter='';
 let currentItemsNameSearch='';
 let currentSort={col:null,dir:'asc'};
-let sheetState={search:'',category:'',sort:'name',dir:'asc'};
-let sheetReturnAfterItem=false;
 let cellEditCtx=null;
 let registeredCustomers=[];
 let registeredOrderEditorState=null;
 let registeredDeposits={};
 
-const saveProducts=()=>{if(cloudAuth&&cloudAuth.currentUser&&!isAdminAccount(cloudAuth.currentUser)){toast('تعديل قائمة البنود متاح للمدير فقط',true);return;}localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));renderHomeSummary();scheduleCloudSave();};
+const saveProducts=()=>{if(cloudAuth&&cloudAuth.currentUser&&!isAdminAccount(cloudAuth.currentUser)){toast('تعديل قائمة البنود متاح للمدير فقط',true);return;}localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));renderHomeSummary();scheduleCloudSave();refreshRegisteredPricingViews();syncRegisteredOrderPricesInCloud();};
 const saveCart=()=>{localStorage.setItem(LS_CART,JSON.stringify(cart));renderHomeSummary();scheduleCloudSave();};
 const saveCustomers=()=>{localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));renderHomeSummary();scheduleCloudSave();};
 const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -865,22 +832,91 @@ function formatQty(q) {
 }
 
 function effPrice(p){const d=parseFloat(p.discount)||0;return +(parseFloat(p.price)*(1-d/100)).toFixed(2)}
+function getCurrentCartProduct(item){return products.find(p=>String(p.id)===String(item&&item.id))||item||{};}
 function getDeliveryAmount(){return parseFloat(localStorage.getItem(LS_DELIVERY))||0}
 function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(v)||0));scheduleCloudSave()}
 
+function getCurrentProductForCustomerItem(item){
+  if(!item)return null;
+  const id=item.productId;
+  let product=id!==undefined&&id!==null?products.find(p=>String(p.id)===String(id)):null;
+  if(!product&&item.nameSnapshot){
+    const name=String(item.nameSnapshot).trim();
+    const unit=String(item.unitSnapshot||'').trim();
+    product=products.find(p=>String(p.name||'').trim()===name&&String(p.unit||'').trim()===unit)
+      ||products.find(p=>String(p.name||'').trim()===name);
+  }
+  return product||null;
+}
+function getCustomerItemCurrentValues(item){
+  const product=getCurrentProductForCustomerItem(item);
+  const quantity=Number(item&&item.qty)||0;
+  const unitPrice=product?Number(product.price)||0:Number(item&&item.priceSnapshot)||0;
+  const discount=product?Number(product.discount)||0:Number(item&&item.discountSnapshot)||0;
+  const effectivePrice=+(unitPrice*(1-discount/100)).toFixed(2);
+  return {product,quantity,unitPrice,discount,effectivePrice,lineTotal:+(quantity*effectivePrice).toFixed(2)};
+}
 function customerSubtotal(customer){
-  let total=0;
-  customer.items.forEach(item=>{
-    const product=products.find(p=>p.id===item.productId);
-    const price=product?product.price:item.priceSnapshot;
-    const discount=product?(product.discount||0):(item.discountSnapshot||0);
-    const effective=price*(1-discount/100);
-    total+=effective*item.qty;
-  });
-  return total;
+  return (customer.items||[]).reduce((total,item)=>total+getCustomerItemCurrentValues(item).lineTotal,0);
 }
 function registeredOrderItems(order){return Array.isArray(order.items)?order.items:Object.values(order.items||{});}
-function registeredOrderSubtotal(order){return registeredOrderItems(order).reduce((sum,item)=>sum+(Number(item.lineTotal)||((Number(item.quantity??item.qty)||0)*(Number(item.effectivePrice)||Number(item.unitPrice)||0))),0);}
+function getCurrentProductForRegisteredItem(item){
+  const id=item&&item.productId;
+  let product=id!==undefined&&id!==null?products.find(p=>String(p.id)===String(id)):null;
+  if(!product&&item&&item.name){
+    const itemName=String(item.name).trim();
+    const itemUnit=String(item.unit||'').trim();
+    product=products.find(p=>String(p.name||'').trim()===itemName&&String(p.unit||'').trim()===itemUnit)
+      ||products.find(p=>String(p.name||'').trim()===itemName);
+  }
+  return product||null;
+}
+function getRegisteredItemCurrentValues(item){
+  const product=getCurrentProductForRegisteredItem(item||{});
+  const quantity=Number(item&& (item.quantity??item.qty))||0;
+  const unitPrice=product?Number(product.price)||0:Number(item&&(item.unitPrice??item.price))||0;
+  const discount=product?Number(product.discount)||0:Number(item&&item.discount)||0;
+  const savedEffective=item&&item.effectivePrice;
+  const effectivePrice=product?effPrice(product):(savedEffective!==undefined&&savedEffective!==null&&Number.isFinite(Number(savedEffective))?Number(savedEffective):+(unitPrice*(1-discount/100)).toFixed(2));
+  return {product,quantity,unitPrice,discount,effectivePrice,lineTotal:+(quantity*effectivePrice).toFixed(2)};
+}
+function registeredOrderSubtotal(order){return registeredOrderItems(order).reduce((sum,item)=>sum+getRegisteredItemCurrentValues(item).lineTotal,0);}
+function refreshRegisteredPricingViews(){
+  renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
+  if(isAdminAccount(cloudAuth&&cloudAuth.currentUser)&&cloudReady&&document.getElementById('customersPage')?.classList.contains('active'))loadRegisteredCustomersInManage();
+}
+async function syncRegisteredOrderPricesInCloud(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!isAdminAccount(user)||!cloudDb||!cloudReady)return;
+  try{
+    const snap=await cloudDb.ref('orders').once('value');
+    const allOrders=snap.val()||{};
+    const updates=[];
+    Object.keys(allOrders).forEach(uid=>{
+      const userOrders=allOrders[uid]||{};
+      Object.keys(userOrders).forEach(orderKey=>{
+        const order=userOrders[orderKey];
+        if(!order||typeof order!=='object')return;
+        const source=Array.isArray(order.items)?order.items:Object.values(order.items||{});
+        if(!source.length)return;
+        let changed=false;
+        const updatedItems=source.map(item=>{
+          const values=getRegisteredItemCurrentValues(item||{});
+          if(!values.product)return item;
+          const next={...item,unitPrice:values.unitPrice,discount:values.discount,effectivePrice:values.effectivePrice,lineTotal:values.lineTotal};
+          if(Number(item.unitPrice)!==values.unitPrice||Number(item.discount||0)!==values.discount||Number(item.effectivePrice)!==values.effectivePrice||Number(item.lineTotal)!==values.lineTotal)changed=true;
+          return next;
+        });
+        if(changed){
+          const total=+updatedItems.reduce((sum,item)=>sum+(Number(item.lineTotal)||0),0).toFixed(2);
+          updates.push(cloudDb.ref('orders/'+uid+'/'+orderKey).update({items:updatedItems,total,updatedAt:Date.now()}));
+        }
+      });
+    });
+    if(updates.length)await Promise.all(updates);
+    if(updates.length&&registeredCustomers.length)await loadRegisteredCustomersInManage();
+  }catch(error){console.error('syncRegisteredOrderPricesInCloud failed:',error);toast('تم تحديث السعر محلياً، لكن تعذر مزامنة بعض الطلبات القديمة مع Firebase.',true);}
+}
 function registeredCustomerSubtotal(customer){return (customer.orders||[]).reduce((sum,order)=>sum+registeredOrderSubtotal(order),0);}
 function getGrandSubtotal(){return customers.reduce((s,c)=>s+customerSubtotal(c),0)+registeredCustomers.reduce((s,c)=>s+registeredCustomerSubtotal(c),0)}
 function getAllDeposits(){return customers.reduce((s,c)=>s+(parseFloat(c.deposit)||0),0)+registeredCustomers.reduce((s,c)=>s+(parseFloat(registeredDeposits[c.uid])||0),0)}
@@ -932,7 +968,7 @@ function renderCustomerHomeCatalog(){
   host.innerHTML=visible.length?visible.map(p=>{
     const d=parseFloat(p.discount)||0;
     return `<article class="customer-product-card">
-      <div class="cp-name">${p.emoji||'📦'} ${esc(p.name)}</div>
+      <div class="cp-name">${esc(p.emoji||'📦')} ${esc(p.name)}</div>
       <div class="cp-meta">${p.unit?'الوحدة: '+esc(p.unit):''}${p.cat?' • '+esc(p.cat):''}</div>
       <div class="cp-price">${effPrice(p)} ${CURRENCY}${d>0?` <small style="color:#999;text-decoration:line-through">${p.price}</small>`:''}</div>
       <button type="button" onclick="addProductToCart(${Number(p.id)})">🛒 إضافة للسلة</button>
@@ -948,7 +984,7 @@ function renderHomeSummary(){
   const totalProducts=products.length;
   const totalCustomers=customers.length+registeredCustomers.length;
   const cartItems=cart.reduce((s,i)=>s+i.qty,0);
-  const cartValue=cart.reduce((s,i)=>s+effPrice(i)*i.qty,0);
+  const cartValue=cart.reduce((s,i)=>s+effPrice(getCurrentCartProduct(i))*i.qty,0);
   const grandSubtotal=getGrandSubtotal();
   const delivery=getDeliveryAmount();
   const totalDeposits=getAllDeposits();
@@ -1026,7 +1062,7 @@ function renderAggregatedItems(){
 
   customers.forEach(c => {
     (c.items || []).forEach(item => {
-      const product = products.find(p => p.id === item.productId);
+      const product = getCurrentProductForCustomerItem(item);
       const key = product
         ? 'p_' + product.id
         : 'd_' + (item.nameSnapshot || '') + '_' + (item.unitSnapshot || '');
@@ -1050,11 +1086,10 @@ function renderAggregatedItems(){
   });
   registeredCustomers.forEach(customer=>{
     (customer.orders||[]).forEach(order=>registeredOrderItems(order).forEach(item=>{
-      const product=products.find(p=>String(p.id)===String(item.productId));
-      const name=item.name|| (product&&product.name)||'—',unit=item.unit||(product&&product.unit)||'';
-      const cat=(product&&product.cat)||item.category||item.cat||'',emoji=item.emoji||(product&&product.emoji)||'📦';
-      const qty=Number(item.quantity??item.qty)||0,price=Number(item.effectivePrice)||Number(item.unitPrice)||0;
-      const total=Number(item.lineTotal)||(qty*price),key=product?'p_'+product.id:'r_'+name+'_'+unit;
+      const values=getRegisteredItemCurrentValues(item),product=values.product;
+      const name=(product&&product.name)||item.name||'—',unit=(product&&product.unit)||item.unit||'';
+      const cat=(product&&product.cat)||item.category||item.cat||'',emoji=(product&&product.emoji)||item.emoji||'📦';
+      const qty=values.quantity,total=values.lineTotal,key=product?'p_'+product.id:'r_'+name+'_'+unit;
       if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,qty:0,total:0,isDeleted:!product});
       const rec=agg.get(key);rec.qty+=qty;rec.total+=total;
     }));
@@ -1129,7 +1164,7 @@ function renderAggregatedItems(){
             <tbody>
               ${items.map(r => `
                 <tr>
-                  <td class="name-cell">${r.emoji || '📦'} ${esc(r.name)}${r.isDeleted ? ' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>' : ''}</td>
+                  <td class="name-cell">${esc(r.emoji || '📦')} ${esc(r.name)}${r.isDeleted ? ' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>' : ''}</td>
                   <td><strong>${formatQty(r.qty)}</strong></td>
                   <td>${r.unit ? esc(r.unit) : '—'}</td>
                   <td class="total-cell">${r.total.toFixed(2)} ${CURRENCY}</td>
@@ -1311,7 +1346,7 @@ function renderItems(){
             return `<tr>
               <td class="col-name">
                 <div class="cell-btn name-cell-btn" ${isAdmin?`onclick="openCellEdit(${p.id},'name')"`:''}>
-                  <span class="name-emoji">${p.emoji||'📦'}</span>
+                  <span class="name-emoji">${esc(p.emoji||'📦')}</span>
                   <span class="name-text">${esc(p.name)}</span>
                   ${isAdmin?'<span class="edit-icon">✏️</span>':''}
                 </div>
@@ -1337,7 +1372,7 @@ function renderItems(){
         return `<div class="item-card-mobile">
           ${isAdmin?`<div class="ic-actions"><button class="row-action edit" onclick="editItem(${p.id})">✏️</button><button class="row-action del" onclick="deleteItem(${p.id})">🗑️</button></div>`:`<div class="ic-actions"><button class="row-action add-to-cart" onclick="addProductToCart(${p.id})" title="إضافة إلى السلة" aria-label="إضافة إلى السلة">🛒</button></div>`}
           <div class="ic-top" ${isAdmin?`onclick="openCellEdit(${p.id},'name')"`:''}>
-            <div class="ic-emoji">${p.emoji||'📦'}</div>
+            <div class="ic-emoji">${esc(p.emoji||'📦')}</div>
             <div class="ic-name">${esc(p.name)}</div>
             ${isAdmin?'<div class="ic-name-edit">✏️</div>':''}
           </div>
@@ -1361,84 +1396,6 @@ function renderItems(){
     ?`<div class="filter-info">عرض ${filtered.length} من ${products.length}${currentItemsNameSearch?' • البحث: '+esc(currentItemsNameSearch):''}${currentSort.col?` • مرتب حسب: ${{name:'الاسم',unit:'الوحدة',price:'السعر',discount:'الخصم',cat:'التصنيف',total:'السعر الإجمالي'}[currentSort.col]} (${currentSort.dir==='asc'?'↑':'↓'})`:''}</div>`
     :'';
   list.innerHTML=filterInfo+tableHtml+cardsHtml;
-}
-
-function openItemsSheet(){
-  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('إدارة البنود متاحة للمدير فقط',true);
-  sheetState={search:'',category:'',sort:'name',dir:'asc'};
-  document.getElementById('sheetSearch').value='';
-  document.getElementById('itemsSheetModal').classList.add('active');
-  renderItemsSheet();
-}
-function closeItemsSheet(){document.getElementById('itemsSheetModal').classList.remove('active')}
-function addItemFromSheet(){
-  closeItemsSheet();
-  sheetReturnAfterItem=true;
-  openItemModal();
-}
-function sheetSort(field){
-  if(sheetState.sort===field)sheetState.dir=sheetState.dir==='asc'?'desc':'asc';
-  else{sheetState.sort=field;sheetState.dir='asc'}
-  renderItemsSheet();
-}
-function renderItemsSheet(){
-  const host=document.getElementById('itemsSheetContent');
-  if(!host)return;
-  const catSelect=document.getElementById('sheetCategory');
-  if(catSelect){
-    const selected=sheetState.category;
-    const cats=[...new Set(products.map(p=>String(p.cat||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));
-    catSelect.innerHTML='<option value="">كل التصنيفات</option>'+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
-    catSelect.value=selected;
-  }
-  let rows=products.slice();
-  const q=String(sheetState.search||'').trim().toLocaleLowerCase('ar');
-  if(q)rows=rows.filter(p=>[p.name,p.unit,p.cat,p.desc].some(v=>String(v||'').toLocaleLowerCase('ar').includes(q)));
-  if(sheetState.category)rows=rows.filter(p=>String(p.cat||'')===sheetState.category);
-  const field=sheetState.sort,dir=sheetState.dir==='asc'?1:-1;
-  rows.sort((a,b)=>{
-    if(field==='price'||field==='discount')return dir*((parseFloat(a[field])||0)-(parseFloat(b[field])||0));
-    return dir*String(a[field]||'').localeCompare(String(b[field]||''),'ar');
-  });
-  const icon=f=>sheetState.sort===f?(sheetState.dir==='asc'?' ▲':' ▼'):' ⇅';
-  if(!rows.length){host.innerHTML='<div class="empty" style="padding:20px">لا توجد بنود مطابقة للتصفية</div>';document.getElementById('sheetCount').textContent='0 بند';return;}
-  host.innerHTML=`<div class="sheet-wrap"><table class="sheet-table"><thead><tr>
-    <th onclick="sheetSort('name')">اسم البند${icon('name')}</th>
-    <th onclick="sheetSort('unit')">الوحدة${icon('unit')}</th>
-    <th onclick="sheetSort('price')">سعر الوحدة${icon('price')}</th>
-    <th onclick="sheetSort('discount')">الخصم %${icon('discount')}</th>
-    <th onclick="sheetSort('cat')">التصنيف${icon('cat')}</th>
-    <th>حذف</th>
-  </tr></thead><tbody>${rows.map(p=>`<tr>
-    <td><input class="sheet-name" aria-label="اسم البند" value="${esc(p.name||'')}" onchange="updateSheetItem(${p.id},'name',this.value)"></td>
-    <td><input aria-label="الوحدة" value="${esc(p.unit||'')}" onchange="updateSheetItem(${p.id},'unit',this.value)"></td>
-    <td><input class="sheet-number" aria-label="السعر" type="number" min="0" step="0.01" value="${Number(p.price)||0}" onchange="updateSheetItem(${p.id},'price',this.value)"></td>
-    <td><input class="sheet-number" aria-label="الخصم" type="number" min="0" max="100" step="0.1" value="${Number(p.discount)||0}" onchange="updateSheetItem(${p.id},'discount',this.value)"></td>
-    <td><input aria-label="التصنيف" value="${esc(p.cat||'')}" onchange="updateSheetItem(${p.id},'cat',this.value)"></td>
-    <td><button class="sheet-delete" onclick="deleteSheetItem(${p.id})" title="حذف البند">🗑️</button></td>
-  </tr>`).join('')}</tbody></table></div>`;
-  document.getElementById('sheetCount').textContent=`عرض ${rows.length} من ${products.length} بند`;
-}
-function updateSheetItem(id,field,value){
-  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('التعديل متاح للمدير فقط',true);
-  const p=products.find(x=>String(x.id)===String(id));if(!p)return;
-  if(field==='name'&&!String(value).trim())return toast('اسم البند لا يمكن أن يكون فارغًا',true);
-  if(field==='price'||field==='discount'){
-    const n=parseFloat(value);
-    if(!Number.isFinite(n)||n<0||(field==='discount'&&n>100)){toast(field==='price'?'أدخل سعرًا صحيحًا':'الخصم يجب أن يكون بين 0 و100',true);renderItemsSheet();return;}
-    p[field]=n;
-  }else p[field]=String(value).trim();
-  saveProducts();renderItems();renderItemsSheet();
-  toast('💾 تم حفظ التعديل');
-}
-function deleteSheetItem(id){
-  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('الحذف متاح للمدير فقط',true);
-  const p=products.find(x=>String(x.id)===String(id));if(!p)return;
-  if(!confirm(`حذف البند "${p.name}"؟`))return;
-  products=products.filter(x=>String(x.id)!==String(id));
-  cart=cart.filter(x=>String(x.id)!==String(id));
-  saveProducts();saveCart();renderItems();renderItemsSheet();updateCart();
-  toast('🗑️ تم حذف البند');
 }
 
 function renderItemUnitChips(selected = '') {
@@ -1525,7 +1482,7 @@ function openItemModal(){
   hideItemNameSuggestions();
   document.getElementById('itemModal').classList.add('active');
 }
-function closeItemModal(){hideItemNameSuggestions();document.getElementById('itemModal').classList.remove('active');if(sheetReturnAfterItem){sheetReturnAfterItem=false;openItemsSheet()}}
+function closeItemModal(){hideItemNameSuggestions();document.getElementById('itemModal').classList.remove('active');}
 function editItem(id){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('التعديل متاح للمدير فقط',true);
   const p=products.find(x=>x.id===id);if(!p)return;
@@ -1861,6 +1818,7 @@ function closeImportModal(){document.getElementById('importModal').classList.rem
 function handleImportFile(event){
   const file=event.target.files[0];if(!file)return;
   const fname=file.name.toLowerCase();
+  if(/\.(xlsx|xls|xlsm)$/.test(fname)||/spreadsheetml|ms-excel/.test(file.type||'')){handleExcelImport(file);return}
   const reader=new FileReader();
   reader.onload=function(e){
     const text=e.target.result;
@@ -1999,6 +1957,124 @@ function exportTXT(){
   URL.revokeObjectURL(url);toast('✅ تم تصدير TXT');
 }
 
+/* ====== Excel (xlsx) ====== */
+const XLSX_CDN='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const EXCEL_HEADERS=['الاسم','الوحدة','السعر','الخصم','التصنيف','الإيموجي','الوصف'];
+function xlsxReady(){try{return typeof XLSX!=='undefined'&&!!XLSX.utils}catch(e){return false}}
+function ensureXlsx(cb){
+  if(xlsxReady())return cb(true);
+  const s=document.createElement('script');
+  s.src=XLSX_CDN;s.async=true;
+  s.onload=()=>cb(xlsxReady());
+  s.onerror=()=>cb(false);
+  document.head.appendChild(s);
+}
+function xlsxMissing(){toast('❌ قارئ ملفات Excel مش متحمّل. اتأكد من اتصال النت وحدّث الصفحة وجرب تاني.',true)}
+function xlNorm(v){
+  return String(v==null?'':v).replace(/[\u064B-\u0652\u0640\u200C\u200D]/g,'')
+    .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه')
+    .replace(/[%٪]/g,'').replace(/[\s\u00A0:：._\-()\/\\،,]/g,'')
+    .toLowerCase();
+}
+const XL_ALIASES={
+  name:['الاسم','اسم','اسم البند','اسم المنتج','المنتج','البند','name','product','product name','item','item name','title'],
+  unit:['الوحدة','وحدة','القياس','unit','uom','measure'],
+  price:['السعر','سعر','سعر البيع','price','amount','unit price','cost'],
+  discount:['الخصم','خصم','نسبة الخصم','discount','disc','off'],
+  cat:['التصنيف','تصنيف','الفئة','فئة','category','cat','group'],
+  emoji:['الإيموجي','ايموجي','إيموجي','الرمز','رمز','emoji','icon'],
+  desc:['الوصف','وصف','التفاصيل','تفاصيل','description','desc','details','notes','ملاحظات']
+};
+let XL_HEADER_MAP=null;
+function xlHeaderMap(){
+  if(XL_HEADER_MAP)return XL_HEADER_MAP;
+  const m={};
+  Object.keys(XL_ALIASES).forEach(k=>{XL_ALIASES[k].forEach(a=>{m[xlNorm(a)]=k})});
+  XL_HEADER_MAP=m;return m;
+}
+function xlNum(v){
+  if(v===null||v===undefined||v==='')return NaN;
+  if(typeof v==='number')return isFinite(v)?v:NaN;
+  const t=String(v).trim()
+    .replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/[,\u066C\s\u00A0]/g,'')
+    .replace(/[^\d.\-]/g,'');
+  if(t===''||t==='-')return NaN;
+  const n=parseFloat(t);
+  return isFinite(n)?n:NaN;
+}
+function xlRowsToItems(rows){
+  const map=xlHeaderMap();
+  const clean=(rows||[]).filter(r=>Array.isArray(r)&&r.some(c=>String(c==null?'':c).trim()!==''));
+  if(!clean.length)return [];
+  const header=clean[0],idx={};
+  header.forEach((c,i)=>{const k=map[xlNorm(c)];if(k&&idx[k]===undefined)idx[k]=i});
+  const hasHeader=idx.name!==undefined||Object.keys(idx).length>=2;
+  const cols=hasHeader?idx:{name:0,unit:1,price:2,discount:3,cat:4,emoji:5,desc:6};
+  const body=hasHeader?clean.slice(1):clean;
+  const out=[];
+  body.forEach(r=>{
+    const cell=k=>{const i=cols[k];return (i===undefined||r[i]===undefined||r[i]===null)?'':String(r[i]).trim()};
+    const name=cell('name');
+    const price=xlNum(cols.price===undefined?undefined:r[cols.price]);
+    let discount=xlNum(cols.discount===undefined?undefined:r[cols.discount]);
+    if(!isFinite(discount))discount=0;
+    if(!name&&isNaN(price))return;
+    out.push({name:name,unit:cell('unit'),price:price,discount:discount,cat:cell('cat'),emoji:cell('emoji'),desc:cell('desc')});
+  });
+  return out;
+}
+function handleExcelImport(file){
+  ensureXlsx(function(ok){
+    if(!ok){
+      document.getElementById('importPreview').innerHTML='';
+      showImportError('❌ قارئ ملفات Excel مش متحمّل. اتأكد من اتصال النت وحدّث الصفحة وجرب تاني.');
+      xlsxMissing();return;
+    }
+    const reader=new FileReader();
+    reader.onload=function(e){
+      try{
+        const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+        const sheetName=wb&&wb.SheetNames&&wb.SheetNames[0];
+        if(!sheetName){document.getElementById('importPreview').innerHTML='';return showImportError('❌ ملف Excel فاضي')}
+        const rows=XLSX.utils.sheet_to_json(wb.Sheets[sheetName],{header:1,blankrows:false,defval:'',raw:true});
+        const items=xlRowsToItems(rows);
+        if(!items.length){document.getElementById('importPreview').innerHTML='';return showImportError('❌ لا بنود في ملف Excel')}
+        showImportPreview(items,'📊 Excel');
+      }catch(err){
+        document.getElementById('importPreview').innerHTML='';
+        showImportError('❌ ملف Excel غير صالح: '+esc(err&&err.message?err.message:'خطأ'));
+      }
+    };
+    reader.onerror=function(){document.getElementById('importPreview').innerHTML='';showImportError('❌ تعذر قراءة الملف')};
+    reader.readAsArrayBuffer(file);
+  });
+}
+function exportExcel(){
+  ensureXlsx(function(ok){
+    if(!ok){xlsxMissing();return}
+    try{
+      const rows=[EXCEL_HEADERS.slice()];
+      products.forEach(p=>{
+        rows.push([p.name||'',p.unit||'',Number(p.price)||0,Number(p.discount)||0,p.cat||'',p.emoji||'',p.desc||'']);
+      });
+      const ws=XLSX.utils.aoa_to_sheet(rows);
+      ws['!cols']=[{wch:30},{wch:10},{wch:10},{wch:8},{wch:16},{wch:8},{wch:34}];
+      const wb=XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb,ws,'البنود');
+      try{wb.Workbook={Views:[{RTL:true}]}}catch(e){}
+      const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+      const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;a.download=`بنود_${new Date().toISOString().slice(0,10)}.xlsx`;
+      document.body.appendChild(a);a.click();document.body.removeChild(a);
+      URL.revokeObjectURL(url);toast('✅ تم تصدير Excel');
+    }catch(err){toast('❌ تعذر إنشاء ملف Excel: '+(err&&err.message?err.message:'خطأ'),true)}
+  });
+}
+
 function renderCustomers(){
   const list=document.getElementById('customersList');
   const grandSubtotal=getGrandSubtotal();
@@ -2067,8 +2143,8 @@ async function loadRegisteredCustomersInManage(){
     registeredCustomers.forEach(c=>{
       const t=getRegisteredTotals(c),ordersHtml=c.orders.map(o=>{
         const items=registeredOrderItems(o),lines=items.map((it,i)=>{
-          const q=Number(it.quantity??it.qty)||0,price=Number(it.effectivePrice)||Number(it.unitPrice)||0,lt=Number(it.lineTotal)||(q*price);
-          return `<div class="cust-item"><div class="item-emoji" style="font-size:22px">${it.emoji||'📦'}</div><div class="cust-item-info"><h4>${esc(it.name||'بند')}</h4><p>${it.unit?esc(it.unit)+' • ':''}${price.toFixed(2)} × ${formatQty(q)} = <strong style="color:#27ae60">${lt.toFixed(2)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span style="font-weight:bold">${formatQty(q)}</span></div></div>`;
+          const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,lt=values.lineTotal,product=values.product;
+          return `<div class="cust-item"><div class="item-emoji" style="font-size:22px">${esc((product&&product.emoji)||it.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${(product&&product.unit)||it.unit?esc((product&&product.unit)||it.unit)+' • ':''}${price.toFixed(2)} × ${formatQty(q)} = <strong style="color:#27ae60">${lt.toFixed(2)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span style="font-weight:bold">${formatQty(q)}</span></div></div>`;
         }).join('');
         return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">🧾 طلب رقم: ${esc(o.orderId)}</h3><b>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${formatRegisteredOrderDate(o.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-primary" style="margin:0;flex:1" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب وإضافة بنود</button><button type="button" class="btn-delete" style="padding:9px 12px;border:0;border-radius:8px" onclick="deleteRegisteredCustomerOrder('${c.uid}','${o._firebaseKey}')">🗑️ حذف الطلب</button></div></div>`;
       }).join('');
@@ -2105,14 +2181,12 @@ function exportRegisteredCustomerPDF(uid){
   if(!c||!Array.isArray(c.orders)||!c.orders.length)return toast('لا توجد طلبات لهذا العميل لإنشاء كشف الحساب',true);
   const t=getRegisteredTotals(c),netStatus=getNetStatus(t.net);
   const itemsRows=(c.orders||[]).flatMap(o=>registeredOrderItems(o).map(item=>{
-    const quantity=Number(item.quantity??item.qty)||0;
-    const effective=Number(item.effectivePrice)||Number(item.unitPrice)||0;
-    const discount=Number(item.discount)||0;
-    const price=Number(item.price)|| (discount<100?effective/(1-discount/100):effective);
-    const unit=item.unit||'';
-    const lineTotal=Number(item.lineTotal)||(effective*quantity);
+    const values=getRegisteredItemCurrentValues(item);
+    const quantity=values.quantity,effective=values.effectivePrice,discount=values.discount;
+    const price=values.unitPrice,unit=(values.product&&values.product.unit)||item.unit||'';
+    const lineTotal=values.lineTotal;
     const orderLabel=`طلب رقم ${esc(o.orderId||o._firebaseKey||'')}`;
-    return `<tr><td>${esc(item.name||'بند')}<div style="font-size:10px;color:#999;font-weight:normal">${orderLabel}</div></td><td>${unit?esc(unit):'-'}</td><td>${price.toFixed(2)}</td><td>${discount}%</td><td>${effective.toFixed(2)}</td><td>${formatQty(quantity)}</td><td>${lineTotal.toFixed(2)}</td></tr>`;
+    return `<tr><td>${esc((values.product&&values.product.name)||item.name||'بند')}<div style="font-size:10px;color:#999;font-weight:normal">${orderLabel}</div></td><td>${unit?esc(unit):'-'}</td><td>${price.toFixed(2)}</td><td>${discount}%</td><td>${effective.toFixed(2)}</td><td>${formatQty(quantity)}</td><td>${lineTotal.toFixed(2)}</td></tr>`;
   })).join('');
   const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -2177,20 +2251,20 @@ function closeRegisteredOrderEditor(){document.getElementById('registeredOrderEd
 function renderRegisteredOrderEditorItems(){
   const host=document.getElementById('registeredEditorItems');if(!host||!registeredOrderEditorState)return;
   const items=registeredOrderEditorState.items;
-  host.innerHTML=items.length?items.map((it,i)=>{const q=Number(it.quantity??it.qty)||0,price=Number(it.effectivePrice)||Number(it.unitPrice)||0,total=q*price;return `<div class="cust-item"><div class="item-emoji">${it.emoji||'📦'}</div><div class="cust-item-info"><h4>${esc(it.name||'بند')}</h4><p>${price.toFixed(2)} ${CURRENCY} × <input type="number" min="0" step="any" value="${q}" style="width:82px;padding:5px;border:1px solid #ddd;border-radius:6px" onchange="setRegisteredEditorQty(${i},this.value)"> = <b>${total.toFixed(2)} ${CURRENCY}</b></p></div><button class="icon-btn btn-delete" onclick="removeRegisteredEditorItem(${i})">🗑️</button></div>`;}).join(''):'<p class="empty">لا توجد بنود في الطلب.</p>';
-  const total=items.reduce((n,it)=>n+(Number(it.quantity??it.qty)||0)*(Number(it.effectivePrice)||Number(it.unitPrice)||0),0);const out=document.getElementById('registeredEditorTotal');if(out)out.textContent=total.toFixed(2)+' '+CURRENCY;
+  host.innerHTML=items.length?items.map((it,i)=>{const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,total=values.lineTotal,product=values.product;return `<div class="cust-item"><div class="item-emoji">${esc((product&&product.emoji)||it.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${price.toFixed(2)} ${CURRENCY} × <input type="number" min="0" step="any" value="${q}" style="width:82px;padding:5px;border:1px solid #ddd;border-radius:6px" onchange="setRegisteredEditorQty(${i},this.value)"> = <b>${total.toFixed(2)} ${CURRENCY}</b></p></div><button class="icon-btn btn-delete" onclick="removeRegisteredEditorItem(${i})">🗑️</button></div>`;}).join(''):'<p class="empty">لا توجد بنود في الطلب.</p>';
+  const total=items.reduce((n,it)=>n+getRegisteredItemCurrentValues(it).lineTotal,0);const out=document.getElementById('registeredEditorTotal');if(out)out.textContent=total.toFixed(2)+' '+CURRENCY;
 }
-function setRegisteredEditorQty(index,value){if(!registeredOrderEditorState)return;const q=Number(value);if(!Number.isFinite(q)||q<0)return toast('الكمية غير صحيحة',true);if(q===0)registeredOrderEditorState.items.splice(index,1);else{const it=registeredOrderEditorState.items[index];it.quantity=q;it.qty=q;it.lineTotal=+(q*(Number(it.effectivePrice)||Number(it.unitPrice)||0)).toFixed(2);}renderRegisteredOrderEditorItems();}
+function setRegisteredEditorQty(index,value){if(!registeredOrderEditorState)return;const q=Number(value);if(!Number.isFinite(q)||q<0)return toast('الكمية غير صحيحة',true);if(q===0)registeredOrderEditorState.items.splice(index,1);else{const it=registeredOrderEditorState.items[index],values=getRegisteredItemCurrentValues(it);it.quantity=q;it.qty=q;it.unitPrice=values.unitPrice;it.discount=values.discount;it.effectivePrice=values.effectivePrice;it.lineTotal=+(q*values.effectivePrice).toFixed(2);}renderRegisteredOrderEditorItems();}
 function removeRegisteredEditorItem(index){if(!registeredOrderEditorState)return;registeredOrderEditorState.items.splice(index,1);renderRegisteredOrderEditorItems();}
 function renderRegisteredProductPicker(){
   const host=document.getElementById('registeredProductPicker');if(!host)return;const q=(document.getElementById('registeredProductSearch')?.value||'').trim().toLocaleLowerCase('ar'),cat=document.getElementById('registeredProductCategory')?.value||'';
   const list=products.filter(p=>(!cat||p.cat===cat)&&(!q||String(p.name||'').toLocaleLowerCase('ar').includes(q)));
-  host.innerHTML=list.length?list.map(p=>`<div class="cust-item"><div class="item-emoji">${p.emoji||'📦'}</div><div class="cust-item-info"><h4>${esc(p.name)}</h4><p>${esc(p.cat||'بدون تصنيف')} • ${effPrice(p).toFixed(2)} ${CURRENCY}/${esc(p.unit||'')}</p></div><button type="button" class="btn-primary" style="width:auto;padding:7px 10px" onclick="addProductToRegisteredOrder('${String(p.id).replace(/'/g,"\'")}')">➕ إضافة</button></div>`).join(''):'<p class="empty">لا توجد منتجات مطابقة للبحث أو التصنيف.</p>';
+  host.innerHTML=list.length?list.map(p=>`<div class="cust-item"><div class="item-emoji">${esc(p.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc(p.name)}</h4><p>${esc(p.cat||'بدون تصنيف')} • ${effPrice(p).toFixed(2)} ${CURRENCY}/${esc(p.unit||'')}</p></div><button type="button" class="btn-primary" style="width:auto;padding:7px 10px" onclick="addProductToRegisteredOrder('${String(p.id).replace(/'/g,"\'")}')">➕ إضافة</button></div>`).join(''):'<p class="empty">لا توجد منتجات مطابقة للبحث أو التصنيف.</p>';
 }
-function addProductToRegisteredOrder(productId){if(!registeredOrderEditorState)return;const p=products.find(x=>String(x.id)===String(productId));if(!p)return;const qRaw=prompt('الكمية المطلوبة (يمكن إدخال 0.5 أو 1.25):','1');if(qRaw===null)return;const q=Number(qRaw);if(!Number.isFinite(q)||q<=0)return toast('الكمية غير صحيحة',true);const price=effPrice(p);const existing=registeredOrderEditorState.items.find(x=>String(x.productId)===String(p.id));if(existing){const next=Number((existing.quantity??existing.qty)||0)+q;existing.quantity=next;existing.qty=next;existing.lineTotal=+(next*(Number(existing.effectivePrice)||price)).toFixed(2);}else registeredOrderEditorState.items.push({productId:p.id,name:p.name,unit:p.unit||'',emoji:p.emoji||'📦',quantity:q,qty:q,unitPrice:Number(p.price)||0,effectivePrice:price,discount:Number(p.discount)||0,lineTotal:+(price*q).toFixed(2)});renderRegisteredOrderEditorItems();toast('تمت إضافة البند إلى الطلب');}
+function addProductToRegisteredOrder(productId){if(!registeredOrderEditorState)return;const p=products.find(x=>String(x.id)===String(productId));if(!p)return;const qRaw=prompt('الكمية المطلوبة (يمكن إدخال 0.5 أو 1.25):','1');if(qRaw===null)return;const q=Number(qRaw);if(!Number.isFinite(q)||q<=0)return toast('الكمية غير صحيحة',true);const price=effPrice(p);const existing=registeredOrderEditorState.items.find(x=>String(x.productId)===String(p.id));if(existing){const next=Number((existing.quantity??existing.qty)||0)+q;existing.name=p.name;existing.unit=p.unit||'';existing.unitPrice=Number(p.price)||0;existing.discount=Number(p.discount)||0;existing.effectivePrice=price;existing.quantity=next;existing.qty=next;existing.lineTotal=+(next*price).toFixed(2);}else registeredOrderEditorState.items.push({productId:p.id,name:p.name,unit:p.unit||'',emoji:p.emoji||'📦',quantity:q,qty:q,unitPrice:Number(p.price)||0,effectivePrice:price,discount:Number(p.discount)||0,lineTotal:+(price*q).toFixed(2)});renderRegisteredOrderEditorItems();toast('تمت إضافة البند إلى الطلب');}
 async function saveRegisteredOrderEditor(){
   if(!registeredOrderEditorState||!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('غير مصرح بالحفظ',true);
-  const state=registeredOrderEditorState,items=state.items.map(it=>{const q=Number(it.quantity??it.qty)||0,price=Number(it.effectivePrice)||Number(it.unitPrice)||0;return {...it,quantity:q,qty:q,lineTotal:+(q*price).toFixed(2)};});
+  const state=registeredOrderEditorState,items=state.items.map(it=>{const q=Number(it.quantity??it.qty)||0,values=getRegisteredItemCurrentValues(it);return {...it,quantity:q,qty:q,unitPrice:values.unitPrice,discount:values.discount,effectivePrice:values.effectivePrice,lineTotal:+(q*values.effectivePrice).toFixed(2)};});
   const total=items.reduce((n,it)=>n+(Number(it.lineTotal)||0),0);
   try{await cloudDb.ref('orders/'+state.uid+'/'+state.orderKey).update({items,total,itemCount:items.length,updatedAt:Date.now()});const customer=registeredCustomers.find(c=>c.uid===state.uid),order=customer&&customer.orders.find(o=>o._firebaseKey===state.orderKey);if(order){order.items=items;order.total=total;order.itemCount=items.length;}closeRegisteredOrderEditor();renderCustomers();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();await loadRegisteredCustomersInManage();toast('تم حفظ الطلب وإعادة حساب الإجمالي');}
   catch(e){console.error(e);toast('تعذر حفظ التعديل. تحقق من صلاحية المدير للكتابة في orders.',true);}
@@ -2307,7 +2381,7 @@ function filterAddProdOptions(){
     return;
   }
   sel.innerHTML = filtered.map(p =>
-    `<option value="${p.id}">${p.emoji||'📦'} ${esc(p.name)}${p.unit?' ('+esc(p.unit)+')':''} — ${effPrice(p)} ${CURRENCY}</option>`
+    `<option value="${p.id}">${esc(p.emoji||'📦')} ${esc(p.name)}${p.unit?' ('+esc(p.unit)+')':''} — ${effPrice(p)} ${CURRENCY}</option>`
   ).join('');
   updateAddProdQtyInput();
 }
@@ -2384,7 +2458,7 @@ function confirmAddProductToCustomer(){
 
 function addItemToCustomer(customer, product, qty){
   const roundedQty = +parseFloat(qty).toFixed(2);
-  const existing = customer.items.find(i => i.productId === product.id);
+  const existing = customer.items.find(i => String(i.productId) === String(product.id));
   if (existing) {
     existing.qty = +((existing.qty || 0) + roundedQty).toFixed(2);
   } else {
@@ -2404,7 +2478,7 @@ function addItemToCustomer(customer, product, qty){
 function editCustomerItemQty(productId) {
   const c = customers.find(x => x.id === currentCustomerId);
   if (!c) return;
-  const item = c.items.find(i => i.productId === productId);
+  const item = c.items.find(i => String(i.productId) === String(productId));
   if (!item) return;
   
   const product = products.find(p => p.id === productId);
@@ -2443,7 +2517,7 @@ function editCustomerItemQty(productId) {
 function changeCustomerItemQty(productId, delta){
   const c = customers.find(x => x.id === currentCustomerId);
   if (!c) return;
-  const item = c.items.find(i => i.productId === productId);
+  const item = c.items.find(i => String(i.productId) === String(productId));
   if (!item) return;
   
   const product = products.find(p => p.id === productId);
@@ -2453,7 +2527,7 @@ function changeCustomerItemQty(productId, delta){
   item.qty = +((item.qty || 0) + (delta * step)).toFixed(2);
   
   if (item.qty <= 0.001) {
-    c.items = c.items.filter(i => i.productId !== productId);
+    c.items = c.items.filter(i => String(i.productId) !== String(productId));
   }
   saveCustomers();
   renderCustomerSummary();
@@ -2479,7 +2553,7 @@ function renderCustomerSummary(){
   const t=getCustomerTotals(c,grandSubtotal);
   const netStatus = getNetStatus(t.net);
   const itemsHtml=c.items.map(item=>{
-    const product=products.find(p=>p.id===item.productId);
+    const product=getCurrentProductForCustomerItem(item);
     const name=product?product.name:item.nameSnapshot;
     const price=product?product.price:item.priceSnapshot;
     const discount=product?(product.discount||0):(item.discountSnapshot||0);
@@ -2489,7 +2563,7 @@ function renderCustomerSummary(){
     const effective=price*(1-discount/100);
     const isWeight = isWeightUnit(unit);
     return `<div class="cust-item">
-      <div class="item-emoji" style="font-size:22px">${emoji||'📦'}</div>
+      <div class="item-emoji" style="font-size:22px">${esc(emoji||'📦')}</div>
       <div class="cust-item-info">
         <h4>${esc(name)} ${isDeleted?'<span style="color:#e74c3c;font-size:10px">(محذوف)</span>':''}</h4>
         <p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${discount>0?`<s style="color:#bbb">${price}</s> `:''}${effective.toFixed(2)} × ${formatQty(item.qty)} = <strong style="color:#27ae60">${(effective*item.qty).toFixed(2)}</strong></p>
@@ -2543,7 +2617,7 @@ function exportCustomerPDF(){
   const t=getCustomerTotals(c,grandSubtotal);
   const netStatus = getNetStatus(t.net);
   const itemsRows=c.items.map(item=>{
-    const product=products.find(p=>p.id===item.productId);
+    const product=getCurrentProductForCustomerItem(item);
     const name=product?product.name:item.nameSnapshot;
     const price=product?product.price:item.priceSnapshot;
     const discount=product?(product.discount||0):(item.discountSnapshot||0);
@@ -2748,13 +2822,13 @@ function updateCart(){
   count.textContent=cart.reduce((s,i)=>s+i.qty,0);
   if(cart.length===0){items.innerHTML='<div class="empty">السلة فارغة</div>';totalEl.textContent='0 '+CURRENCY;renderHomeSummary();return}
   items.innerHTML=cart.map((i,index)=>{
-    const d=parseFloat(i.discount)||0;
-    const fp=effPrice(i);
+    const current=getCurrentCartProduct(i),d=parseFloat(current.discount)||0;
+    const fp=effPrice(current);
     return `<div class="cart-item">
       <div class="cart-item-info">
-        <h4>${i.emoji||'📦'} ${esc(i.name)}</h4>
+        <h4>${esc(current.emoji||i.emoji||'📦')} ${esc(current.name||i.name)}</h4>
         <small style="color:#777">👤 ${esc(i.personName||'طلب عام')}</small>
-        <span>${i.unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 5px;border-radius:10px;font-size:9px">${esc(i.unit)}</span> `:''}${d>0?`<s style="color:#bbb;font-size:10px">${i.price}</s> `:''}${fp} × ${formatQty(i.qty)} = <strong>${(fp*i.qty).toFixed(2)}</strong></span>
+        <span>${(current.unit||i.unit)?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 5px;border-radius:10px;font-size:9px">${esc(current.unit||i.unit)}</span> `:''}${d>0?`<s style="color:#bbb;font-size:10px">${current.price}</s> `:''}${fp} × ${formatQty(i.qty)} = <strong>${(fp*i.qty).toFixed(2)}</strong></span>
       </div>
       <div class="qty-controls">
         <button onclick="changeQty(${index},-1)">−</button>
@@ -2763,7 +2837,7 @@ function updateCart(){
       </div>
     </div>`;
   }).join('');
-  totalEl.textContent=cart.reduce((s,i)=>s+effPrice(i)*i.qty,0).toFixed(2)+' '+CURRENCY;
+  totalEl.textContent=cart.reduce((s,i)=>s+effPrice(getCurrentCartProduct(i))*i.qty,0).toFixed(2)+' '+CURRENCY;
   renderHomeSummary();
 }
 function toggleCart(){
@@ -2771,7 +2845,7 @@ function toggleCart(){
   document.getElementById('overlay').classList.toggle('active');
 }
 function openCustomerPeopleSummary(){loadCustomerPeopleSummary();}
-function renderCustomerPeopleSummaryLocal(){const host=document.getElementById('customerPeopleSummaryContent');if(!host)return;const pending=[...peopleOrderDraft.map(x=>({...x,source:'مسودة'})),...cart.map(x=>({personName:x.personName||'طلب عام',product:{id:x.id,name:x.name,price:x.price,discount:x.discount,unit:x.unit},qty:Number(x.qty)||0,source:'في السلة'}))];if(!pending.length)return;const groups={};pending.forEach(x=>{const n=x.personName||'طلب عام';(groups[n]||(groups[n]=[])).push(x)});const html=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'ar')).map(n=>{const lines=groups[n];const total=lines.reduce((a,x)=>a+effPrice(x.product)*x.qty,0);return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(n)}</strong>${lines.map(x=>`<div class="person-order-line"><span>${esc(x.product.name)} × ${formatQty(x.qty)} <small style="color:#888">(${x.source})</small></span><b>${(effPrice(x.product)*x.qty).toFixed(2)} ${CURRENCY}</b></div>`).join('')}<div style="text-align:left;font-weight:bold">إجمالي الطلبات الحالية: ${total.toFixed(2)} ${CURRENCY}</div></div>`}).join('');host.insertAdjacentHTML('afterbegin',`<h3 style="margin:8px 0">الطلبات الحالية والمسودات (تظل محفوظة حتى بعد إضافتها للسلة)</h3>${html}`);}
+function renderCustomerPeopleSummaryLocal(){const host=document.getElementById('customerPeopleSummaryContent');if(!host)return;const pending=[...peopleOrderDraft.map(x=>({...x,source:'مسودة'})),...cart.map(x=>({personName:x.personName||'طلب عام',product:{id:x.id,name:x.name,price:x.price,discount:x.discount,unit:x.unit},qty:Number(x.qty)||0,source:'في السلة'}))];if(!pending.length)return;const groups={};pending.forEach(x=>{const n=x.personName||'طلب عام';(groups[n]||(groups[n]=[])).push(x)});const html=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'ar')).map(n=>{const lines=groups[n];const total=lines.reduce((a,x)=>a+effPrice(getCurrentCartProduct(x.product))*x.qty,0);return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(n)}</strong>${lines.map(x=>{const product=getCurrentCartProduct(x.product),price=effPrice(product);return `<div class="person-order-line"><span>${esc(product.name||x.product.name)} × ${formatQty(x.qty)} <small style="color:#888">(${x.source})</small></span><b>${(price*x.qty).toFixed(2)} ${CURRENCY}</b></div>`}).join('')}<div style="text-align:left;font-weight:bold">إجمالي الطلبات الحالية: ${total.toFixed(2)} ${CURRENCY}</div></div>`}).join('');host.insertAdjacentHTML('afterbegin',`<h3 style="margin:8px 0">الطلبات الحالية والمسودات (تظل محفوظة حتى بعد إضافتها للسلة)</h3>${html}`);}
 async function loadCustomerPeopleSummary(){
   const user=cloudAuth&&cloudAuth.currentUser;
   const section=document.getElementById('customerPeopleSummary');
@@ -2791,13 +2865,14 @@ async function loadCustomerPeopleSummary(){
     orders.forEach(order=>{
       const paid=String(order.paymentStatus||'unpaid').toLowerCase()==='paid';
       const orderDate=order.createdAt?new Date(Number(order.createdAt)).toLocaleString('ar-EG'):'تاريخ غير متاح';
-      (Array.isArray(order.items)?order.items:[]).forEach(item=>{
+      registeredOrderItems(order).forEach(item=>{
         const name=String(item.personName||'طلب عام').trim()||'طلب عام';
-        const lineTotal=Number(item.lineTotal)||0;
+        const currentValues=getRegisteredItemCurrentValues(item);
+        const lineTotal=currentValues.lineTotal;
         if(!people[name])people[name]={lines:[],total:0,unpaid:0,paid:0,quantity:0};
         const person=people[name];
-        person.lines.push({name:String(item.name||'بند غير معروف'),quantity:Number(item.quantity)||0,lineTotal,unit:String(item.unit||''),orderDate,orderId:order.orderId});
-        person.total+=lineTotal;person.quantity+=Number(item.quantity)||0;
+        person.lines.push({name:String((currentValues.product&&currentValues.product.name)||item.name||'بند غير معروف'),quantity:currentValues.quantity,lineTotal,unit:String((currentValues.product&&currentValues.product.unit)||item.unit||''),orderDate,orderId:order.orderId});
+        person.total+=lineTotal;person.quantity+=currentValues.quantity;
         if(paid)person.paid+=lineTotal;else person.unpaid+=lineTotal;
         allTotal+=lineTotal;if(paid)allPaid+=lineTotal;else allUnpaid+=lineTotal;
       });
@@ -2827,18 +2902,21 @@ async function checkout(){
     return toast('سجّل الدخول واتصل بقاعدة البيانات قبل تأكيد الشراء.',true);
   }
   if(user.uid!==cloudUid)return toast('تعذر التحقق من حسابك. أعد تسجيل الدخول.',true);
-  const items=cart.map(i=>({
-    productId:i.id,
-    personName:String(i.personName||'طلب عام'),
-    name:String(i.name||''),
-    unit:String(i.unit||''),
-    emoji:String(i.emoji||'📦'),
-    quantity:Number(i.qty)||0,
-    unitPrice:Number(i.price)||0,
-    discount:Number(i.discount)||0,
-    effectivePrice:Number(effPrice(i))||0,
-    lineTotal:Number((effPrice(i)*i.qty).toFixed(2))
-  }));
+  const items=cart.map(i=>{
+    const current=getCurrentCartProduct(i),quantity=Number(i.qty)||0,effective=effPrice(current);
+    return {
+      productId:i.id,
+      personName:String(i.personName||'طلب عام'),
+      name:String(current.name||i.name||''),
+      unit:String(current.unit||i.unit||''),
+      emoji:String(current.emoji||i.emoji||'📦'),
+      quantity,
+      unitPrice:Number(current.price)||0,
+      discount:Number(current.discount)||0,
+      effectivePrice:Number(effective)||0,
+      lineTotal:Number((effective*quantity).toFixed(2))
+    };
+  });
   const total=Number(items.reduce((sum,i)=>sum+i.lineTotal,0).toFixed(2));
   const quantity=items.reduce((sum,i)=>sum+i.quantity,0);
   if(!items.length||items.some(i=>!i.name||i.quantity<=0||!Number.isFinite(i.lineTotal)))
@@ -2865,7 +2943,7 @@ async function checkout(){
     document.getElementById('cartSidebar').classList.remove('open');
     document.getElementById('overlay').classList.remove('active');
     toast('تم تسجيل طلبك بنجاح. لا يوجد دفع إلكتروني مطلوب.',false);
-    alert(`✅ تم تسجيل طلبك بنجاح\n\nرقم الطلب: ${orderRef.key}\nعدد الوحدات: ${quantity}\nالإجمالي المستحق: ${total.toFixed(2)} ${CURRENCY}\n\nحالة الدفع: غير مدفوع`);
+    showOrderSuccess(orderRef.key,quantity,total);
   }catch(e){
     toast('تعذر حفظ الطلب. لم يتم تفريغ السلة؛ تحقق من قواعد Firebase والاتصال.',true);
   }finally{
@@ -3057,6 +3135,7 @@ async function loadCloudForUser(user){
       await cloudDb.ref('mystore/'+user.uid).update({cart:[],customers:[],updatedAt:Date.now()});
     }
     cloudReady=true;hadCloudUser=true;
+    if(isAdmin)syncRegisteredOrderPricesInCloud();
     document.getElementById('authGate').style.display='none';
     document.getElementById('cloudAccountBtn').style.display='block';
     applyRoleUI(user);
@@ -3211,6 +3290,7 @@ function applySiteDarkMode(enabled){
 }
 function toggleSiteDarkMode(){applySiteDarkMode(!document.body.classList.contains('dark-mode'))}
 try{applySiteDarkMode(localStorage.getItem('store-site-dark-mode')==='1')}catch(e){applySiteDarkMode(false)}
+function showOrderSuccess(orderId,quantity,total){const old=document.getElementById('orderSuccessModal');if(old)old.remove();const box=document.createElement('div');box.id='orderSuccessModal';box.className='modal-overlay active';box.innerHTML=`<div class="modal" style="max-width:380px;text-align:center"><div style="font-size:44px;margin-bottom:6px">✅</div><h2 style="margin-bottom:12px">تم تسجيل طلبك</h2><div style="text-align:right;font-size:14px;line-height:2;background:#f7f9fc;border-radius:10px;padding:12px;margin-bottom:14px"><div>رقم الطلب: <b>${esc(orderId)}</b></div><div>عدد الوحدات: <b>${formatQty(quantity)}</b></div><div>الإجمالي: <b style="color:#27ae60">${Number(total).toFixed(2)} ${CURRENCY}</b></div><div>حالة الدفع: <b>غير مدفوع</b></div></div><button type="button" class="btn-primary" style="margin:0" onclick="document.getElementById('orderSuccessModal').remove()">تم</button></div>`;document.body.appendChild(box);}
 
 </script>
 </body>
