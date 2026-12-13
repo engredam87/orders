@@ -135,6 +135,7 @@ header .header-btn span{font-size:10px;font-weight:700;line-height:1}
 .btn-stats{background:#3498db;color:white}
 .btn-delete{background:#e74c3c;color:white}
 .btn-edit-cust{background:#f39c12;color:white}
+.btn-acct-pdf{background:#5d6d7e;color:white}
 .summary-card{background:white;border-radius:12px;padding:15px;margin-bottom:15px;box-shadow:0 3px 10px rgba(0,0,0,0.08)}
 .summary-card h3{margin-bottom:12px;color:#333;font-size:16px;border-bottom:2px solid #f0f0f0;padding-bottom:8px}
 .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:15px}
@@ -679,7 +680,7 @@ body.dark-mode #__pdfModal>div:nth-child(2){background:#0d1117!important}
     </div>
   </header>
   <div class="container">
-    <button class="btn-primary" data-admin-only onclick="openAddProductToCustomer()">➕ إضافة منتج للحساب</button>
+    <button id="customerSummaryAddProductBtn" class="btn-primary" data-admin-only onclick="openAddProductToCustomer()">➕ إضافة منتج للحساب</button>
     <div id="customerSummaryContent"></div>
   </div>
 </div>
@@ -974,6 +975,7 @@ let products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||getDefaults();
 let cart=JSON.parse(localStorage.getItem(LS_CART))||[];
 let customers=JSON.parse(localStorage.getItem(LS_CUSTOMERS))||[];
 let currentCustomerId=null;
+let currentRegisteredUid=null;
 let pendingImport=null;
 let pendingFullBackup=null;
 let currentFilter='';
@@ -1108,7 +1110,7 @@ function getRegisteredTotals(customer,grandSubtotal){
   const sub=registeredCustomerSubtotal(customer),delivery=getDeliveryAmount();
   const deliveryShare=grandSubtotal>0?delivery*(sub/grandSubtotal):0;
   const total=sub+deliveryShare,deposit=parseFloat(registeredDeposits[customer.uid])||0;
-  return{sub,deliveryShare,total,deposit,net:total-deposit,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
+  let totalQty=0;(customer.orders||[]).forEach(o=>registeredOrderItems(o).forEach(i=>{totalQty+=Number(i.quantity??i.qty)||0}));return{sub,deliveryShare,total,deposit,net:total-deposit,totalQty,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
 }
 
 function showPage(id){
@@ -1174,7 +1176,9 @@ window.addEventListener('popstate',function(e){
 function showStore(){renderHomeSummary();showPage('storePage')}
 function showItems(){renderItems();showPage('itemsPage')}
 function showCustomers(){renderCustomers();showPage('customersPage');if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))loadRegisteredCustomersInManage();}
-function openCustomerSummary(id){const c=customers.find(x=>x.id===id);if(!c)return;currentCustomerId=id;document.getElementById('customerSummaryTitle').textContent=c.name;renderCustomerSummary();showPage('customerSummaryPage')}
+function openCustomerSummary(id){const c=customers.find(x=>x.id===id);if(!c)return;currentCustomerId=id;currentRegisteredUid=null;document.getElementById('customerSummaryTitle').textContent=c.name;renderCustomerSummary();showPage('customerSummaryPage')}
+function openRegisteredCustomerSummary(uid){const c=(registeredCustomers||[]).find(x=>String(x.uid)===String(uid));if(!c)return;currentCustomerId=null;currentRegisteredUid=String(uid);document.getElementById('customerSummaryTitle').textContent=c.name||'اسم غير مسجل';renderCustomerSummary();showPage('customerSummaryPage')}
+function customerSummaryOpen(){return !!(currentCustomerId||currentRegisteredUid)}
 
 let homeProductSearch='';
 let homeProductCategory='';
@@ -1437,7 +1441,7 @@ function saveDeliveryAmount(){
   if(val<0)return toast('مبلغ غير صحيح',true);
   setDeliveryAmount(val);
   closeDeliveryModal();renderCustomers();renderHomeSummary();
-  if(currentCustomerId)renderCustomerSummary();
+  if(customerSummaryOpen())renderCustomerSummary();
   toast('✅ تم الحفظ');
 }
 
@@ -2399,7 +2403,10 @@ function renderCustomers(){
     const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);
     return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
   }).join('');
-  const registeredHtml=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0).map(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net),detailsId='registered-orders-'+c.uid;return `<div class="customer-card" style="display:block;border-right:4px solid #4c78b8;margin-bottom:12px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div class="customer-info" style="flex:1;min-width:180px"><h3 style="cursor:pointer" onclick="toggleRegisteredCustomerDetails('${c.uid}')">🌐 ${esc(c.name)}</h3><p>${esc(c.email)} • ${c.orders.length} طلب • مشتريات: ${t.sub.toFixed(2)} ${CURRENCY} • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" aria-expanded="false" aria-controls="${esc(detailsId)}" onclick="toggleRegisteredCustomerDetails('${c.uid}')">📋</button><button type="button" class="btn-secondary" style="width:auto;margin:0;padding:8px 10px" onclick="loadRegisteredCustomersInManage()">🔄 تحديث</button><button type="button" class="btn-secondary" style="width:auto;margin:0;padding:8px 10px;background:#e74c3c;color:#fff" onclick="exportRegisteredCustomerPDF('${c.uid}')">📄 حفظ كشف PDF</button></div></div><div id="${esc(detailsId)}" hidden style="margin-top:10px;padding-top:10px;border-top:1px solid #dfe6f0"><div class="empty">اضغط تحديث لتحميل الطلبات.</div></div></div>`;}).join('');
+  const registeredHtml=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0).map(c=>{
+    const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net),uid=String(c.uid);
+    return `<div class="customer-card"><div class="customer-info" onclick="openRegisteredCustomerSummary('${uid}')"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${c.orders.length} طلب • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="openRegisteredCustomerSummary('${uid}')">📊</button><button type="button" class="icon-btn btn-edit-cust" data-registered-refresh onclick="loadRegisteredCustomersInManage()">🔄</button><button type="button" class="icon-btn btn-acct-pdf" onclick="exportRegisteredCustomerPDF('${uid}')">📄</button></div></div>`;
+  }).join('');
   list.innerHTML=ordinaryHtml+registeredHtml;
   const dd=document.getElementById('deliveryAmountDisplay');
   if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
@@ -2410,19 +2417,10 @@ function formatRegisteredOrderDate(value){
   return Number.isNaN(d.getTime())?'التاريخ غير متاح':d.toLocaleString('ar-EG');
 }
 
-function toggleRegisteredCustomerDetails(uid){
-  const panel=document.getElementById('registered-orders-'+uid);
-  if(!panel)return;
-  const card=panel.closest('.customer-card');
-  const button=card&&card.querySelector('button[aria-controls]');
-  panel.hidden=!panel.hidden;
-  if(button)button.setAttribute('aria-expanded',String(!panel.hidden));
-}
-
 async function loadRegisteredCustomersInManage(){
   const user=cloudAuth&&cloudAuth.currentUser;
   if(!isAdminAccount(user))return;if(!cloudDb){toast('قاعدة البيانات غير متصلة حالياً.',true);return;}
-  const refreshButtons=document.querySelectorAll('#customersList .customer-card button[aria-controls]');
+  const refreshButtons=document.querySelectorAll('#customersList .customer-card button[data-registered-refresh]');
   refreshButtons.forEach(b=>{const label=b.textContent;b.disabled=true;b.textContent='⏳';b.dataset.oldLabel=label;});
   try{
     const [profilesSnap,storesSnap,ordersSnap,depositsSnap]=await Promise.all([cloudDb.ref('users').once('value'),cloudDb.ref('mystore').once('value'),cloudDb.ref('orders').once('value'),cloudDb.ref('deposits').once('value').catch(err=>{console.warn('تعذر قراءة deposits:',err);return {val:()=>({})};})]);
@@ -2433,19 +2431,8 @@ async function loadRegisteredCustomersInManage(){
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
       const latest=orders[0]||{};return{uid,name:profile.name||profile.displayName||store.name||latest.customerName||'اسم غير مسجل',email:profile.email||store.email||latest.customerEmail||'البريد غير متاح',phone:profile.phone||store.phone||latest.customerPhone||'',orders};
     }).filter(c=>c.orders.length>0).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
-    const detailsByUid={};
-    registeredCustomers.forEach(c=>{
-      const t=getRegisteredTotals(c),ordersHtml=c.orders.map(o=>{
-        const items=registeredOrderItems(o),lines=items.map((it,i)=>{
-          const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,lt=values.lineTotal,product=values.product;
-          return `<div class="cust-item"><div class="item-emoji" style="font-size:22px">${esc((product&&product.emoji)||it.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${(product&&product.unit)||it.unit?esc((product&&product.unit)||it.unit)+' • ':''}${price.toFixed(2)} × ${formatQty(q)} = <strong style="color:#27ae60">${lt.toFixed(2)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span style="font-weight:bold">${formatQty(q)}</span></div></div>`;
-        }).join('');
-        return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0">🧾 طلب رقم: ${esc(o.orderId)}</h3><b>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${formatRegisteredOrderDate(o.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-primary" style="margin:0;flex:1" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب وإضافة بنود</button><button type="button" class="btn-delete" style="padding:9px 12px;border:0;border-radius:8px" onclick="deleteRegisteredCustomerOrder('${c.uid}','${o._firebaseKey}')">🗑️ حذف الطلب</button></div></div>`;
-      }).join('');
-      detailsByUid[c.uid]=`<div style="font-size:12px;font-weight:bold;color:#16845d;margin:8px 0">مشتريات: ${t.sub.toFixed(2)} ${CURRENCY} • مقدم: ${t.deposit.toFixed(2)} ${CURRENCY}</div>${ordersHtml}`;
-    });
     renderCustomers();
-    Object.keys(detailsByUid).forEach(uid=>{const panel=document.getElementById('registered-orders-'+uid);if(panel)panel.innerHTML=detailsByUid[uid];});
+    if(customerSummaryOpen())renderCustomerSummary();
     renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
   }catch(error){console.error('loadRegisteredCustomersInManage failed:',error);const detail=error&&error.code?String(error.code):'';toast('تعذر تحديث طلبات العملاء المسجلين. تأكد من صلاحيات Firebase.'+(detail?' ('+detail+')':''),true);}
   finally{document.querySelectorAll('#customersList .customer-card button[data-old-label]').forEach(b=>{b.disabled=false;b.textContent=b.dataset.oldLabel||'📋';delete b.dataset.oldLabel;});}
@@ -2460,6 +2447,7 @@ async function deleteRegisteredCustomerOrder(uid,orderKey){
     await cloudDb.ref('orders/'+uid+'/'+orderKey).remove();
     if(customer)customer.orders=customer.orders.filter(o=>String(o._firebaseKey)!==String(orderKey));
     registeredCustomers=registeredCustomers.filter(c=>c.orders&&c.orders.length>0);
+    if(currentRegisteredUid&&!registeredCustomers.some(c=>String(c.uid)===String(currentRegisteredUid))){currentRegisteredUid=null;showCustomers();}
     renderCustomers();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
     await loadRegisteredCustomersInManage();
     toast('تم حذف الطلب وتحديث الإجماليات');
@@ -2840,6 +2828,9 @@ function resetCustomerTab(){
 }
 
 function renderCustomerSummary(){
+  if(currentRegisteredUid){renderRegisteredCustomerSummary();return;}
+  const addBtn=document.getElementById('customerSummaryAddProductBtn');
+  if(addBtn)addBtn.style.display='';
   const c=customers.find(x=>x.id===currentCustomerId);
   if(!c)return;
   document.getElementById('customerSummaryTitle').textContent=c.name;
@@ -2902,6 +2893,54 @@ function renderCustomerSummary(){
       ${c.items.length===0?'<p style="text-align:center;color:#999;padding:20px">لا توجد منتجات</p>':itemsHtml}
     </div>
     ${c.items.length>0?'<button class="btn-primary btn-danger" onclick="resetCustomerTab()">🔄 تصفير الحساب</button>':''}`;
+}
+
+function renderRegisteredCustomerSummary(){
+  const c=(registeredCustomers||[]).find(x=>String(x.uid)===String(currentRegisteredUid));
+  if(!c)return;
+  document.getElementById('customerSummaryTitle').textContent=c.name||'اسم غير مسجل';
+  const addBtn=document.getElementById('customerSummaryAddProductBtn');
+  if(addBtn)addBtn.style.display='none';
+  const t=getRegisteredTotals(c,getGrandSubtotal());
+  const netStatus=getNetStatus(t.net);
+  const ordersHtml=c.orders.map(o=>{
+    const lines=registeredOrderItems(o).map(it=>{
+      const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,lt=values.lineTotal,product=values.product,unit=(product&&product.unit)||it.unit||'';
+      return `<div class="cust-item"><div class="item-emoji" style="font-size:22px">${esc((product&&product.emoji)||it.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${price.toFixed(2)} × ${formatQty(q)} = <strong style="color:#27ae60">${lt.toFixed(2)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span>${formatQty(q)}</span></div></div>`;
+    }).join('');
+    return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;border:0;padding:0">🧾 طلب رقم: ${esc(o.orderId)}</h3><b>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${formatRegisteredOrderDate(o.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-primary" style="margin:0;flex:1" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب وإضافة بنود</button><button type="button" class="btn-delete" style="padding:9px 12px;border:0;border-radius:8px" onclick="deleteRegisteredCustomerOrder('${c.uid}','${o._firebaseKey}')">🗑️ حذف الطلب</button></div></div>`;
+  }).join('');
+  document.getElementById('customerSummaryContent').innerHTML=`
+    <div class="summary-card">
+      <h3>👤 ${esc(c.name||'اسم غير مسجل')}</h3>
+      ${c.phone?`<p style="color:#777;font-size:14px">📱 ${esc(c.phone)}</p>`:'<p style="color:#bbb;font-size:13px">لا يوجد رقم جوال</p>'}
+      ${c.email?`<p style="color:#777;font-size:14px">📧 ${esc(c.email)}</p>`:''}
+    </div>
+    <div class="stats-grid">
+      <div class="stat-box blue"><div class="val">${t.itemsCount}</div><div class="lbl">عدد البنود</div></div>
+      <div class="stat-box orange"><div class="val">${formatQty(t.totalQty)}</div><div class="lbl">إجمالي الكميات</div></div>
+      <div class="stat-box ${netStatus.boxClass}" style="grid-column:1/-1">
+        <div class="val">${netStatus.abs.toFixed(2)} ${CURRENCY}</div>
+        <div class="lbl">الصافي (${netStatus.label})</div>
+      </div>
+    </div>
+    <div class="summary-card">
+      <h3>💰 تفاصيل الحساب</h3>
+      <div class="breakdown-row"><span>إجمالي البنود</span><span>${t.sub.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${t.deliveryShare.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="breakdown-row"><span>الإجمالي</span><span>${t.total.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${t.deposit.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}">
+        <span>الصافي (${netStatus.label})</span>
+        <span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span>
+      </div>
+    </div>
+    <button class="btn-pdf" onclick="exportRegisteredCustomerPDF('${c.uid}')">📄 حفظ كشف الحساب PDF</button>
+    <button class="btn-secondary" onclick="loadRegisteredCustomersInManage()">🔄 تحديث الطلبات</button>
+    <div class="summary-card">
+      <h3>📦 المنتجات (${t.itemsCount})</h3>
+      ${t.itemsCount===0?'<p style="text-align:center;color:#999;padding:20px">لا توجد منتجات</p>':ordersHtml}
+    </div>`;
 }
 
 function exportCustomerPDF(){
@@ -3257,15 +3296,15 @@ function toast(msg,isError){
 
 
 window.addEventListener('storage',e=>{
-  if(e.key===LS_PRODUCTS){products=JSON.parse(e.newValue)||[];renderHomeSummary();renderItems();if(currentCustomerId)renderCustomerSummary();scheduleCloudSave()}
-  if(e.key===LS_CUSTOMERS){customers=JSON.parse(e.newValue)||[];renderHomeSummary();renderCustomers();if(currentCustomerId)renderCustomerSummary();scheduleCloudSave()}
-  if(e.key===LS_DELIVERY){renderHomeSummary();renderCustomers();if(currentCustomerId)renderCustomerSummary();scheduleCloudSave()}
+  if(e.key===LS_PRODUCTS){products=JSON.parse(e.newValue)||[];renderHomeSummary();renderItems();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
+  if(e.key===LS_CUSTOMERS){customers=JSON.parse(e.newValue)||[];renderHomeSummary();renderCustomers();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
+  if(e.key===LS_DELIVERY){renderHomeSummary();renderCustomers();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
 });
 window.addEventListener('focus',()=>{
   products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||products;
   customers=JSON.parse(localStorage.getItem(LS_CUSTOMERS))||customers;
   renderHomeSummary();renderItems();renderCustomers();
-  if(currentCustomerId)renderCustomerSummary();
+  if(customerSummaryOpen())renderCustomerSummary();
   updateCart();
 });
 document.querySelectorAll('.modal-overlay').forEach(m=>{
@@ -3371,7 +3410,7 @@ function scheduleCloudSave(){
 }
 function refreshStoreViews(){
   renderHomeSummary();renderItems();renderCustomers();updateCart();
-  if(currentCustomerId)renderCustomerSummary();
+  if(customerSummaryOpen())renderCustomerSummary();
 }
 async function loadCloudForUser(user){
   cloudReady=false;cloudUid=user.uid;
