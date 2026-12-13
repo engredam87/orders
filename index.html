@@ -500,6 +500,38 @@ body.dark-mode .rc-summary span{color:#9aa6b8!important}
 body.dark-mode .rc-danger-box{background:#3a1c1c!important;border-color:#6b2b2b!important;color:#ffd9d4!important}
 body.dark-mode .rc-danger-box b{color:#ff9f96!important}
 body.dark-mode .btn-danger-solid{background:#c0392b!important;color:#fff!important}
+/* registered customer dialogs: dark surface in the app's dark mode and when the phone reports dark */
+body.dark-mode #registeredCustomerEditModal .modal,
+body.dark-mode #registeredCustomerDeleteModal .modal,
+#registeredCustomerEditModal .modal.rc-dark,
+#registeredCustomerDeleteModal .modal.rc-dark{background:#1b2230!important;color:#e8edf6!important;border:1px solid #354052!important;color-scheme:dark}
+body.dark-mode #registeredCustomerEditModal .modal h2,
+body.dark-mode #registeredCustomerDeleteModal .modal h2,
+#registeredCustomerEditModal .modal.rc-dark h2,
+#registeredCustomerDeleteModal .modal.rc-dark h2{color:#fff!important}
+body.dark-mode #registeredCustomerEditModal label,
+body.dark-mode #registeredCustomerDeleteModal label,
+#registeredCustomerEditModal .modal.rc-dark label,
+#registeredCustomerDeleteModal .modal.rc-dark label{color:#c7d1e0!important}
+body.dark-mode #registeredCustomerEditModal input,
+body.dark-mode #registeredCustomerDeleteModal input,
+#registeredCustomerEditModal .modal.rc-dark input,
+#registeredCustomerDeleteModal .modal.rc-dark input{background:#111824!important;color:#fff!important;border-color:#46536a!important}
+body.dark-mode #registeredCustomerEditModal .modal-btns .cancel-btn,
+body.dark-mode #registeredCustomerDeleteModal .modal-btns .cancel-btn,
+#registeredCustomerEditModal .modal.rc-dark .modal-btns .cancel-btn,
+#registeredCustomerDeleteModal .modal.rc-dark .modal-btns .cancel-btn{background:#252e3e!important;color:#fff!important;border-color:#3a4557!important}
+body.dark-mode #rcEditMessage,body.dark-mode #rcDeleteMessage,
+#registeredCustomerEditModal .modal.rc-dark #rcEditMessage,
+#registeredCustomerDeleteModal .modal.rc-dark #rcDeleteMessage{color:#c7d1e0}
+body.dark-mode .rc-summary,
+.modal.rc-dark .rc-summary{background:#111824!important;border-color:#2c3648!important;color:#e8edf6!important}
+body.dark-mode .rc-summary span,
+.modal.rc-dark .rc-summary span{color:#9aa6b8!important}
+body.dark-mode .rc-danger-box,
+.modal.rc-dark .rc-danger-box{background:#3a1c1c!important;border-color:#6b2b2b!important;color:#ffd9d4!important}
+body.dark-mode .rc-danger-box b,
+.modal.rc-dark .rc-danger-box b{color:#ff9f96!important}
 @media print{#darkModeToggle{display:none!important}}
 </style>
 
@@ -802,6 +834,7 @@ body.dark-mode .btn-danger-solid{background:#c0392b!important;color:#fff!importa
     <div class="rc-summary" id="rcEditAccount"></div>
     <div class="form-group"><label>اسم العميل *</label><input type="text" id="rcEditName" placeholder="اسم العميل"></div>
     <div class="form-group"><label>رقم الجوال</label><input type="tel" id="rcEditPhone" placeholder="01xxxxxxxxx"></div>
+    <div class="form-group"><label>المقدم (ج.م)</label><input type="number" id="rcEditDeposit" placeholder="0" min="0" step="0.01"></div>
     <div id="rcEditMessage" style="font-size:12px;margin:8px 0;min-height:16px"></div>
     <div class="modal-btns">
       <button type="button" class="cancel-btn" onclick="closeRegisteredCustomerEdit()">إلغاء</button>
@@ -2463,11 +2496,14 @@ async function loadRegisteredCustomersInManage(){
   try{
     const [profilesSnap,storesSnap,ordersSnap,depositsSnap]=await Promise.all([cloudDb.ref('users').once('value'),cloudDb.ref('mystore').once('value'),cloudDb.ref('orders').once('value'),cloudDb.ref('deposits').once('value').catch(err=>{console.warn('تعذر قراءة deposits:',err);return {val:()=>({})};})]);
     const profiles=profilesSnap.val()||{},stores=storesSnap.val()||{},allOrders=ordersSnap.val()||{},allDeposits=depositsSnap.val()||{};
+    const overrides=(stores[user.uid]&&stores[user.uid].customerProfiles)||{};
     registeredDeposits={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;});
     const ids=Array.from(new Set([...Object.keys(profiles),...Object.keys(stores),...Object.keys(allOrders)])).filter(uid=>uid&&uid!==user.uid);
     registeredCustomers=ids.map(uid=>{const profile=profiles[uid]||{},store=stores[uid]||{},raw=allOrders[uid]||{};
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
-      const latest=orders[0]||{};return{uid,name:profile.name||profile.displayName||store.name||latest.customerName||'اسم غير مسجل',email:profile.email||store.email||latest.customerEmail||'البريد غير متاح',phone:profile.phone||store.phone||latest.customerPhone||'',orders};
+      const latest=orders[0]||{},ov=overrides[uid]||{};
+      const useOv=!!(ov&&(ov.name||ov.phone))&&(Number(ov.updatedAt)||0)>=(Number(profile.updatedAt)||0);
+      return{uid,name:(useOv&&ov.name)||profile.name||profile.displayName||store.name||latest.customerName||'اسم غير مسجل',email:profile.email||store.email||latest.customerEmail||'البريد غير متاح',phone:(useOv&&ov.phone)||profile.phone||store.phone||latest.customerPhone||'',orders};
     }).filter(c=>c.orders.length>0).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
     renderCustomers();
     if(customerSummaryOpen())renderCustomerSummary();
@@ -2501,11 +2537,29 @@ let rcEditUid=null, rcDeleteUid=null;
 function findRegisteredCustomer(uid){
   return (registeredCustomers||[]).find(c=>String(c.uid)===String(uid))||null;
 }
+function rcIsDark(){
+  try{
+    if(document.body.classList.contains('dark-mode'))return true;
+    if(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)return true;
+  }catch(e){}
+  return false;
+}
+function rcApplyDialogTheme(modalId){
+  const m=document.getElementById(modalId);
+  if(!m)return;
+  const box=m.querySelector('.modal');
+  if(!box)return;
+  let dark=false;
+  try{dark=!!(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(e){dark=false;}
+  box.classList.toggle('rc-dark',dark);
+}
 function rcSetMessage(id,text,isError){
   const el=document.getElementById(id);
   if(!el)return;
   el.textContent=text||'';
-  el.style.color=isError?'#c0392b':'#16845d';
+  const dark=rcIsDark();
+  const color=isError?(dark?'#ff9a90':'#c0392b'):(dark?'#6fe0b0':'#16845d');
+  try{el.style.setProperty('color',color,'important');}catch(e){el.style.color=color;}
 }
 function openRegisteredCustomerEdit(uid){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('تعديل بيانات العميل متاح للمدير فقط',true);
@@ -2517,6 +2571,9 @@ function openRegisteredCustomerEdit(uid){
   if(box)box.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.email?`<div><span>📧</span> ${esc(c.email)}</div>`:''}<div style="font-size:11px"><span>معرّف الحساب:</span> ${esc(String(c.uid))}</div>`;
   document.getElementById('rcEditName').value=c.name||'';
   document.getElementById('rcEditPhone').value=c.phone||'';
+  const depEl=document.getElementById('rcEditDeposit');
+  if(depEl)depEl.value=(parseFloat(registeredDeposits[rcEditUid])||0)||'';
+  rcApplyDialogTheme('registeredCustomerEditModal');
   rcSetMessage('rcEditMessage','');
   const btn=document.getElementById('rcEditSaveBtn');
   if(btn){btn.disabled=false;btn.textContent='💾 حفظ';}
@@ -2534,26 +2591,61 @@ async function saveRegisteredCustomerEdit(){
   if(!c)return toast('لم يتم العثور على العميل',true);
   const name=document.getElementById('rcEditName').value.trim();
   const phone=document.getElementById('rcEditPhone').value.trim();
+  const depField=document.getElementById('rcEditDeposit');
+  const depRaw=depField?String(depField.value).trim():'';
+  const deposit=depRaw===''?0:parseFloat(depRaw);
   if(!name)return rcSetMessage('rcEditMessage','اكتب اسم العميل أولاً.',true);
   if(name.length>60)return rcSetMessage('rcEditMessage','الاسم طويل جداً (60 حرفاً كحد أقصى).',true);
   if(phone&&!/^[0-9+()\-\s]{7,25}$/.test(phone))return rcSetMessage('rcEditMessage','رقم الجوال غير صحيح.',true);
+  if(!Number.isFinite(deposit)||deposit<0)return rcSetMessage('rcEditMessage','المقدم غير صحيح.',true);
   const btn=document.getElementById('rcEditSaveBtn');
   if(btn){btn.disabled=true;btn.textContent='جارٍ الحفظ...';}
   rcSetMessage('rcEditMessage','');
+  const notes=[];
+  let profileSaved=false,usersCode='';
   try{
     await cloudDb.ref('users/'+uid).update({name,phone,updatedAt:Date.now(),updatedBy:cloudUid||null});
-    c.name=name;c.phone=phone;
-    registeredCustomers.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
-    closeRegisteredCustomerEdit();
-    renderCustomers();
-    if(customerSummaryOpen())renderCustomerSummary();
-    toast('✅ تم حفظ اسم ورقم العميل');
+    profileSaved=true;
   }catch(error){
-    console.error('saveRegisteredCustomerEdit failed:',error);
-    const code=error&&error.code?String(error.code):'';
-    rcSetMessage('rcEditMessage','تعذر حفظ التعديل في users/'+uid+'. تأكد من أن قواعد Firebase تسمح للمدير بالكتابة هناك.'+(code?' ('+code+')':''),true);
-  }finally{
+    console.warn('saveRegisteredCustomerEdit: users write failed, using the store override',error);
+    usersCode=error&&error.code?String(error.code):'';
+  }
+  let overrideSaved=false;
+  try{
+    await cloudDb.ref('mystore/'+(cloudUid||'unknown')+'/customerProfiles/'+uid).set({name,phone,updatedAt:Date.now(),updatedBy:cloudUid||null,usersWrite:profileSaved});
+    overrideSaved=true;
+  }catch(error){
+    console.warn('saveRegisteredCustomerEdit: store override write failed',error);
+  }
+  if(!profileSaved&&!overrideSaved){
+    rcSetMessage('rcEditMessage','تعذر حفظ الاسم والرقم. راجع صلاحيات Firebase.'+(usersCode?' ('+usersCode+')':''),true);
     if(btn){btn.disabled=false;btn.textContent='💾 حفظ';}
+    return;
+  }
+  if(!profileSaved)notes.push('users');
+  const oldDeposit=parseFloat(registeredDeposits[uid])||0;
+  let depositSaved=true;
+  if(Math.abs(oldDeposit-deposit)>0.0001){
+    try{
+      await cloudDb.ref('deposits/'+uid).set({amount:deposit,updatedAt:Date.now(),updatedBy:cloudUid||null});
+      registeredDeposits[uid]=deposit;
+    }catch(error){
+      console.warn('saveRegisteredCustomerEdit: deposit write failed',error);
+      depositSaved=false;
+    }
+  }
+  c.name=name;c.phone=phone;
+  registeredCustomers.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+  closeRegisteredCustomerEdit();
+  renderCustomers();
+  if(customerSummaryOpen())renderCustomerSummary();
+  renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
+  if(!depositSaved){
+    toast('تم حفظ الاسم والرقم، لكن المقدم لم يُحفظ. راجع صلاحية الكتابة في deposits.',true);
+  }else if(notes.length){
+    toast('✅ تم حفظ الاسم والرقم والمقدم (الاسم محفوظ في مساحة المدير)');
+  }else{
+    toast('✅ تم حفظ اسم ورقم العميل والمقدم');
   }
 }
 
@@ -2565,9 +2657,10 @@ function confirmDeleteRegisteredCustomer(uid){
   rcDeleteUid=String(uid);
   const t=getRegisteredTotals(c,getGrandSubtotal());
   const summary=document.getElementById('rcDeleteSummary');
-  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> ${esc(c.phone)}</div>`:''}${c.email?`<div><span>📧</span> ${esc(c.email)}</div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b> • <span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${t.sub.toFixed(2)} ${CURRENCY}</b></div>`;
+  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> ${esc(c.phone)}</div>`:''}${c.email?`<div><span>📧</span> ${esc(c.email)}</div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${t.sub.toFixed(2)} ${CURRENCY}</b></div>`;
   const warn=document.getElementById('rcDeleteWarning');
   if(warn)warn.innerHTML=`سيتم حذف <b>كل طلبات «${esc(c.name||'هذا العميل')}»</b> ومقدمه من قاعدة البيانات، وسيختفي العميل من قائمة العملاء. <b>لا يمكن التراجع عن الحذف.</b><br>حساب تسجيل الدخول نفسه لا يمكن حذفه من داخل التطبيق، لكنه سيُوقف من الشراء.`;
+  rcApplyDialogTheme('registeredCustomerDeleteModal');
   rcSetMessage('rcDeleteMessage','');
   const btn=document.getElementById('rcDeleteConfirmBtn');
   if(btn){btn.disabled=false;btn.textContent='🗑️ حذف نهائي';}
