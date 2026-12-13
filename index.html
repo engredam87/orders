@@ -148,7 +148,6 @@ header .header-btn span{font-size:10px;font-weight:700;line-height:1}
 .stat-box .lbl{font-size:12px;opacity:0.95}
 
 .breakdown-row{display:flex;justify-content:space-between;padding:8px 0;font-size:13px;border-bottom:1px dashed #f0f0f0;color:#555}
-.agg-total-summary .breakdown-row:not(.final){border-bottom:none}
 .breakdown-row span:last-child{font-weight:bold;color:#333}
 .breakdown-row.delivery span:last-child{color:#2980b9}
 .breakdown-row.deposit span:last-child{color:#e74c3c}
@@ -455,6 +454,7 @@ body.dark-mode .items-table tbody tr:nth-child(even),body.dark-mode .agg-cat-tab
 body.dark-mode .items-table tbody tr:nth-child(odd),body.dark-mode .agg-cat-table tbody tr:nth-child(odd){background:#18212e!important}
 body.dark-mode .items-table th.sorted{background:rgba(255,255,255,.12)!important}
 body.dark-mode .item-name-suggestion{border-bottom-color:#2c3648!important}
+body.dark-mode #aggregatedItemsContent .summary-card[style*="border-right:4px solid #27ae60"] .breakdown-row:not(.final){border-bottom-color:#3a4150!important}
 
 /* ---- 5. real action buttons keep their colour ---- */
 body.dark-mode .btn-primary,body.dark-mode .save-btn,body.dark-mode .checkout-btn,
@@ -1488,7 +1488,7 @@ function renderAggregatedItems(){
   });
 
   html += `
-    <div class="summary-card agg-total-summary" style="margin-top:8px;padding:12px;background:#f0fff4;border-right:4px solid #27ae60">
+    <div class="summary-card" style="margin-top:8px;padding:12px;background:#f0fff4;border-right:4px solid #27ae60">
       <div class="breakdown-row"><span>إجمالي البنود</span><span>${grandTotal.toFixed(2)} ${CURRENCY}</span></div>
       <div class="breakdown-row delivery"><span>🚚 مبلغ التوصيل</span><span>${deliveryAmount.toFixed(2)} ${CURRENCY}</span></div>
       <div class="breakdown-row"><span>الإجمالي شامل التوصيل</span><span>${totalWithDelivery.toFixed(2)} ${CURRENCY}</span></div>
