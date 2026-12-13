@@ -9,8 +9,7 @@
 body{background:#f5f5f5;color:#333}
 .page{display:none;min-height:100vh}
 .page.active{display:block}
-header{background:linear-gradient(120deg,#4b3fa8,#6d5bd0 55%,#8a6fd6);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:100;gap:10px;border-radius:0 0 20px 20px;box-shadow:0 8px 22px rgba(75,63,168,.35);overflow:hidden}
-header::before{content:"";position:absolute;top:-52px;right:-40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 32% 32%,rgba(255,255,255,.34),rgba(255,255,255,0) 72%);pointer-events:none}
+header{background:#5b4bc4;color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:100;gap:10px;border-radius:0 0 20px 20px;box-shadow:0 8px 22px rgba(75,63,168,.35);overflow:hidden}
 header .header-brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;position:relative;z-index:1}
 header .brand-icon{width:42px;height:42px;flex:0 0 42px;border-radius:13px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1}
 header .brand-text{min-width:0;text-align:right}
@@ -322,7 +321,9 @@ body:not(.customer-mode) [data-customer-only]{display:none !important;}
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer onerror="window.__xlsxLoadFailed=true"></script>
 <style>
-#authGate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#eef1ff,#f7f3ff);display:flex;align-items:center;justify-content:center;padding:18px;font-family:inherit}
+#authGate{position:fixed;inset:0;z-index:100000;background:linear-gradient(135deg,#eef1ff,#f7f3ff);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:0 18px 18px;font-family:inherit;overflow:auto}
+#authTopBar{position:sticky;top:0;width:calc(100% + 36px);margin:0 -18px 0;border-radius:0;flex:0 0 auto}
+#authGate #authCard{margin:auto 0}
 #authCard{width:100%;max-width:430px;background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 40px #26346b22}
 #authCard h2{text-align:center;color:#5b60b7;margin-bottom:8px}
 #authCard p{font-size:13px;color:#777;text-align:center;line-height:1.7;margin-bottom:16px}
@@ -358,24 +359,135 @@ body.admin-mode #adminHomeTools{display:grid}
 </style>
 
 <style id="siteDarkModeStyles">
-body.dark-mode{background:#10141d!important;color:#e7eaf0!important;color-scheme:dark}
-body.dark-mode .page,body.dark-mode .container{background:transparent;color:#e7eaf0}
-body.dark-mode .customer-card,body.dark-mode .home-stat,body.dark-mode .home-breakdown,body.dark-mode .home-quick-btn,body.dark-mode .items-table-wrap,body.dark-mode .item-card-mobile,body.dark-mode .customer-product-card,body.dark-mode .cart-sidebar,body.dark-mode .modal,body.dark-mode .modal-content,body.dark-mode .summary-card,body.dark-mode .stat-box,body.dark-mode .delivery-info-card,body.dark-mode .admin-card,body.dark-mode .admin-user,body.dark-mode .import-preview,body.dark-mode .import-item-card,body.dark-mode .import-mode,body.dark-mode .full-preview-card,body.dark-mode .full-backup-info,body.dark-mode .agg-cat-table,body.dark-mode .person-order-group{background:#1b2230!important;color:#e7eaf0!important;border-color:#354052!important}
-body.dark-mode .home-breakdown-title,body.dark-mode .home-breakdown-row,body.dark-mode .home-breakdown-row span:last-child,body.dark-mode .home-stat .hs-lbl,body.dark-mode .filter-info,body.dark-mode .admin-note,body.dark-mode .admin-meta,body.dark-mode .admin-status,body.dark-mode .customer-product-card .cp-meta,body.dark-mode .sub,body.dark-mode small,body.dark-mode label{color:#b9c2d0}
-body.dark-mode input,body.dark-mode select,body.dark-mode textarea,body.dark-mode .cart-qty-input{background:#111824!important;color:#f1f4f8!important;border-color:#46536a!important}
-body.dark-mode .filter-chip,body.dark-mode .cell-btn,body.dark-mode .empty-cell,body.dark-mode .disc-cell-empty,body.dark-mode .disc-cell-empty,body.dark-mode .disc-empty,body.dark-mode .empty-badge{background:#252e3e!important;color:#e1e7f0!important;border-color:#46536a!important}
-body.dark-mode .items-table td,body.dark-mode .person-order-line{border-color:#354052!important;color:#e1e7f0}
-body.dark-mode .items-table tbody tr:nth-child(even){background:#202938!important}
-body.dark-mode .items-table tbody tr:nth-child(odd){background:#18212e!important}
-body.dark-mode .col-total{background:#17372d!important;color:#75dfa5!important}
-body.dark-mode .home-breakdown-row span:last-child{color:#e7eaf0}
+/* ==========================================================================
+   DARK MODE
+   Rule 1: any text that is dark in light mode is white here.
+   Rule 2: any coloured background that sits behind text (chips, badges,
+           pills, tags, tinted label cards, coloured section bars) is removed
+           in dark mode: transparent background + thin border for shape.
+   Rule 3: real action buttons keep their colour and their white label.
+   Light mode is untouched: every rule below is scoped to body.dark-mode.
+   ========================================================================== */
+
+/* ---- 1. page and card surfaces (light surfaces become dark surfaces) ---- */
+body.dark-mode{background:#10141d!important;color:#fff!important;color-scheme:dark}
+body.dark-mode .page,body.dark-mode .container{background:transparent;color:#fff}
+body.dark-mode .customer-card,body.dark-mode .home-stat,body.dark-mode .home-breakdown,body.dark-mode .items-table-wrap,body.dark-mode .item-card-mobile,body.dark-mode .customer-product-card,body.dark-mode .cart-sidebar,body.dark-mode .modal,body.dark-mode .modal-content,body.dark-mode .summary-card,body.dark-mode .stat-box,body.dark-mode .delivery-info-card,body.dark-mode .admin-card,body.dark-mode .admin-user,body.dark-mode .import-preview,body.dark-mode .import-item-card,body.dark-mode .import-mode,body.dark-mode .full-preview-card,body.dark-mode .agg-cat-table,body.dark-mode .person-order-group,body.dark-mode .item-name-suggestions{background:#1b2230!important;color:#fff!important;border-color:#354052!important}
+body.dark-mode .empty-cell,body.dark-mode .disc-cell-empty,
+body.dark-mode .home-quick-btn,body.dark-mode .filter-chip,body.dark-mode .import-tabs,body.dark-mode .cancel-btn,body.dark-mode #authToggle,body.dark-mode #adminPanel button,body.dark-mode .qty-controls button,body.dark-mode .cust-qty-controls button{background:#252e3e!important;color:#fff!important;border-color:#3a4557!important}
+body.dark-mode input,body.dark-mode select,body.dark-mode textarea,body.dark-mode .cart-qty-input,body.dark-mode .cp-textarea{background:#111824!important;color:#fff!important;border-color:#46536a!important}
 body.dark-mode #authGate{background:linear-gradient(135deg,#121a2b,#211a30)!important}
-body.dark-mode #authCard{background:#1b2230!important;color:#e7eaf0!important}
-body.dark-mode #authCard p{color:#b9c2d0!important}
 body.dark-mode #adminHomeTools{background:#1b2230!important;border-color:#354052!important}
-body.dark-mode .import-drop,body.dark-mode .format-help,body.dark-mode .warn-box{background:#292a30!important;color:#e7eaf0!important}
+body.dark-mode .import-drop{background:#161d2a!important;border-color:#4a5c8a!important}
+
+/* ---- 2. text: every colour that is dark in light mode becomes white ---- */
+body.dark-mode,body.dark-mode *{color:#fff!important}
+/* kept muted on purpose: these are light greys in light mode (#aaa-#bbb), not dark text */
+body.dark-mode .old-price,body.dark-mode .ic-old,body.dark-mode s,
+body.dark-mode .empty,body.dark-mode .empty-cell,body.dark-mode .disc-cell-empty,
+body.dark-mode .disc-empty,body.dark-mode .empty-badge,
+body.dark-mode .import-item-card .ii-field.empty,
+body.dark-mode [style*="color:#bbb"],body.dark-mode [style*="color:#aaa"]{color:#b9c2d0!important}
+body.dark-mode ::placeholder{color:#9aa6b8!important}
+
+/* ---- 3. chips, badges, pills, tags: background removed, thin border kept ---- */
+body.dark-mode .price-cell,body.dark-mode .unit-cell,body.dark-mode .cat-cell,
+body.dark-mode .disc-cell-active,
+body.dark-mode .ic-badge,body.dark-mode .ic-badge.price-badge,body.dark-mode .ic-badge.unit-badge,
+body.dark-mode .ic-badge.cat-badge,body.dark-mode .ic-badge.disc-badge-txt,
+body.dark-mode .col-total,
+body.dark-mode .import-item-card .ii-field,body.dark-mode .import-item-card .ii-field.unit,
+body.dark-mode .import-item-card .ii-field.cat,body.dark-mode .import-item-card .ii-field.price,
+body.dark-mode .import-item-card .ii-field.disc,body.dark-mode .import-item-card .ii-field.total,
+body.dark-mode .import-item-card .ii-field.empty,
+body.dark-mode .import-type-badge,body.dark-mode .type-json,body.dark-mode .type-txt,body.dark-mode .type-xlsx,
+body.dark-mode .full-preview-card .fp-count,body.dark-mode .full-preview-card .fp-stat,
+body.dark-mode .cp-hint,body.dark-mode .import-summary,body.dark-mode .import-summary.error,
+body.dark-mode .warn-box,body.dark-mode .format-help,body.dark-mode .format-help code,
+body.dark-mode .quick-chip,body.dark-mode .quick-chip.active,body.dark-mode .filter-chip.active,
+body.dark-mode .full-backup-info,body.dark-mode .import-item-card.dup,
+body.dark-mode .agg-cat-header,body.dark-mode .cart-header,
+body.dark-mode .items-table thead,body.dark-mode .cust-calc-table thead,body.dark-mode .agg-cat-table thead,
+body.dark-mode .items-total,
+body.dark-mode .stat-box,body.dark-mode .stat-box.green,body.dark-mode .stat-box.orange,
+body.dark-mode .stat-box.blue,body.dark-mode .stat-box.red,
+body.dark-mode .delivery-info-card,
+body.dark-mode [style*="background:#f3e5f5"],body.dark-mode [style*="background:#f0fff4"],
+body.dark-mode [style*="background:#e8f5e9"],body.dark-mode [style*="background:#e3f2fd"],
+body.dark-mode [style*="background:#fdedec"],body.dark-mode [style*="background:#fff3e0"],
+body.dark-mode [style*="background:#fff3cd"],body.dark-mode [style*="background:#fff8e1"],
+body.dark-mode [style*="background:#eafaf1"],body.dark-mode [style*="background:#eef2ff"],
+body.dark-mode [style*="background:#f3edff"],body.dark-mode [style*="background:#eef0ff"],
+body.dark-mode [style*="background:#eef1ff"],body.dark-mode [style*="background:#f7f3ff"],
+body.dark-mode [style*="background:#f0f4ff"],body.dark-mode [style*="background:#bbdefb"],
+body.dark-mode [style*="background:#d4edda"],body.dark-mode [style*="background:#e1bee7"]{background:transparent!important;box-shadow:none!important}
+
+/* shape of the small chips is kept with a thin outline */
+body.dark-mode .price-cell,body.dark-mode .unit-cell,body.dark-mode .cat-cell,
+body.dark-mode .disc-cell-active,body.dark-mode .ic-badge,
+body.dark-mode .import-item-card .ii-field,
+body.dark-mode .import-type-badge,body.dark-mode .type-json,body.dark-mode .type-txt,body.dark-mode .type-xlsx,
+body.dark-mode .full-preview-card .fp-count,body.dark-mode .full-preview-card .fp-stat,
+body.dark-mode .cp-hint,body.dark-mode .import-summary,body.dark-mode .warn-box,
+body.dark-mode .format-help,body.dark-mode .format-help code,
+body.dark-mode .quick-chip,body.dark-mode .quick-chip.active,body.dark-mode .filter-chip.active,
+body.dark-mode .col-total,body.dark-mode .full-backup-info,body.dark-mode .import-item-card.dup,
+body.dark-mode .stat-box,body.dark-mode .delivery-info-card{border:1px solid #3a4557!important}
+/* bars that only carry a label keep a single rule under them */
+body.dark-mode .agg-cat-header,body.dark-mode .cart-header,body.dark-mode .items-total,
+body.dark-mode .items-table thead,body.dark-mode .cust-calc-table thead,body.dark-mode .agg-cat-table thead{border-bottom:1px solid #3a4557!important}
+
+/* hover/active states of stripped chips: outline only, no fill */
+body.dark-mode .price-cell:hover,body.dark-mode .unit-cell:hover,body.dark-mode .cat-cell:hover,
+body.dark-mode .disc-cell-active:hover,body.dark-mode .cell-btn:hover,
+body.dark-mode .quick-chip:active,body.dark-mode .quick-chip.active,
+body.dark-mode .filter-chip.active,body.dark-mode .ic-badge:hover{background:transparent!important;border-color:#8fa0b8!important}
+body.dark-mode .cust-calc-table tbody tr:hover,body.dark-mode .item-card-mobile .ic-top:hover,
+body.dark-mode .ic-price-btn:hover,body.dark-mode .item-name-suggestion:hover,
+body.dark-mode .item-name-suggestion:active{background:#243049!important}
+
+/* ---- 4. tables ---- */
+body.dark-mode .items-table td,body.dark-mode .person-order-line,body.dark-mode .agg-cat-table td,
+body.dark-mode .agg-cat-table th,body.dark-mode .cust-calc-table td,body.dark-mode .cust-calc-table th{border-color:#2c3648!important}
+body.dark-mode .items-table tbody tr:nth-child(even),body.dark-mode .agg-cat-table tbody tr:nth-child(even){background:#202938!important}
+body.dark-mode .items-table tbody tr:nth-child(odd),body.dark-mode .agg-cat-table tbody tr:nth-child(odd){background:#18212e!important}
+body.dark-mode .items-table th.sorted{background:rgba(255,255,255,.12)!important}
+body.dark-mode .item-name-suggestion{border-bottom-color:#2c3648!important}
+
+/* ---- 5. real action buttons keep their colour ---- */
+body.dark-mode .btn-primary,body.dark-mode .save-btn,body.dark-mode .checkout-btn,
+body.dark-mode .exp-json,body.dark-mode .row-action.add-to-cart,body.dark-mode .toast,
+body.dark-mode .customer-product-card button,body.dark-mode #customerProfileBtn,
+body.dark-mode #adminHomeTools button{background:#1e8449!important;color:#fff!important}
+body.dark-mode .btn-secondary,body.dark-mode .btn-stats,body.dark-mode .exp-txt{background:#2471a3!important;color:#fff!important}
+body.dark-mode .btn-aggregated,body.dark-mode .exp-copy{background:#7d3c98!important;color:#fff!important}
+body.dark-mode .btn-pdf,body.dark-mode .btn-delete,body.dark-mode .clear-btn,
+body.dark-mode .row-action.del,body.dark-mode .exp-paste,body.dark-mode .toast.error{background:#c0392b!important;color:#fff!important}
+body.dark-mode .row-action.edit,body.dark-mode .btn-edit-cust{background:#b9770e!important;color:#fff!important}
+body.dark-mode .exp-xlsx{background:#1d6f42!important;color:#fff!important}
+body.dark-mode #cloudAccountBtn,body.dark-mode #adminHomeTools #homeAdminPanelBtn{background:#384a9b!important;color:#fff!important}
+body.dark-mode #adminHomeTools #homeLogoutBtn{background:#9b3838!important;color:#fff!important}
+body.dark-mode #authSubmit{background:#667eea!important;color:#fff!important}
+body.dark-mode #adminPanel .admin-close{background:#3a1c1c!important;color:#fff!important}
+body.dark-mode .import-tab{background:transparent!important;color:#fff!important}
+body.dark-mode .import-tab.active{background:#5b4bc4!important;color:#fff!important}
+body.dark-mode header{background:#5b4bc4!important}
+body.dark-mode .cart-header .header-btn,body.dark-mode .delivery-info-card button{background:rgba(255,255,255,.14)!important;border:1px solid rgba(255,255,255,.3)!important;color:#fff!important}
+body.dark-mode .icon-btn.btn-delete{background:#c0392b!important;color:#fff!important}
+/* the toggle's base styling is declared inside this block in the original file;
+   kept verbatim so light mode stays byte-for-byte the same */
 #darkModeToggle{position:fixed;right:14px;bottom:14px;z-index:95000;border:0;border-radius:24px;width:46px;height:46px;padding:0;display:flex;align-items:center;justify-content:center;background:#26344f;color:#fff;font-weight:700;font-size:22px;box-shadow:0 3px 14px #0003;cursor:pointer;font-family:inherit}
-body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
+body.dark-mode #darkModeToggle{background:#f0c75e!important;color:#202634!important}
+
+/* ---- 6. auth card and admin panel text ---- */
+body.dark-mode #authCard{background:#1b2230!important;color:#fff!important}
+body.dark-mode #adminPanel{background:#0008}
+body.dark-mode .admin-detail,body.dark-mode .admin-user{border-color:#354052!important}
+
+/* ---- 7. PDF preview: the printable frame itself stays white ---- */
+body.dark-mode #__pdfModal>div:first-child{background:#1b2230!important}
+body.dark-mode #__pdfModal>div:nth-child(2){background:#0d1117!important}
+
 @media print{#darkModeToggle{display:none!important}}
 </style>
 
@@ -383,8 +495,14 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
 <body>
 <button id="darkModeToggle" type="button" aria-label="تغيير وضع الألوان" title="تغيير وضع الألوان" onclick="toggleSiteDarkMode()">🌙</button>
 <div id="authGate">
+  <header id="authTopBar">
+    <div class="header-brand">
+      <div class="brand-icon">🛍️</div>
+      <div class="brand-text"><h1>متجري</h1><span class="brand-sub">طلباتك بين ايديك</span></div>
+    </div>
+  </header>
   <div id="authCard">
-    <h2>🛍️ متجري</h2>
+    <h2>تسجيل الدخول</h2>
     <p>سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على Firebase.</p>
     <input id="authEmail" type="email" autocomplete="username" placeholder="البريد الإلكتروني">
     <input id="authPassword" type="password" autocomplete="current-password" placeholder="كلمة المرور">
@@ -2274,15 +2392,6 @@ function renderCustomers(){
     if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
     return;
   }
-  const totalsCard=`
-    <div class="summary-card" style="margin-bottom:12px;padding:12px">
-      <div class="breakdown-row"><span>إجمالي البنود</span><span>${grandSubtotal.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row delivery"><span>🚚 التوصيل</span><span>${delivery.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row"><span>الإجمالي</span><span>${grandTotal.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${totalDeposits.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
-    </div>
-  `;
   const registeredWithOrders=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0);
   const countLabel=document.getElementById('customersCountLabel');
   if(countLabel)countLabel.textContent=`👥 إجمالي العملاء: ${customers.length+registeredWithOrders.length} (عادي: ${customers.length} • مسجل لديه طلبات: ${registeredWithOrders.length})`;
@@ -2291,7 +2400,7 @@ function renderCustomers(){
     return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
   }).join('');
   const registeredHtml=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0).map(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net),detailsId='registered-orders-'+c.uid;return `<div class="customer-card" style="display:block;border-right:4px solid #4c78b8;margin-bottom:12px"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><div class="customer-info" style="flex:1;min-width:180px"><h3 style="cursor:pointer" onclick="toggleRegisteredCustomerDetails('${c.uid}')">🌐 ${esc(c.name)}</h3><p>${esc(c.email)} • ${c.orders.length} طلب • مشتريات: ${t.sub.toFixed(2)} ${CURRENCY} • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" aria-expanded="false" aria-controls="${esc(detailsId)}" onclick="toggleRegisteredCustomerDetails('${c.uid}')">📋</button><button type="button" class="btn-secondary" style="width:auto;margin:0;padding:8px 10px" onclick="loadRegisteredCustomersInManage()">🔄 تحديث</button><button type="button" class="btn-secondary" style="width:auto;margin:0;padding:8px 10px;background:#e74c3c;color:#fff" onclick="exportRegisteredCustomerPDF('${c.uid}')">📄 حفظ كشف PDF</button></div></div><div id="${esc(detailsId)}" hidden style="margin-top:10px;padding-top:10px;border-top:1px solid #dfe6f0"><div class="empty">اضغط تحديث لتحميل الطلبات.</div></div></div>`;}).join('');
-  list.innerHTML=totalsCard+ordinaryHtml+registeredHtml;
+  list.innerHTML=ordinaryHtml+registeredHtml;
   const dd=document.getElementById('deliveryAmountDisplay');
   if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
 }
@@ -3193,6 +3302,7 @@ let authIsRegister=false, cloudSaveTimer=null, hadCloudUser=false;
 try {
   if(!firebase.apps.length) firebase.initializeApp(firebaseConfig);
   cloudAuth=firebase.auth();
+  try{cloudAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});}catch(e){}
   cloudDb=firebase.database();
 } catch(firebaseInitError) {
   document.getElementById('authMessage').textContent='تعذر تهيئة Firebase. تحقق من الاتصال بالإنترنت.';
@@ -3213,6 +3323,7 @@ async function submitAuth(){
   if(password.length<6){msg.textContent='كلمة المرور يجب ألا تقل عن 6 أحرف.';return;}
   const btn=document.getElementById('authSubmit');btn.disabled=true;msg.style.color='#555';msg.textContent='جارٍ الاتصال...';
   try{
+    try{await cloudAuth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);}catch(e){}
     if(authIsRegister) await cloudAuth.createUserWithEmailAndPassword(email,password);
     else await cloudAuth.signInWithEmailAndPassword(email,password);
   }catch(e){msg.style.color='#c0392b';msg.textContent=authErrorArabic(e.code);}
