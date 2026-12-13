@@ -9,8 +9,17 @@
 body{background:#f5f5f5;color:#333}
 .page{display:none;min-height:100vh}
 .page.active{display:block}
-header{background:linear-gradient(135deg,#667eea,#764ba2);color:white;padding:15px 20px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:100;gap:8px}
-header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header{background:linear-gradient(120deg,#4b3fa8,#6d5bd0 55%,#8a6fd6);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:100;gap:10px;border-radius:0 0 20px 20px;box-shadow:0 8px 22px rgba(75,63,168,.35);overflow:hidden}
+header::before{content:"";position:absolute;top:-52px;right:-40px;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 32% 32%,rgba(255,255,255,.34),rgba(255,255,255,0) 72%);pointer-events:none}
+header .header-brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;position:relative;z-index:1}
+header .brand-icon{width:42px;height:42px;flex:0 0 42px;border-radius:13px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1}
+header .brand-text{min-width:0;text-align:right}
+header h1{font-size:17px;font-weight:700;line-height:1.25;color:#fff;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin:0}
+header .brand-sub{display:block;font-size:11px;font-weight:400;color:rgba(255,255,255,.78);line-height:1.35;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header .header-actions{display:flex;align-items:center;gap:8px;flex-shrink:0;position:relative;z-index:1}
+header .header-btn{width:36px;height:36px;min-width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:1px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.26);border-radius:11px;color:#fff;font-size:15px;font-weight:700;line-height:1;cursor:pointer;transition:background .15s}
+header .header-btn:active{background:rgba(255,255,255,.32)}
+header .header-btn span{font-size:10px;font-weight:700;line-height:1}
 .header-btn{background:rgba(255,255,255,0.25);color:white;border:none;padding:8px 12px;border-radius:8px;cursor:pointer;font-size:14px;font-weight:bold}
 .header-actions{display:flex;gap:6px}
 .container{max-width:1200px;margin:0 auto;padding:15px}
@@ -265,6 +274,12 @@ header h1{font-size:16px;flex:1;text-align:center;overflow:hidden;text-overflow:
 .exp-txt{background:#2980b9;color:white}
 .exp-xlsx{background:#1d6f42;color:white}
 .type-xlsx{background:#fff3e0;color:#e67e22}
+.exp-copy{background:#8e44ad;color:white}
+.exp-paste{background:#c0392b;color:white}
+.cp-label{font-size:12px;color:#666;font-weight:bold;margin:10px 0 6px;text-align:center}
+.cp-textarea{width:100%;min-height:96px;max-height:170px;border:2px dashed #b39ddb;border-radius:8px;padding:8px;font-size:11px;font-family:monospace;direction:ltr;text-align:left;background:#faf7ff;color:#333;resize:vertical;box-sizing:border-box}
+.cp-textarea[readonly]{cursor:pointer}
+.cp-hint{font-size:11px;color:#5e3f96;background:#f3edff;border-radius:8px;padding:8px;margin:6px 0 10px;line-height:1.8}
 .import-preview{max-height:280px;overflow-y:auto;background:#f9f9f9;border-radius:8px;padding:10px;margin-top:10px}
 .import-item-card{background:white;border-radius:8px;padding:8px 10px;margin-bottom:6px;border-right:3px solid #667eea;font-size:12px}
 .import-item-card .ii-name{font-weight:bold;color:#333;margin-bottom:4px;font-size:13px}
@@ -393,7 +408,13 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
 
 <div id="storePage" class="page active">
   <header>
-    <h1>🛍️ متجري</h1>
+    <div class="header-brand">
+      <div class="brand-icon">🛍️</div>
+      <div class="brand-text">
+        <h1>متجري</h1>
+        <span class="brand-sub">طلباتك بين ايديك</span>
+      </div>
+    </div>
     <div class="header-actions">
       <button class="header-btn" onclick="showItems()">📋</button>
       <button class="header-btn" onclick="toggleCart()">🛒<span id="cartCount">0</span></button>
@@ -454,11 +475,16 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
 
 <div id="itemsPage" class="page">
   <header>
-    <button class="header-btn" onclick="showStore()">←</button>
-    <h1>📋 البنود</h1>
+    <div class="header-brand">
+      <div class="brand-icon">📋</div>
+      <div class="brand-text">
+        <h1>البنود</h1>
+        <span class="brand-sub">إدارة البنود والأسعار</span>
+      </div>
+    </div>
     <div class="header-actions">
       <button class="header-btn" data-admin-only onclick="openImportModal()">📥</button>
-      
+      <button class="header-btn" onclick="showStore()">←</button>
     </div>
   </header>
   <div class="container">
@@ -476,12 +502,18 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
 
 <div id="customersPage" class="page">
   <header>
-    <button class="header-btn" onclick="showStore()">←</button>
-    <h1 id="customersPageTitle">👥 إدارة العملاء</h1>
+    <div class="header-brand">
+      <div class="brand-icon">👥</div>
+      <div class="brand-text">
+        <h1 id="customersPageTitle">إدارة العملاء</h1>
+        <span class="brand-sub">العملاء والحسابات</span>
+      </div>
+    </div>
     <div class="header-actions">
       <button class="header-btn" data-admin-only onclick="openAggregatedItems()">📦</button>
       <button class="header-btn" data-admin-only onclick="openCustomersSummary()">📊</button>
       <button class="header-btn" data-admin-only onclick="openCustomerModal()">➕</button>
+      <button class="header-btn" onclick="showStore()">←</button>
     </div>
   </header>
   <div class="container">
@@ -517,8 +549,16 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
 
 <div id="customerSummaryPage" class="page">
   <header>
-    <button class="header-btn" onclick="showCustomers()">←</button>
-    <h1 id="customerSummaryTitle">📊 ملخص</h1>
+    <div class="header-brand">
+      <div class="brand-icon">📊</div>
+      <div class="brand-text">
+        <h1 id="customerSummaryTitle">ملخص</h1>
+        <span class="brand-sub">ملخص حساب العميل</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="header-btn" onclick="showCustomers()">←</button>
+    </div>
   </header>
   <div class="container">
     <button class="btn-primary" data-admin-only onclick="openAddProductToCustomer()">➕ إضافة منتج للحساب</button>
@@ -772,6 +812,23 @@ body.dark-mode #darkModeToggle{background:#f0c75e;color:#202634}
           <button class="exp-xlsx" onclick="exportExcel()">📊 Excel</button>
         </div>
       </div>
+
+      <div style="margin-top:14px;padding-top:14px;border-top:2px dashed #e0e0e0" data-admin-only>
+        <div style="font-size:13px;color:#666;margin-bottom:8px;font-weight:bold;text-align:center">📋 نسخ ولصق (يشتغل جوه التطبيق)</div>
+
+        <div class="export-row">
+          <button class="exp-copy" onclick="copyItemsText()">📋 نسخ البنود</button>
+        </div>
+        <textarea id="copyItemsArea" class="cp-textarea" readonly placeholder="اضغط «نسخ البنود» وهتلاقي البنود هنا" onclick="this.select()" onfocus="this.select()"></textarea>
+        <div class="cp-hint" id="copyItemsHint" style="display:none"></div>
+
+        <div class="cp-label">⬇️ لصق البنود من Google Sheets أو Excel</div>
+        <textarea id="pasteItemsArea" class="cp-textarea" dir="auto" placeholder="الصق هنا الصفوف المنسوخة من الشيت، وبعدين اضغط «لصق البنود»"></textarea>
+        <div class="export-row" style="margin-top:8px">
+          <button class="exp-paste" onclick="pasteItemsImport()">📋 لصق البنود</button>
+        </div>
+        <div style="font-size:10px;color:#888;margin-bottom:10px;text-align:center">بيقرأ الأعمدة بأسمائها أو بترتيبها، ويفهم الأرقام العربية، ويوريك معاينة قبل الحفظ</div>
+      </div>
     </div>
   </div>
 </div>
@@ -936,11 +993,70 @@ function getRegisteredTotals(customer,grandSubtotal){
   return{sub,deliveryShare,total,deposit,net:total-deposit,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
 }
 
-function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');window.scrollTo(0,0)}
+function showPage(id){
+  const prev=document.querySelector('.page.active');
+  const prevId=prev?prev.id:null;
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  const target=document.getElementById(id);
+  if(target)target.classList.add('active');
+  else{const home=document.getElementById('storePage');if(home)home.classList.add('active')}
+  window.scrollTo(0,0);
+  if(pageHistorySilent)return;
+  if(!pageHistoryReady){initPageHistory();return}
+  if(prevId===id)return;
+  try{history.pushState({page:id},'')}catch(e){}
+}
+/* ====== الرجوع بزر الفون (history) ====== */
+let pageHistoryReady=false, pageHistorySilent=false;
+const MODAL_CLOSERS={importModal:'closeImportModal',itemModal:'closeItemModal',cellEditModal:'closeCellEdit',customerModal:'closeCustomerModal',deliveryModal:'closeDeliveryModal',customersSummaryModal:'closeCustomersSummary',aggregatedItemsModal:'closeAggregatedItems',addProductToCustomerModal:'closeAddProductToCustomerModal',peopleOrderModal:'closePeopleOrderModal',customerProfileModal:'closeCustomerProfile',registeredOrderEditorModal:'closeRegisteredOrderEditor',customerPeopleSummary:'closeCustomerPeopleSummary'};
+function currentPageId(){
+  try{const el=document.querySelector('.page.active');return (el&&el.id)?el.id:'storePage'}catch(e){return 'storePage'}
+}
+function initPageHistory(){
+  if(pageHistoryReady)return;
+  pageHistoryReady=true;
+  try{if(window.history&&history.replaceState)history.replaceState({page:currentPageId()},'')}catch(e){}
+}
+function closeTopModal(){
+  let open=[];
+  try{open=[].slice.call(document.querySelectorAll('.modal-overlay.active'))}catch(e){return false}
+  open=open.filter(function(m){try{return m.getClientRects().length>0}catch(e){return false}});
+  if(!open.length)return false;
+  let top=open[0], topZ=-Infinity;
+  open.forEach(function(m){
+    let z=0;
+    try{const v=window.getComputedStyle?window.getComputedStyle(m).zIndex:m.style.zIndex;z=parseInt(v,10);if(isNaN(z))z=0}catch(e){z=0}
+    if(z>=topZ){topZ=z;top=m}
+  });
+  try{
+    const fn=MODAL_CLOSERS[top.id];
+    if(fn&&typeof window[fn]==='function'){window[fn]();return true}
+  }catch(e){}
+  try{top.classList.remove('active')}catch(e){}
+  return true;
+}
+window.addEventListener('popstate',function(e){
+  try{
+    if(closeTopModal()){
+      try{history.pushState({page:currentPageId()},'')}catch(err){}
+      return;
+    }
+    const st=e&&e.state;
+    const id=st&&st.page;
+    if(!id)return;
+    pageHistorySilent=true;
+    showPage(id);
+    pageHistorySilent=false;
+  }catch(err){pageHistorySilent=false}
+});
+(function(){
+  const run=function(){initPageHistory()};
+  try{if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run()}catch(e){}
+})();
 function showStore(){renderHomeSummary();showPage('storePage')}
 function showItems(){renderItems();showPage('itemsPage')}
 function showCustomers(){renderCustomers();showPage('customersPage');if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))loadRegisteredCustomersInManage();}
-function openCustomerSummary(id){const c=customers.find(x=>x.id===id);if(!c)return;currentCustomerId=id;document.getElementById('customerSummaryTitle').textContent='📊 '+c.name;renderCustomerSummary();showPage('customerSummaryPage')}
+function openCustomerSummary(id){const c=customers.find(x=>x.id===id);if(!c)return;currentCustomerId=id;document.getElementById('customerSummaryTitle').textContent=c.name;renderCustomerSummary();showPage('customerSummaryPage')}
 
 let homeProductSearch='';
 let homeProductCategory='';
@@ -2075,6 +2191,75 @@ function exportExcel(){
   });
 }
 
+/* ====== نسخ ولصق البنود (بدون ملفات - يشتغل جوه الـ WebView) ====== */
+function itemsToTSV(){
+  const cell=v=>String(v==null?'':v).replace(/[\t\r\n]+/g,' ').trim();
+  const rows=[EXCEL_HEADERS.slice()];
+  products.forEach(p=>{
+    rows.push([cell(p.name),cell(p.unit),String(Number(p.price)||0),String(Number(p.discount)||0),cell(p.cat),cell(p.emoji),cell(p.desc)]);
+  });
+  return rows.map(r=>r.join('\t')).join('\n');
+}
+function copyItemsText(){
+  const ta=document.getElementById('copyItemsArea');
+  const hint=document.getElementById('copyItemsHint');
+  const text=itemsToTSV();
+  if(ta){ta.value=text}
+  try{ta.focus();ta.select();if(ta.setSelectionRange)ta.setSelectionRange(0,text.length)}catch(e){}
+  try{
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      const pr=navigator.clipboard.writeText(text);
+      if(pr&&pr.catch)pr.catch(function(){});
+    } else {
+      document.execCommand('copy');
+    }
+  }catch(e){}
+  if(hint){
+    hint.style.display='block';
+    hint.innerHTML='✅ اتنسخ <strong>'+products.length+'</strong> بند. الصقه في Google Sheets أو Excel، عدّل براحتك، وبعدين انسخ الصفوف كلها والصقها تحت في مربع «لصق البنود».';
+  }
+  toast('✅ اتنسخ '+products.length+' بند');
+}
+function splitPasteLine(line,delim){
+  if(delim!==',')return line.split('\t');
+  const out=[];let cur='';let q=false;
+  for(let i=0;i<line.length;i++){
+    const ch=line.charAt(i);
+    if(q){
+      if(ch==='"'){ if(line.charAt(i+1)==='"'){cur+='"';i++} else {q=false} }
+      else {cur+=ch}
+    } else if(ch==='"'){q=true}
+    else if(ch===','){out.push(cur);cur=''}
+    else {cur+=ch}
+  }
+  out.push(cur);
+  return out;
+}
+function parsePastedRows(text){
+  const lines=String(text==null?'':text).replace(/\r\n|\r/g,'\n').split('\n').filter(l=>l.trim()!=='');
+  if(!lines.length)return [];
+  const delim=lines.some(l=>l.indexOf('\t')>=0)?'\t':(lines.some(l=>l.indexOf(',')>=0)?',':'\t');
+  return lines.map(l=>splitPasteLine(l,delim).map(c=>String(c==null?'':c).replace(/\u066B/g,'.').replace(/\u066C/g,'').trim()));
+}
+function pasteItemsImport(){
+  const ta=document.getElementById('pasteItemsArea');
+  const text=ta?ta.value:'';
+  if(!text||!text.trim()){document.getElementById('importPreview').innerHTML='';return showImportError('❌ الصق البنود في المربع الأول')}
+  let items=[];
+  try{
+    items=xlRowsToItems(parsePastedRows(text));
+  }catch(err){
+    document.getElementById('importPreview').innerHTML='';
+    return showImportError('❌ تعذر قراءة النص: '+esc(err&&err.message?err.message:'خطأ'));
+  }
+  if(!items.length){document.getElementById('importPreview').innerHTML='';return showImportError('❌ لا بنود في النص الملصوق')}
+  showImportPreview(items,'📋 لصق');
+  try{
+    const pv=document.getElementById('importPreview');
+    if(pv&&pv.scrollIntoView)pv.scrollIntoView({block:'nearest'});
+  }catch(e){}
+}
+
 function renderCustomers(){
   const list=document.getElementById('customersList');
   const grandSubtotal=getGrandSubtotal();
@@ -2548,7 +2733,7 @@ function resetCustomerTab(){
 function renderCustomerSummary(){
   const c=customers.find(x=>x.id===currentCustomerId);
   if(!c)return;
-  document.getElementById('customerSummaryTitle').textContent='📊 '+c.name;
+  document.getElementById('customerSummaryTitle').textContent=c.name;
   const grandSubtotal=getGrandSubtotal();
   const t=getCustomerTotals(c,grandSubtotal);
   const netStatus = getNetStatus(t.net);
