@@ -489,6 +489,17 @@ body.dark-mode .admin-detail,body.dark-mode .admin-user{border-color:#354052!imp
 body.dark-mode #__pdfModal>div:first-child{background:#1b2230!important}
 body.dark-mode #__pdfModal>div:nth-child(2){background:#0d1117!important}
 
+/* ---- registered customer: edit + delete dialogs ---- */
+.rc-summary{background:#f7f9fc;border:1px solid #e6ecf5;border-radius:12px;padding:12px;font-size:13px;line-height:2;margin:10px 0}
+.rc-summary span{color:#777}
+.rc-danger-box{background:#fdecea;border:1px solid #f5c6c1;border-radius:12px;padding:12px;margin:10px 0;font-size:13px;line-height:1.9;color:#8e2a20}
+.rc-danger-box b{color:#c0392b}
+.btn-danger-solid{background:#c0392b;color:#fff}
+body.dark-mode .rc-summary{background:#111824!important;border-color:#2c3648!important;color:#e8edf6!important}
+body.dark-mode .rc-summary span{color:#9aa6b8!important}
+body.dark-mode .rc-danger-box{background:#3a1c1c!important;border-color:#6b2b2b!important;color:#ffd9d4!important}
+body.dark-mode .rc-danger-box b{color:#ff9f96!important}
+body.dark-mode .btn-danger-solid{background:#c0392b!important;color:#fff!important}
 @media print{#darkModeToggle{display:none!important}}
 </style>
 
@@ -785,6 +796,33 @@ body.dark-mode #__pdfModal>div:nth-child(2){background:#0d1117!important}
   </div>
 </div>
 
+<div class="modal-overlay" id="registeredCustomerEditModal">
+  <div class="modal" style="max-width:440px">
+    <h2>✏️ تعديل بيانات العميل</h2>
+    <div class="rc-summary" id="rcEditAccount"></div>
+    <div class="form-group"><label>اسم العميل *</label><input type="text" id="rcEditName" placeholder="اسم العميل"></div>
+    <div class="form-group"><label>رقم الجوال</label><input type="tel" id="rcEditPhone" placeholder="01xxxxxxxxx"></div>
+    <div id="rcEditMessage" style="font-size:12px;margin:8px 0;min-height:16px"></div>
+    <div class="modal-btns">
+      <button type="button" class="cancel-btn" onclick="closeRegisteredCustomerEdit()">إلغاء</button>
+      <button type="button" class="save-btn" id="rcEditSaveBtn" onclick="saveRegisteredCustomerEdit()">💾 حفظ</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="registeredCustomerDeleteModal">
+  <div class="modal" style="max-width:460px">
+    <h2>🗑️ حذف حساب عميل</h2>
+    <div class="rc-summary" id="rcDeleteSummary"></div>
+    <div class="rc-danger-box" id="rcDeleteWarning"></div>
+    <div id="rcDeleteMessage" style="font-size:12px;margin:8px 0;min-height:16px"></div>
+    <div class="modal-btns">
+      <button type="button" class="cancel-btn" onclick="closeRegisteredCustomerDelete()">إلغاء</button>
+      <button type="button" class="btn-danger-solid" id="rcDeleteConfirmBtn" onclick="deleteRegisteredCustomer()">🗑️ حذف نهائي</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="deliveryModal">
   <div class="modal" style="max-width:400px">
     <h2>🚚 مبلغ التوصيل الإجمالي</h2>
@@ -969,7 +1007,7 @@ function getDefaults(){return[
 {id:3,name:'سماعات لاسلكية',desc:'بلوتوث 5.0',price:250,discount:10,unit:'حبة',cat:'إلكترونيات',emoji:'🎧'},
 {id:4,name:'ساعة ذكية',desc:'مقاومة للماء',price:450,discount:0,unit:'حبة',cat:'إلكترونيات',emoji:'⌚'}]}
 
-let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false;
+let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false, accountBlocked=false;
 const ADMIN_EMAILS=['engredam10@gmail.com'];
 let products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||getDefaults();
 let cart=JSON.parse(localStorage.getItem(LS_CART))||[];
@@ -2405,7 +2443,7 @@ function renderCustomers(){
   }).join('');
   const registeredHtml=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0).map(c=>{
     const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net),uid=String(c.uid);
-    return `<div class="customer-card"><div class="customer-info" onclick="openRegisteredCustomerSummary('${uid}')"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${c.orders.length} طلب • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="openRegisteredCustomerSummary('${uid}')">📊</button><button type="button" class="icon-btn btn-edit-cust" data-registered-refresh onclick="loadRegisteredCustomersInManage()">🔄</button><button type="button" class="icon-btn btn-acct-pdf" onclick="exportRegisteredCustomerPDF('${uid}')">📄</button></div></div>`;
+    return `<div class="customer-card"><div class="customer-info" onclick="openRegisteredCustomerSummary('${uid}')"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${c.orders.length} طلب • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="openRegisteredCustomerSummary('${uid}')">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="openRegisteredCustomerEdit('${uid}')">✏️</button><button type="button" class="icon-btn btn-delete" onclick="confirmDeleteRegisteredCustomer('${uid}')">🗑️</button></div></div>`;
   }).join('');
   list.innerHTML=ordinaryHtml+registeredHtml;
   const dd=document.getElementById('deliveryAmountDisplay');
@@ -2455,6 +2493,131 @@ async function deleteRegisteredCustomerOrder(uid,orderKey){
     console.error('deleteRegisteredCustomerOrder failed:',error);
     toast('تعذر حذف الطلب. تحقق من صلاحية المدير للكتابة في orders.',true);
   }
+}
+
+/* ===== registered customer: edit name/phone, delete with confirmation (admin only) ===== */
+let rcEditUid=null, rcDeleteUid=null;
+
+function findRegisteredCustomer(uid){
+  return (registeredCustomers||[]).find(c=>String(c.uid)===String(uid))||null;
+}
+function rcSetMessage(id,text,isError){
+  const el=document.getElementById(id);
+  if(!el)return;
+  el.textContent=text||'';
+  el.style.color=isError?'#c0392b':'#16845d';
+}
+function openRegisteredCustomerEdit(uid){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('تعديل بيانات العميل متاح للمدير فقط',true);
+  if(!cloudDb)return toast('قاعدة البيانات غير متصلة حالياً.',true);
+  const c=findRegisteredCustomer(uid);
+  if(!c)return toast('لم يتم العثور على العميل',true);
+  rcEditUid=String(uid);
+  const box=document.getElementById('rcEditAccount');
+  if(box)box.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.email?`<div><span>📧</span> ${esc(c.email)}</div>`:''}<div style="font-size:11px"><span>معرّف الحساب:</span> ${esc(String(c.uid))}</div>`;
+  document.getElementById('rcEditName').value=c.name||'';
+  document.getElementById('rcEditPhone').value=c.phone||'';
+  rcSetMessage('rcEditMessage','');
+  const btn=document.getElementById('rcEditSaveBtn');
+  if(btn){btn.disabled=false;btn.textContent='💾 حفظ';}
+  document.getElementById('registeredCustomerEditModal').classList.add('active');
+}
+function closeRegisteredCustomerEdit(){
+  const m=document.getElementById('registeredCustomerEditModal');
+  if(m)m.classList.remove('active');
+  rcEditUid=null;
+}
+async function saveRegisteredCustomerEdit(){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('تعديل بيانات العميل متاح للمدير فقط',true);
+  const uid=rcEditUid;
+  const c=findRegisteredCustomer(uid);
+  if(!c)return toast('لم يتم العثور على العميل',true);
+  const name=document.getElementById('rcEditName').value.trim();
+  const phone=document.getElementById('rcEditPhone').value.trim();
+  if(!name)return rcSetMessage('rcEditMessage','اكتب اسم العميل أولاً.',true);
+  if(name.length>60)return rcSetMessage('rcEditMessage','الاسم طويل جداً (60 حرفاً كحد أقصى).',true);
+  if(phone&&!/^[0-9+()\-\s]{7,25}$/.test(phone))return rcSetMessage('rcEditMessage','رقم الجوال غير صحيح.',true);
+  const btn=document.getElementById('rcEditSaveBtn');
+  if(btn){btn.disabled=true;btn.textContent='جارٍ الحفظ...';}
+  rcSetMessage('rcEditMessage','');
+  try{
+    await cloudDb.ref('users/'+uid).update({name,phone,updatedAt:Date.now(),updatedBy:cloudUid||null});
+    c.name=name;c.phone=phone;
+    registeredCustomers.sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
+    closeRegisteredCustomerEdit();
+    renderCustomers();
+    if(customerSummaryOpen())renderCustomerSummary();
+    toast('✅ تم حفظ اسم ورقم العميل');
+  }catch(error){
+    console.error('saveRegisteredCustomerEdit failed:',error);
+    const code=error&&error.code?String(error.code):'';
+    rcSetMessage('rcEditMessage','تعذر حفظ التعديل في users/'+uid+'. تأكد من أن قواعد Firebase تسمح للمدير بالكتابة هناك.'+(code?' ('+code+')':''),true);
+  }finally{
+    if(btn){btn.disabled=false;btn.textContent='💾 حفظ';}
+  }
+}
+
+function confirmDeleteRegisteredCustomer(uid){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('حذف العميل متاح للمدير فقط',true);
+  if(!cloudDb)return toast('قاعدة البيانات غير متصلة حالياً.',true);
+  const c=findRegisteredCustomer(uid);
+  if(!c)return toast('لم يتم العثور على العميل',true);
+  rcDeleteUid=String(uid);
+  const t=getRegisteredTotals(c,getGrandSubtotal());
+  const summary=document.getElementById('rcDeleteSummary');
+  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> ${esc(c.phone)}</div>`:''}${c.email?`<div><span>📧</span> ${esc(c.email)}</div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b> • <span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${t.sub.toFixed(2)} ${CURRENCY}</b></div>`;
+  const warn=document.getElementById('rcDeleteWarning');
+  if(warn)warn.innerHTML=`سيتم حذف <b>كل طلبات «${esc(c.name||'هذا العميل')}»</b> ومقدمه من قاعدة البيانات، وسيختفي العميل من قائمة العملاء. <b>لا يمكن التراجع عن الحذف.</b><br>حساب تسجيل الدخول نفسه لا يمكن حذفه من داخل التطبيق، لكنه سيُوقف من الشراء.`;
+  rcSetMessage('rcDeleteMessage','');
+  const btn=document.getElementById('rcDeleteConfirmBtn');
+  if(btn){btn.disabled=false;btn.textContent='🗑️ حذف نهائي';}
+  document.getElementById('registeredCustomerDeleteModal').classList.add('active');
+}
+function closeRegisteredCustomerDelete(){
+  const m=document.getElementById('registeredCustomerDeleteModal');
+  if(m)m.classList.remove('active');
+  rcDeleteUid=null;
+}
+async function deleteRegisteredCustomer(){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('حذف العميل متاح للمدير فقط',true);
+  const uid=rcDeleteUid;
+  const c=findRegisteredCustomer(uid);
+  if(!c)return toast('لم يتم العثور على العميل',true);
+  const btn=document.getElementById('rcDeleteConfirmBtn');
+  if(btn){btn.disabled=true;btn.textContent='جارٍ الحذف...';}
+  rcSetMessage('rcDeleteMessage','');
+  try{
+    await cloudDb.ref('orders/'+uid).remove();
+  }catch(error){
+    console.error('deleteRegisteredCustomer orders failed:',error);
+    const code=error&&error.code?String(error.code):'';
+    rcSetMessage('rcDeleteMessage','تعذر حذف طلبات العميل من orders/'+uid+'. لم يتغير أي شيء آخر.'+(code?' ('+code+')':''),true);
+    if(btn){btn.disabled=false;btn.textContent='🗑️ حذف نهائي';}
+    return;
+  }
+  const failed=[];
+  try{await cloudDb.ref('deposits/'+uid).remove();}
+  catch(error){console.warn('deposits removal failed:',error);failed.push('المقدم');}
+  let blockedInProfile=true;
+  try{
+    await cloudDb.ref('users/'+uid).update({blocked:true,blockedAt:Date.now(),blockedBy:cloudUid||null,name:c.name||'',phone:c.phone||'',email:c.email||'',updatedAt:Date.now()});
+  }catch(error){
+    console.warn('blocking user profile failed:',error);
+    blockedInProfile=false;failed.push('إيقاف الحساب في users');
+  }
+  try{
+    await cloudDb.ref('mystore/'+(cloudUid||'unknown')+'/blockedCustomers/'+uid).set({name:c.name||'',email:c.email||'',phone:c.phone||'',blockedAt:Date.now(),profileBlocked:blockedInProfile});
+  }catch(error){console.warn('store block registry write failed:',error);}
+  delete registeredDeposits[uid];
+  registeredCustomers=registeredCustomers.filter(x=>String(x.uid)!==String(uid));
+  const wasOpen=String(currentRegisteredUid)===String(uid);
+  if(wasOpen)currentRegisteredUid=null;
+  closeRegisteredCustomerDelete();
+  if(wasOpen)showCustomers();else renderCustomers();
+  renderHomeSummary();
+  await loadRegisteredCustomersInManage();
+  if(blockedInProfile&&!failed.length)toast('تم حذف طلبات العميل ومقدمه وإيقاف حسابه من الشراء');
+  else toast('تم حذف طلبات العميل، لكن لم يكتمل: '+failed.join(' • ')+'. راجع صلاحيات Firebase.',true);
 }
 
 function exportRegisteredCustomerPDF(uid){
@@ -3235,6 +3398,7 @@ async function checkout(){
     return toast('سجّل الدخول واتصل بقاعدة البيانات قبل تأكيد الشراء.',true);
   }
   if(user.uid!==cloudUid)return toast('تعذر التحقق من حسابك. أعد تسجيل الدخول.',true);
+  if(accountBlocked)return toast('⛔ حسابك موقوف من الشراء. تواصل مع المتجر.',true);
   const items=cart.map(i=>{
     const current=getCurrentCartProduct(i),quantity=Number(i.qty)||0,effective=effPrice(current);
     return {
@@ -3413,7 +3577,7 @@ function refreshStoreViews(){
   if(customerSummaryOpen())renderCustomerSummary();
 }
 async function loadCloudForUser(user){
-  cloudReady=false;cloudUid=user.uid;
+  cloudReady=false;cloudUid=user.uid;accountBlocked=false;
   let loadStage='بدء تحميل الحساب';
   document.getElementById('authMessage').style.color='#555';
   document.getElementById('authMessage').textContent='جارٍ تحميل بيانات حسابك...';
@@ -3430,6 +3594,7 @@ async function loadCloudForUser(user){
       loadStage='قراءة ملف الحساب من users';
       const profileSnap=await profileRef.once('value');
       const oldProfile=profileSnap.val()||{};
+      accountBlocked=!!oldProfile.blocked;
       await profileRef.update({
         email:user.email||oldProfile.email||'',
         name:oldProfile.name||user.displayName||'',
@@ -3470,6 +3635,7 @@ async function loadCloudForUser(user){
       await cloudDb.ref('mystore/'+user.uid).update({cart:[],customers:[],updatedAt:Date.now()});
     }
     cloudReady=true;hadCloudUser=true;
+    applyBlockedState();
     if(isAdmin)syncRegisteredOrderPricesInCloud();
     document.getElementById('authGate').style.display='none';
     document.getElementById('cloudAccountBtn').style.display='block';
@@ -3480,6 +3646,7 @@ async function loadCloudForUser(user){
     }else{
       toast('☁️ تم تحميل قائمة البنود المشتركة وبيانات حسابك');
     }
+    if(accountBlocked)toast('⛔ حسابك موقوف من الشراء. تواصل مع المتجر.',true);
   }catch(e){
     cloudReady=false;cloudUid=null;
     console.error('Firebase data loading failed', {stage:loadStage, code:e&&e.code, message:e&&e.message, error:e});
@@ -3576,7 +3743,7 @@ async function loadAdminUsers(){
     list.innerHTML=ids.map(uid=>{
       const p=profiles[uid]||{};
       const legacy=stores[uid]||{};
-      const name=esc(p.name||p.displayName||legacy.name||'اسم غير مسجل');
+      const name=esc(p.name||p.displayName||legacy.name||'اسم غير مسجل')+(p.blocked?' <span style="color:#c0392b;font-weight:700">⛔ موقوف</span>':'');
       const email=esc(p.email||legacy.email||'البريد غير متاح');
       const phone=esc(p.phone||legacy.phone||'غير مسجل');
       const created=p.createdAt?new Date(Number(p.createdAt)).toLocaleString('ar-EG'):'غير متاح';
@@ -3597,7 +3764,8 @@ if(cloudAuth){
   cloudAuth.onAuthStateChanged(async user=>{
     if(user){await loadCloudForUser(user);}
     else{
-      cloudReady=false;cloudUid=null;
+      cloudReady=false;cloudUid=null;accountBlocked=false;
+      applyBlockedState();
       document.getElementById('authGate').style.display='flex';
       document.getElementById('cloudAccountBtn').style.display='none';
       document.getElementById('customerProfileBtn').style.display='none';
@@ -3624,6 +3792,13 @@ function applySiteDarkMode(enabled){
   try{localStorage.setItem('store-site-dark-mode',enabled?'1':'0')}catch(e){}
 }
 function toggleSiteDarkMode(){applySiteDarkMode(!document.body.classList.contains('dark-mode'))}
+function applyBlockedState(){
+  const btn=document.querySelector('.checkout-btn');
+  if(!btn)return;
+  btn.disabled=!!accountBlocked;
+  btn.textContent=accountBlocked?'⛔ الحساب موقوف من الشراء':'✅ إتمام الشراء';
+  btn.style.opacity=accountBlocked?'0.6':'';
+}
 try{applySiteDarkMode(localStorage.getItem('store-site-dark-mode')==='1')}catch(e){applySiteDarkMode(false)}
 function showOrderSuccess(orderId,quantity,total){const old=document.getElementById('orderSuccessModal');if(old)old.remove();const box=document.createElement('div');box.id='orderSuccessModal';box.className='modal-overlay active';box.innerHTML=`<div class="modal" style="max-width:380px;text-align:center"><div style="font-size:44px;margin-bottom:6px">✅</div><h2 style="margin-bottom:12px">تم تسجيل طلبك</h2><div style="text-align:right;font-size:14px;line-height:2;background:#f7f9fc;border-radius:10px;padding:12px;margin-bottom:14px"><div>رقم الطلب: <b>${esc(orderId)}</b></div><div>عدد الوحدات: <b>${formatQty(quantity)}</b></div><div>الإجمالي: <b style="color:#27ae60">${Number(total).toFixed(2)} ${CURRENCY}</b></div><div>حالة الدفع: <b>غير مدفوع</b></div></div><button type="button" class="btn-primary" style="margin:0" onclick="document.getElementById('orderSuccessModal').remove()">تم</button></div>`;document.body.appendChild(box);}
 
