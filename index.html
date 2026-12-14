@@ -536,8 +536,21 @@ body.dark-mode .rc-danger-box b,
 @media print{#darkModeToggle{display:none!important}}
 </style>
 
+<style id="siteLangStyles">
+#langToggle{position:fixed;right:14px;bottom:70px;z-index:100001;border:0;border-radius:24px;min-width:46px;height:46px;padding:0 12px;display:flex;align-items:center;justify-content:center;background:#26344f;color:#fff;font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:0 3px 14px #0003;cursor:pointer;font-family:inherit}
+body.dark-mode #langToggle{background:#f0c75e!important;color:#202634!important}
+html.ui-overlay #langToggle,html.ui-overlay #darkModeToggle,
+html:has(#cartSidebar.open) #langToggle,html:has(#cartSidebar.open) #darkModeToggle,
+html:has(.modal-overlay.active) #langToggle,html:has(.modal-overlay.active) #darkModeToggle{display:none!important}
+@media print{#langToggle{display:none!important}}
+html[dir="ltr"] header .brand-text,html[dir="ltr"] header h1{text-align:left}
+html[dir="ltr"] .col-name,html[dir="ltr"] .cust-calc-table td.name-cell,html[dir="ltr"] .agg-cat-table td.name-cell,html[dir="ltr"] .item-name-suggestion,html[dir="ltr"] #adminPanel .admin-user strong{text-align:left!important}
+html[dir="ltr"] .cart-sidebar{left:auto;right:-100%}
+html[dir="ltr"] .cart-sidebar.open{left:auto;right:0}
+</style>
 </head>
 <body>
+<button id="langToggle" type="button" data-no-i18n aria-label="Switch to English" title="Switch to English" onclick="toggleSiteLang()">EN</button>
 <button id="darkModeToggle" type="button" aria-label="تغيير وضع الألوان" title="تغيير وضع الألوان" onclick="toggleSiteDarkMode()">🌙</button>
 <div id="authGate">
   <header id="authTopBar">
@@ -1726,7 +1739,7 @@ function selectItemUnitChip(btn) {
 function syncItemUnitChips() {
   const val = document.getElementById('itemUnit').value.trim();
   document.querySelectorAll('#itemUnitQuickChips .quick-chip').forEach(c => {
-    if(c.textContent.trim() === val) c.classList.add('active');
+    if((c.getAttribute('data-unit')||'') === val) c.classList.add('active');
     else c.classList.remove('active');
   });
 }
@@ -1749,7 +1762,7 @@ function selectItemCatChip(btn) {
 function syncItemCatChips() {
   const val = document.getElementById('itemCat').value.trim();
   document.querySelectorAll('#itemCatQuickChips .quick-chip').forEach(c => {
-    if(c.textContent.trim() === val) c.classList.add('active');
+    if((c.getAttribute('data-cat')||'') === val) c.classList.add('active');
     else c.classList.remove('active');
   });
 }
@@ -3895,6 +3908,273 @@ function applyBlockedState(){
 }
 try{applySiteDarkMode(localStorage.getItem('store-site-dark-mode')==='1')}catch(e){applySiteDarkMode(false)}
 function showOrderSuccess(orderId,quantity,total){const old=document.getElementById('orderSuccessModal');if(old)old.remove();const box=document.createElement('div');box.id='orderSuccessModal';box.className='modal-overlay active';box.innerHTML=`<div class="modal" style="max-width:380px;text-align:center"><div style="font-size:44px;margin-bottom:6px">✅</div><h2 style="margin-bottom:12px">تم تسجيل طلبك</h2><div style="text-align:right;font-size:14px;line-height:2;background:#f7f9fc;border-radius:10px;padding:12px;margin-bottom:14px"><div>رقم الطلب: <b>${esc(orderId)}</b></div><div>عدد الوحدات: <b>${formatQty(quantity)}</b></div><div>الإجمالي: <b style="color:#27ae60">${Number(total).toFixed(2)} ${CURRENCY}</b></div><div>حالة الدفع: <b>غير مدفوع</b></div></div><button type="button" class="btn-primary" style="margin:0" onclick="document.getElementById('orderSuccessModal').remove()">تم</button></div>`;document.body.appendChild(box);}
+
+</script>
+<script id="siteLangLayer">
+/* ---- Site language layer: Arabic (default) and English, with a switch ---- */
+(function(){
+'use strict';
+var LS_LANG='store-site-lang';
+var DICT={"حتى تظهر الحسابات المسجلة في نافذة إدارة العملاء.\n    // يكتب كل مستخدم بيانات حسابه بنفسه، بينما يقرأ المدير القائمة كاملة وفق قواعد":"before the registered accounts appear in the Customers screen.","عرض بيانات الحسابات المسجلة في قاعدة متجري. هذه اللوحة للعرض والمتابعة فقط في هذه المرحلة؛ لا تحذف أو تعدّل بيانات المستخدمين":"Shows the registered accounts in the My Store database. This panel is read-only at this stage: do not delete or edit user data.","أدخل اسم الشخص، ثم اختر البند والكمية. يمكنك إضافة أكثر من بند لكل شخص وأكثر من شخص للطلب نفسه":"Enter the person's name, then pick the item and quantity. You can add more than one item per person, and more than one person to the same order.","بيقرأ الأعمدة بأسمائها أو بترتيبها، ويفهم الأرقام العربية، ويوريك معاينة قبل الحفظ":"Reads the columns by name or by order, understands Arabic numerals, and shows a preview before saving","يمكنك تعديل الاسم ورقم الجوال فقط. البريد الإلكتروني لا يمكن تغييره من هذه النافذة":"You can edit the name and mobile number only. The email cannot be changed from this window.","ترحيل آمن لمرة واحدة: المدير وحده يستطيع نقل قائمته القديمة إلى الكتالوج المشترك":"One-time safe migration: only the admin can move the old list into the shared catalog","حساب تسجيل الدخول نفسه لا يمكن حذفه من داخل التطبيق، لكنه سيُوقف من الشراء":"The sign-in account itself cannot be deleted from inside the app, but it will be blocked from buying","، عدّل براحتك، وبعدين انسخ الصفوف كلها والصقها تحت في مربع «لصق البنود»":", edit freely, then copy all the rows and paste them below in the \"Paste items\" box","لا نكتب بيانات افتراضية أو قائمة منتجات خاصة بالعميل إلى قاعدة البيانات":"No default data or customer-specific product list is written to the database","يتم توزيع هذا المبلغ على العملاء بنسبة إجمالي كل عميل من الإجمالي العام":"This amount is split across customers in proportion to each customer's share of the overall total.","تم حفظ الاسم والرقم، لكن المقدم لم يُحفظ. راجع صلاحية الكتابة في":"The name and number were saved, but the deposit was not. Check write permission in","تحذير: سيتم مسح جميع البيانات الحالية واستبدالها ببيانات الملف":"Warning: all current data will be erased and replaced with the file's data","تعذر تحميل ملخص الأشخاص. تحقق من صلاحية قراءة حسابك في المسار":"Could not load the people summary. Check your account's read permission on path","تم تحديث السعر محلياً، لكن تعذر مزامنة بعض الطلبات القديمة مع":"The price was updated locally, but some old orders could not be synced with","الطلبات الحالية والمسودات (تظل محفوظة حتى بعد إضافتها للسلة)":"Current orders and drafts (kept even after adding them to the cart)","الصق هنا الصفوف المنسوخة من الشيت، وبعدين اضغط «لصق البنود»":"Paste the rows copied from the sheet here, then press \"Paste items\"","تم حفظ الاسم والرقم والمقدم (الاسم محفوظ في مساحة المدير)":"Name, number and deposit saved (the name is stored in the admin area)","ومقدمه من قاعدة البيانات، وسيختفي العميل من قائمة العملاء":"and their deposit from the database, and the customer will disappear from the customers list","سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على":"Sign in to sync your products and orders securely with your","لم يتم العثور على قائمة قديمة. أضف البنود من حساب المدير":"No old list was found. Add the items from the admin account","هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب":"This email is already registered. Sign in instead of creating an account","قائمة البنود المشتركة لم تُجهز بعد. يرجى مراجعة المدير":"The shared item list is not ready yet. Please check with the admin","مش متحمّل. اتأكد من اتصال النت وحدّث الصفحة وجرب تاني":"It did not load. Check your internet connection, refresh the page and try again","توجد بيانات غير صحيحة في السلة. راجع البنود والكميات":"The cart has invalid data. Review the items and quantities","تعذر تحديث طلبات العملاء المسجلين. تأكد من صلاحيات":"Could not update registered customers' orders. Check permissions on","تعذر حفظ التعديل. تحقق من صلاحية المدير للكتابة في":"Could not save the change. Check the admin's write permission in","تعذر فتح الطباعة. تأكد من إضافة جسر الطباعة في كود":"Could not open printing. Make sure the print bridge is added in the","سجّل الدخول واتصل بقاعدة البيانات قبل تأكيد الشراء":"Sign in and connect to the database before confirming the purchase","هذه الصفحة متاحة لحساب العميل فقط بعد تسجيل الدخول":"This page is available to the customer account only after signing in","تعذر حفظ الطلب. لم يتم تفريغ السلة؛ تحقق من قواعد":"Could not save the order. The cart was not cleared; check the rules in","تم حذف طلبات العميل ومقدمه وإيقاف حسابه من الشراء":"The customer's orders and deposit were deleted and their account was blocked from buying","تمت إضافة الطلبات للسلة مع الاحتفاظ بملخص الأشخاص":"Orders added to the cart, keeping the people summary","اضغط للترتيب تصاعديًا أو تنازليًا حسب سعر الوحدة":"Tap to sort ascending or descending by unit price","تعذر حذف الطلب. تحقق من صلاحية المدير للكتابة في":"Could not delete the order. Check the admin's write permission in","لا توجد حسابات عملاء مسجلة في قاعدة البيانات بعد":"No registered customer accounts in the database yet","الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص":"Registered orders have no items linked to people","تشمل: المنتجات • العملاء • السلة • مبلغ التوصيل":"Includes: products • customers • cart • delivery amount","تم تسجيل طلبك بنجاح. لا يوجد دفع إلكتروني مطلوب":"Your order was recorded successfully. No online payment is required","تعذر حفظ التغييرات في السحابة. تحقق من الاتصال":"Could not save changes to the cloud. Check the connection","تم تحميل قائمة البنود المشتركة وبيانات حسابك":"The shared item list and your account data were loaded","لا توجد منتجات تطابق البحث أو التصنيف المحدد":"No products match the search or the selected category","لا توجد طلبات لهذا العميل لإنشاء كشف الحساب":"This customer has no orders to build a statement from","تعذر حفظ المقدم. تحقق من صلاحية الكتابة في":"Could not save the deposit. Check write permission in","كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل":"Weak password. Use at least 6 characters","هل تريد تسجيل الخروج؟ البيانات المحفوظة في":"Sign out? Data saved in","تعذر تحميل بيانات الحسابات. تأكد من قواعد":"Could not load accounts data. Check the rules in","الكمية المطلوبة (يمكن إدخال 0.5 أو 1.25)":"Required quantity (0.5 or 1.25 allowed)","افتراضياً: تحديث المكرر بالحقول الجديدة":"Default: update duplicates with the new fields","إعدادات هذه النافذة مخصصة لحساب العميل":"This window's settings belong to the customer account","تعذر التحقق من حسابك. أعد تسجيل الدخول":"Could not verify your account. Sign in again","تم إنشاء هذا الكشف بواسطة تطبيق المتجر":"This statement was generated by the My Store app","حسابك موقوف من الشراء. تواصل مع المتجر":"Your account is blocked from buying. Contact the store","لا توجد منتجات مطابقة للبحث أو التصنيف":"No products match the search or category","تعذر الاتصال بالإنترنت. حاول مرة أخرى":"Could not connect to the internet. Try again","سجّل الدخول أولاً لإضافة البنود للسلة":"Sign in first to add items to the cart","اضغط «نسخ البنود» وهتلاقي البنود هنا":"Press \"Copy items\" and the items will appear here","أدخل البريد الإلكتروني وكلمة المرور":"Enter the email and password","استبدال كامل (مسح البيانات الحالية)":"Full replace (erase current data)","الاسم طويل جداً (60 حرفاً كحد أقصى)":"Name is too long (60 characters max)","تعديل بيانات العميل متاح للمدير فقط":"Editing customer data is admin-only","تعذر تحميل بياناتك. تحقق من صلاحيات":"Could not load your data. Check permissions on","تعذر حفظ الاسم والرقم. راجع صلاحيات":"Could not save the name and number. Check the permissions on","لا توجد بنود تطابق البحث أو التصنيف":"No items match the search or category","محاولات كثيرة. انتظر قليلاً ثم حاول":"Too many attempts. Wait a moment and try again","اضغط لاختيار ملف النسخة الاحتياطية":"Tap to choose the backup file","تعديل قائمة البنود متاح للمدير فقط":"Editing the item list is admin-only","تم إرسال الكشف إلى خدمة الطباعة في":"Statement sent to the print service on","تم التنزيل. افتح الملف واضغط طباعة":"Downloaded. Open the file and press Print","أدوات الإدارة على الصفحة الرئيسية":"Admin tools on the home page","اضغط تحديث البيانات لعرض الحسابات":"Press Refresh to load the accounts","اكتب أول حرف لعرض البنود المشابهة":"Type the first letter to see matching items","الكمية يجب أن تكون 0.01 على الأقل":"Quantity must be at least 0.01","تم حذف طلبات العميل، لكن لم يكتمل":"The customer's orders were deleted, but this did not complete:","تم حفظ الطلب وإعادة حساب الإجمالي":"Order saved and the total recalculated","كلمة المرور يجب ألا تقل عن 6 أحرف":"Password must be at least 6 characters","لا توجد طلبات شراء مؤكدة حتى الآن":"No confirmed purchase orders yet","هذه الصفحة مخصصة لحساب المدير فقط":"This page is for the admin account only","تصدير كشف الحساب متاح للمدير فقط":"Exporting the statement is admin-only","سيتم عرض كل الحقول قبل الاستيراد":"All fields will be shown before importing","صيغة البريد الإلكتروني غير صحيحة":"The email format is not valid","فشل تحميل بيانات المدير. المرحلة":"Failed to load admin data. Stage","الملف لا يحتوي على بيانات صالحة":"The file has no valid data","قاعدة البيانات غير متصلة حالياً":"The database is not connected right now","الكمية يجب أن تكون 1 على الأقل":"Quantity must be at least 1","الكمية يجب أن تكون أكبر من صفر":"Quantity must be greater than zero","تم حذف الطلب وتحديث الإجماليات":"Order deleted and totals updated","تم حفظ اسم ورقم العميل والمقدم":"Customer name, number and deposit saved","لا توجد بنود في حسابات العملاء":"No items in the customer accounts","إدارة البنود متاحة للمدير فقط":"Item management is admin-only","إضافة البنود متاحة للمدير فقط":"Adding items is admin-only","هل أنت متأكد من حذف الطلب رقم":"Are you sure you want to delete order number","؛ لا تصفّره عند تسجيل الدخول":"; do not reset it at sign-in","اختر منتجاً من القائمة أولاً":"Pick a product from the list first","البنود المجمعة (حسب التصنيف)":"Aggregated items (by category)","تعذر الحفظ. تأكد من أن قواعد":"Could not save. Make sure the rules in","نسخ ولصق (يشتغل جوه التطبيق)":"Copy and paste (works inside the app)","هذه الوظيفة متاحة للمدير فقط":"This feature is admin-only","أدخل كمية صحيحة أكبر من صفر":"Enter a valid quantity greater than zero","إضافة بند من قائمة المنتجات":"Add an item from the product list","الصق البنود في المربع الأول":"Paste the items in the first box","تخطي المكرر بدلاً من تحديثه":"Skip duplicates instead of updating them","أضف بنداً واحداً على الأقل":"Add at least one item","اضغط لتعديل الكمية المباشر":"Tap to edit the quantity directly","اكتب اسم المنتج أو التصنيف":"Type the product name or category","البنود المجمعة حسب التصنيف":"Aggregated items by category","تم تصدير النسخة الاحتياطية":"Backup exported","جارٍ تحميل بيانات الحسابات":"Loading accounts data","حذف البنود متاح للمدير فقط":"Deleting items is admin-only","حذف العميل متاح للمدير فقط":"Deleting a customer is admin-only","غير مصرح بتعديل هذا الحساب":"Not allowed to edit this account","قراءة المنتجات المشتركة من":"Reading the shared products from","تحقق من الاتصال بالإنترنت":"Check the internet connection","تم استعادة البيانات بنجاح":"Data restored successfully","تم حفظ مقدم العميل المسجل":"The registered customer's deposit was saved","تمت إضافة البند إلى الطلب":"Item added to the order","حذف الطلب متاح للمدير فقط":"Deleting an order is admin-only","لا توجد بنود متاحة حالياً":"No items available right now","يمكن إدخال كسور (مثل 2.5)":"Decimals allowed (e.g. 2.5)","إجمالي الطلب بعد التعديل":"Order total after the change","إنشاء سجل حساب المدير في":"Creating the admin account record in","تصدير البنود الحالية فقط":"Export current items only","تعذر تحديث سجل العميل في":"Could not update the customer record in","تعذر حذف طلبات العميل من":"Could not delete the customer's orders from","تم حفظ الاسم ورقم الجوال":"Name and mobile number saved","جارٍ تحميل بيانات الحساب":"Loading account data","لا يمكن التراجع عن الحذف":"The deletion cannot be undone","لا يوجد حساب بهذا البريد":"No account with this email","لم يتم العثور على العميل":"Customer not found","التعديل متاح للمدير فقط":"Editing is admin-only","بيانات الدخول غير صحيحة":"Sign-in details are incorrect","تجهيز طلبات أكثر من شخص":"Prepare orders for several people","تعديل الطلب وإضافة بنود":"Edit the order and add items","تعديل طلب العميل المسجل":"Edit the registered customer's order","جارٍ تحميل بيانات حسابك":"Loading your account data","حفظ المنتجات القديمة في":"Saving the old products in","دمج مع البيانات الحالية":"Merge with current data","لا بنود في النص الملصوق":"No items in the pasted text","لم يتم العثور على الطلب":"Order not found","إجمالي الطلبات الحالية":"Total current orders","إضافة كل الطلبات للسلة":"Add all orders to the cart","الحساب موقوف من الشراء":"The account is blocked from buying","قراءة بيانات الحساب من":"Reading the account data from","لم تتم إضافة طلبات بعد":"No orders added yet","لم نتمكن من قراءة بنود":"We could not read items","أدخل كمية أكبر من صفر":"Enter a quantity greater than zero","إدارة البنود والأسعار":"Items and prices","اكتب اسم العميل أولاً":"Enter the customer name first","الإجمالي شامل التوصيل":"Total including delivery","تم تحديث بيانات حسابك":"Your account data was updated","كلمة المرور غير صحيحة":"Incorrect password","لا توجد بنود في الطلب":"No items in the order","لا يوجد ملف لاستعادته":"No file to restore","لوحة الإدارة الرئيسية":"Main admin panel","مبلغ التوصيل الإجمالي":"Total delivery amount","اكتب اسم الشخص أولاً":"Enter the person's name first","الكمية (تقبل الكسور)":"Quantity (decimals allowed)","غير مصرح بحفظ المقدم":"Not allowed to save the deposit","لا توجد نتائج مطابقة":"No matching results","للسماح للمدير بقراءة":"to let the admin read","العودة للوضع الفاتح":"Back to light mode","المستحق غير المدفوع":"Unpaid balance","تعديل بيانات العميل":"Edit customer data","تفاصيل الحساب العام":"General account details","رقم الجوال غير صحيح":"Mobile number is not valid","صادر من هذا التطبيق":"exported from this app","قراءة ملف الحساب من":"Reading the account file from","لم يتغير أي شيء آخر":"Nothing else changed","ملخص حسابات العملاء":"Customer accounts summary","نسخة احتياطية كاملة":"Full backup","يمكن إدخال كسور مثل":"decimals such as","تسمح للعميل بتعديل":"lets the customer edit","تعذر إتمام العملية":"Could not complete the operation","تفعيل الوضع الداكن":"Turn on dark mode","جارٍ حفظ التعديلات":"Saving changes","عدد حسابات العملاء":"Number of customer accounts","لا يوجد ما يُستورد":"Nothing to import","لم يتم اختيار عميل":"No customer selected","أدخل سعراً صحيحاً":"Enter a valid price","إجمالي كل الأشخاص":"Total for all people","إضافة البند للشخص":"Add item to the person","إضافة منتج للحساب":"Add a product to the account","اختر بنداً صحيحاً":"Choose a valid item","البريد الإلكتروني":"Email","الخصم يجب أن يكون":"Discount must be","العملاء والحسابات":"Customers and accounts","تصدير كل البيانات":"Export all data","تعذر تسجيل الخروج":"Could not sign out","تغيير وضع الألوان":"Change colour mode","جارٍ تحميل الملخص":"Loading the summary","جارٍ تحميل طلباتك":"Loading your orders","سجّل الدخول أولاً":"Sign in first","طلبات أكثر من شخص":"Orders for several people","كيلو / حبة / علبة":"kilo / piece / box","لا يمكن مسح الاسم":"Name cannot be empty","لا يمكن مسح السعر":"Price cannot be empty","ابحث باسم المنتج":"Search by product name","اضغط لاختيار ملف":"Tap to choose a file","اكتب الاسم أولاً":"Enter the name first","التاريخ غير متاح":"Date not available","الرجوع بزر الفون":"go back with the phone button","العميل غير موجود":"Customer not found","الكمية غير صحيحة":"Invalid quantity","بدء تحميل الحساب":"Starting to load the account","تعذر قراءة الملف":"Could not read the file","جارٍ تسجيل الطلب":"Recording the order","طلباتك بين ايديك":"Your orders, in your hands","غير مصرح بالوصول":"Access not allowed","لا يوجد رقم جوال":"No mobile number","مثال: سوبر ماركت":"e.g. Supermarket","ملخص حساب العميل":"Customer account summary","أدخل اسم العميل":"Enter the customer name","إجراءات الإدارة":"Admin actions","إجمالي الحسابات":"Total accounts","إضافة إلى السلة":"Add to cart","إضافة عميل جديد":"Add a new customer","إنشاء حساب جديد":"Create a new account","إيقاف الحساب في":"Blocking the account in","ابحث باسم البند":"Search by item name","استيراد / تصدير":"Import / export","اسم البند مطلوب":"Item name is required","البريد غير متاح":"Email not available","البند غير موجود":"Item not found","المقدم غير صحيح":"Invalid deposit","تعذر قراءة النص":"Could not read the text","تم تعديل الكمية":"Quantity updated","غير مصرح بالحفظ":"Not allowed to save","لدي حساب بالفعل":"I already have an account","مثال: كيلو، حبة":"e.g. kilo, piece","مسجل لديه طلبات":"with registered orders","أدخل اسم البند":"Enter the item name","إجمالي العملاء":"Total customers","إجمالي الكميات":"Total quantities","إضافة بند جديد":"Add a new item","اختيارات سريعة":"Quick picks","استعادة النسخة":"Restore the backup","الإجمالي العام":"Grand total","البنود المجمعة":"Aggregated items","الرمز التعبيري":"Emoji","السعر الإجمالي":"Total price","الصيغ المدعومة":"Supported formats","تاريخ غير متاح":"Date not available","تحديث البيانات":"Refresh data","تعذر إنشاء ملف":"Could not create the file","تفاصيل العملاء":"Customer details","جاهز للاستعادة":"Ready to restore","حفظ كشف الحساب":"Save the statement","خروج من الحساب":"Sign out","سماعات لاسلكية":"Wireless earphones","طباعة / حفظ كـ":"Print / save as","كمية غير صحيحة":"Invalid quantity","لا بنود في ملف":"No items in the file","لا توجد منتجات":"No products","إجمالي البنود":"Items subtotal","إجمالي الحساب":"Account total","إجمالي المقدم":"Total deposits","إدارة العملاء":"Customers","إعدادات حسابي":"My account settings","الخصم بين 0 و":"Discount is between 0 and","الصيغة: الاسم":"Format: name","بند غير معروف":"Unknown item","بند. الصقه في":"item. Paste it in","تاريخ التسجيل":"Sign-up date","تحديث الطلبات":"Updating orders","تعديل التصنيف":"Edit category","تفاصيل الحساب":"Account details","تم تسجيل طلبك":"Your order was recorded","حذف حساب عميل":"Delete a customer account","حفظ التعديلات":"Save changes","خطأ غير معروف":"Unknown error","سيتم تحديثهم)":"will be updated)","شاشة 6.5 بوصة":"6.5-inch screen","كشف حساب عميل":"Customer statement","لا بنود صالحة":"No valid items","لا يوجد عملاء":"No customers","لصق البنود من":"Paste items from","لم تُحدّث بعد":"not updated yet","مبلغ غير صحيح":"Invalid amount","ملخص الحسابات":"Accounts summary","هل أنت متأكد؟":"Are you sure?","إتمام الشراء":"Complete purchase","إدارة البنود":"Items","إنشاء الحساب":"Create account","اسم غير مسجل":"unregistered name","السعر الفعلي":"Effective price","السلة فارغة!":"The cart is empty!","المبلغ (ج.م)":"Amount (EGP)","المقدم (ج.م)":"Deposit (EGP)","بند • الصافي":"items • net","تسجيل الدخول":"Sign in","تصفير الحساب":"Reset the account","تعديل العميل":"Edit customer","تعديل الوحدة":"Edit unit","تعذر التنزيل":"Could not download","جارٍ الاتصال":"Connecting","راجع صلاحيات":"check the permissions on","طلب • الصافي":"orders • net","قائمة البنود":"Item list","كل التصنيفات":"All categories","لا توجد بنود":"No items","لوحة الإدارة":"Admin panel","مبلغ التوصيل":"Delivery amount","معرّف الحساب":"Account ID","مقاومة للماء":"Water resistant","ملخص الأشخاص":"People summary","ملف غير صالح":"Invalid file","أدخل الكمية":"Enter the quantity","أضيف للحساب":"added to the account","إضافة للسلة":"Add to cart","اختر المنتج":"Choose the product","السعر (ج.م)":"Price (EGP)","السلة فارغة":"The cart is empty","تعديل الاسم":"Edit name","تعديل البند":"Edit item","تعديل الخصم":"Edit discount","تعديل السعر":"Edit price","حاسوب محمول":"Laptop","حصة التوصيل":"Delivery share","ستظل موجودة":"will stay","عدد الطلبات":"Orders count","عدد الوحدات":"Units","كلمة المرور":"Password","إضافة عميل":"Add customer","إلكترونيات":"Electronics","اسم العميل":"Customer name","اسم المنتج":"Product name","البنود فقط":"Items only","الملف صالح":"The file is valid","بدون تصنيف":"Uncategorised","تصفير حساب":"Reset account","تعذر تهيئة":"Could not initialise","تعذر قراءة":"Could not read","تم التصفير":"Reset done","جارٍ الحذف":"Deleting","جارٍ الحفظ":"Saving","حالة الدفع":"Payment status","رقم الجوال":"Mobile number","سعر الوحدة":"Unit price","سوبر ماركت":"Supermarket","عدد البنود":"Items count","قارئ ملفات":"File reader","لا بنود في":"No items in","لصق البنود":"Paste items","متبقي عليه":"owes","مثال: أحمد":"e.g. Ahmed","نسبة الخصم":"Discount %","نسخ البنود":"Copy items","نسخة شاملة":"Full backup","هذا العميل":"this customer","آخر تحديث":"Last update","أحمد محمد":"Ahmed Mohamed","إلى السلة":"to the cart","اسم البند":"Item name","اسم الشخص":"Person's name","اكتب اسمك":"Enter your name","الخصم (%)":"Discount (%)","بدون اسم)":"no name)","تمت إضافة":"Added","حذف الطلب":"Delete order","حذف نهائي":"Delete permanently","رقم الطلب":"Order number","رمز الخطأ":"Error code","ساعة ذكية":"Smart watch","سعر البيع":"Sale price","غير مدفوع":"Unpaid","احتياطية":"backup","الإجمالي":"Total","الإيموجي":"Emoji","التفاصيل":"Details","المنتجات":"Products","بدون رمز":"no code","تم الحذف":"Deleted","تم الحفظ":"Saved","تم المسح":"Cleared","تم تصدير":"Exported","سيتم حذف":"will be deleted","غير صالح":"invalid","غير متاح":"not available","غير مسجل":"not registered","في السلة":"in the cart","كشف حساب":"Statement","كل طلبات":"all orders of","متبقي له":"has left","مرتب حسب":"sorted by","هاتف ذكي":"Smartphone","والاتصال":"and connect","وصف قصير":"Short description","استيراد":"Import","التاريخ":"Date","التصنيف":"Category","التوصيل":"Delivery","العملاء":"Customers","المجموع":"Sum","المدفوع":"Paid","تصنيفات":"categories","تلقائي)":"auto)","خصم:0))":"discount:0))","طلب رقم":"Order number","طلب عام":"General order","لا بنود":"No items","ملاحظات":"Notes","وحسابه؟":"and their account?","إيموجي":"emoji","البنود":"Items","الجوال":"Mobile","الصافي":"Net","العميل":"Customer","القياس":"Size","القيمة":"Value","الكمية":"Qty","المصدر":"Source","المقدم":"Deposit","المنتج":"Product","الوحدة":"Unit","ايموجي":"emoji","بالسلة":"in the cart","بلوتوث":"Bluetooth","بنود))":"items))","تحديث)":"Refresh)","تفاصيل":"Details","للعميل":"for the customer","محذوف)":"deleted)","معاينة":"Preview","منتجات":"products","أصناف":"items","أونصة":"ounce","إضافة":"Add","إغلاق":"Close","إلغاء":"Cancel","اتنسخ":"copied","الاسم":"Name","البحث":"Search","البند":"Item","الخصم":"Discount","الرمز":"Code","السعر":"Price","السلة":"Cart","الطلب":"Order","الفئة":"Group","الوصف":"Description","باوند":"pound","تحديث":"Refresh","تصنيف":"Category","تعديل":"Edit","تقليل":"Decrease","تنزيل":"Download","حسابي":"My account","زيادة":"Increase","عملاء":"customers","متبقي":"remaining","متجري":"My Store","مدفوع":"Paid","مسودة":"Draft","معالج":"Processor","ملعقة":"spoon","موقوف":"Blocked","الكل":"All","بنود":"items","تخطي":"Skip","جرام":"gram","جنيه":"EGP","حساب":"Account","خروج":"Sign out","خصم!":"discount!","داخل":"inside","ريال":"SAR","سعر)":"price)","صالح":"valid","عادي":"normal","فاضي":"empty","كمية":"qty","كيلو":"kilo","مسدد":"settled","مكرر":"duplicate","ملخص":"Summary","نسخة":"copy","وحدة":"unit","اسم":"name","بحث":"Search","بند":"item","ج.م":"EGP","حبة":"piece","حذف":"Delete","حفظ":"Save","خصم":"discount","خطأ":"error","رقم":"number","رمز":"code","سعر":"price","صنف":"item","عدد":"count","عرض":"show","فئة":"group","فقط":"only","كجم":"kg","كشف":"statement","كوب":"cup","كود":"code","لتر":"litre","لصق":"paste","متر":"metre","مسح":"clear","ملف":"file","وصف":"description","أو":"or","تم":"done","جم":"g","سم":"cm","كغ":"kg","مل":"ml","من":"of","سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على Firebase.":"Sign in to sync your products and orders securely with your Firebase account.","ملف JSON صادر من هذا التطبيق":"JSON file exported from this app","اضغط لاختيار ملف JSON أو TXT أو Excel":"Tap to choose a JSON, TXT or Excel file","Excel: الاسم ":" الوحدة | السعر | الخصم | التصنيف | الإيموجي | الوصف|Excel: name | unit | price | discount | category | emoji | description","اسم ":" سعر|name | price","🔍 بحث":"🔍 Search","لا نمنع تسجيل الدخول إذا كانت قواعد":"We don't block sign-in if the rules in","علبة":"box","بقالة":"groceries","كيس":"bag","كرتونة":"carton","زجاجة":"bottle","عبوة":"pack","قطعة":"piece","صندوق":"box"};
+var AR_RE=/[\u0600-\u06FF]/;
+var LANG='ar';
+var keys=Object.keys(DICT).filter(function(k){return k.length>1;}).sort(function(a,b){return b.length-a.length;});
+
+function isAr(c){return !!c&&AR_RE.test(c);}
+function replaceAll(src,key,val){
+  var out='',i=0,idx,len=key.length,hit=false;
+  while((idx=src.indexOf(key,i))!==-1){
+    var before=idx>0?src.charAt(idx-1):'';
+    var after=src.charAt(idx+len);
+    if(isAr(before)||isAr(after)){out+=src.slice(i,idx+len);i=idx+len;continue;}
+    out+=src.slice(i,idx)+val;i=idx+len;hit=true;
+  }
+  return hit?(out+src.slice(i)):src;
+}
+function tr(s){
+  if(typeof s!=='string'||!AR_RE.test(s))return s;
+  var out=s;
+  for(var k=0;k<keys.length;k++){
+    if(out.indexOf(keys[k])!==-1)out=replaceAll(out,keys[k],DICT[keys[k]]);
+  }
+  if(out!==s)out=out.replace(/\b(\d+(?:\.\d+)?)\s+(items|orders|units|products|customers|categories|pieces|boxes|files|accounts|item|order|unit|product|customer|category|piece|box|file|account)\b/g,function(m,num,w){
+    var one=(parseFloat(num)===1);
+    if(!one){
+      if(/y$/.test(w))w=w.replace(/y$/,'ies');
+      else if(/(s|x|ch|sh)$/.test(w))w=w+'es';
+      else w=w+'s';
+    }else{
+      if(/ies$/.test(w))w=w.replace(/ies$/,'y');
+      else if(/(ches|shes|ses|xes)$/.test(w))w=w.replace(/es$/,'');
+      else if(/s$/.test(w)&&!/ss$/.test(w))w=w.replace(/s$/,'');
+    }
+    return num+' '+w;
+  });
+  return out;
+}
+/* person names are data, never translated */
+var DATA_AS_IS={'\u0623\u062d\u0645\u062f \u0645\u062d\u0645\u062f':1};
+
+/* ---------- text nodes ---------- */
+function trText(n){
+  var cur=n.nodeValue;
+  if(!cur||!AR_RE.test(cur))return;
+  if(DATA_AS_IS[cur.trim()])return;
+  var src=n.__arSrc;
+  if(src===undefined||cur!==n.__arOut)src=cur;
+  var out=tr(src);
+  n.__arSrc=src;n.__arOut=out;
+  if(out!==cur)n.nodeValue=out;
+}
+function restoreText(n){
+  if(n.__arSrc!==undefined&&n.nodeValue===n.__arOut)n.nodeValue=n.__arSrc;
+  n.__arSrc=undefined;n.__arOut=undefined;
+}
+
+/* ---------- attributes ---------- */
+var ATTRS=['placeholder','title','aria-label','alt'];
+function noI18n(el){return el.hasAttribute&&el.hasAttribute('data-no-i18n');}
+function trAttrs(el){
+  if(!el.getAttribute||noI18n(el))return;
+  for(var i=0;i<ATTRS.length;i++){
+    var a=ATTRS[i];
+    if(!el.hasAttribute(a))continue;
+    var cur=el.getAttribute(a);
+    if(!cur||!AR_RE.test(cur))continue;
+    var store=el.__arA||(el.__arA={});
+    var rec=store[a];
+    var src=(rec&&cur===rec.out)?rec.src:cur;
+    var out=tr(src);
+    store[a]={src:src,out:out};
+    if(out!==cur)el.setAttribute(a,out);
+  }
+}
+function restoreAttrs(el){
+  var store=el.__arA;
+  if(!store)return;
+  for(var a in store){
+    if(!store.hasOwnProperty(a))continue;
+    if(el.getAttribute(a)===store[a].out)el.setAttribute(a,store[a].src);
+  }
+  el.__arA=null;
+}
+
+/* ---------- inline text-align flips (RTL markup used in LTR mode) ---------- */
+function flipAlign(el,on){
+  if(!el.style)return;
+  if(on){
+    if(el.style.textAlign==='right'){el.__arAlign='right';el.style.textAlign='left';}
+  }else if(el.__arAlign){
+    el.style.textAlign=el.__arAlign;el.__arAlign=null;
+  }
+}
+
+function applyNode(n){
+  if(n.nodeType===3){LANG==='en'?trText(n):restoreText(n);return;}
+  if(n.nodeType!==1)return;
+  var tag=n.tagName;
+  if(tag==='SCRIPT'||tag==='STYLE')return;
+  if(LANG==='en'){trAttrs(n);flipAlign(n,true);}
+  else{restoreAttrs(n);flipAlign(n,false);}
+}
+function walk(node){
+  if(node.nodeType===3||node.nodeType===1){
+    applyNode(node);
+    for(var c=node.firstChild;c;c=c.nextSibling)walk(c);
+  }
+}
+
+/* ---------- language application ---------- */
+function updateToggle(){
+  var b=document.getElementById('langToggle');
+  if(!b)return;
+  b.textContent=LANG==='en'?'ع':'EN';
+  b.title=LANG==='en'?'\u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u0625\u0644\u0649 \u0627\u0644\u0639\u0631\u0628\u064a\u0629':'Switch to English';
+  b.setAttribute('aria-label',LANG==='en'?'\u0627\u0644\u062a\u0628\u062f\u064a\u0644 \u0625\u0644\u0649 \u0627\u0644\u0639\u0631\u0628\u064a\u0629':'Switch to English');
+}
+function applyLang(lang,save){
+  LANG=(lang==='en')?'en':'ar';
+  var root=document.documentElement;
+  root.lang=LANG;
+  root.dir=LANG==='en'?'ltr':'rtl';
+  if(document.body)document.body.classList.toggle('lang-en',LANG==='en');
+  if(document.body)walk(document.body);
+  document.title=LANG==='en'?'My Store':(document.__arTitle||document.title);
+  updateToggle();
+  if(save){try{localStorage.setItem(LS_LANG,LANG);}catch(e){}}
+  try{document.dispatchEvent(new CustomEvent('sitelangchange',{detail:{lang:LANG}}));}catch(e){}
+}
+window.setSiteLang=function(l){applyLang(l,true);};
+window.toggleSiteLang=function(){applyLang(LANG==='en'?'ar':'en',true);};
+window.siteLang=function(){return LANG;};
+window.siteTr=tr;
+
+/* ---------- floating buttons step aside when a sheet or dialog is open ---------- */
+function syncOverlay(){
+  var open=false;
+  try{
+    open=!!document.querySelector('#cartSidebar.open, .modal-overlay.active, #adminPanel[style*="block"], #adminPanel[style*="flex"]');
+  }catch(e){}
+  document.documentElement.classList.toggle('ui-overlay',open);
+}
+
+/* ---------- keep dynamically rendered content in the current language ---------- */
+var mo=new MutationObserver(function(muts){
+  syncOverlay();
+  for(var i=0;i<muts.length;i++){
+    var m=muts[i];
+    if(m.type==='characterData'){applyNode(m.target);}
+    else if(m.type==='attributes'){
+      var el=m.target;
+      if(el.id==='langToggle')continue;
+      applyNode(el);
+    }else{
+      for(var j=0;j<m.addedNodes.length;j++)walk(m.addedNodes[j]);
+    }
+  }
+});
+try{mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTRS});}catch(e){}
+
+/* ---------- dialogs, toasts and printed statements ---------- */
+(function(){
+  ['alert','confirm','prompt'].forEach(function(fn){
+    var orig=window[fn];
+    if(typeof orig!=='function')return;
+    window[fn]=function(msg){
+      var args=Array.prototype.slice.call(arguments);
+      if(LANG==='en'&&typeof args[0]==='string')args[0]=tr(args[0]);
+      return orig.apply(window,args);
+    };
+  });
+  var t=window.toast;
+  if(typeof t==='function'){
+    window.toast=function(msg,isError){
+      if(LANG==='en'&&typeof msg==='string')msg=tr(msg);
+      return t.call(window,msg,isError);
+    };
+  }
+  var spp=window.showPDFPreview;
+  if(typeof spp==='function'){
+    window.showPDFPreview=function(html,name){
+      if(LANG==='en'&&typeof html==='string'){
+        html=tr(html)
+          .replace('lang="ar" dir="rtl"','lang="en" dir="ltr"')
+          .replace('td:first-child{text-align:right','td:first-child{text-align:left')
+          .replace('border-right:4px solid','border-left:4px solid');
+      }
+      return spp.call(window,html,name);
+    };
+  }
+})();
+
+/* ---------- dates and numbers follow the language ---------- */
+(function(){
+  function fixLoc(loc){
+    if(LANG==='en'&&(!loc||String(loc).indexOf('ar')===0))return 'en-GB';
+    return loc;
+  }
+  ['toLocaleDateString','toLocaleTimeString','toLocaleString'].forEach(function(m){
+    var orig=Date.prototype[m];
+    if(typeof orig!=='function')return;
+    Date.prototype[m]=function(loc,opts){return orig.call(this,fixLoc(loc),opts);};
+  });
+  var nOrig=Number.prototype.toLocaleString;
+  if(typeof nOrig==='function'){
+    Number.prototype.toLocaleString=function(loc,opts){return nOrig.call(this,fixLoc(loc),opts);};
+  }
+  ['NumberFormat','DateTimeFormat'].forEach(function(name){
+    var Orig=window.Intl&&window.Intl[name];
+    if(typeof Orig!=='function')return;
+    var Wrapped=function(loc,opts){return new Orig(fixLoc(loc),opts);};
+    Wrapped.prototype=Orig.prototype;
+    Wrapped.supportedLocalesOf=Orig.supportedLocalesOf;
+    window.Intl[name]=Wrapped;
+  });
+})();
+
+/* ---------- spreadsheet exports follow the language ---------- */
+(function(){
+  function patchXlsx(){
+    try{
+      if(window.XLSX&&window.XLSX.utils&&typeof window.XLSX.utils.aoa_to_sheet==='function'&&!window.XLSX.utils.__langPatched){
+        var orig=window.XLSX.utils.aoa_to_sheet;
+        window.XLSX.utils.aoa_to_sheet=function(data,opts){
+          if(LANG==='en'&&Array.isArray(data)){
+            data=data.map(function(row){
+              return Array.isArray(row)?row.map(function(c){return typeof c==='string'?tr(c):c;}):row;
+            });
+          }
+          return orig.call(window.XLSX.utils,data,opts);
+        };
+        window.XLSX.utils.__langPatched=true;
+        return true;
+      }
+    }catch(e){}
+    return false;
+  }
+  window.__siteLangPatchXlsx=patchXlsx;
+  var ensure=window.ensureXlsx;
+  if(typeof ensure==='function'){
+    window.ensureXlsx=function(cb){
+      patchXlsx();
+      return ensure.call(window,function(ok){patchXlsx();if(typeof cb==='function')cb(ok);});
+    };
+  }
+  var tries=0;
+  var iv=setInterval(function(){
+    if(patchXlsx()){clearInterval(iv);return;}
+    if(++tries>150)clearInterval(iv);
+  },200);
+})();
+
+/* ---------- start ---------- */
+document.__arTitle=document.title;
+var saved='ar';
+try{saved=localStorage.getItem(LS_LANG)==='en'?'en':'ar';}catch(e){}
+if(saved==='en')applyLang('en',false);else updateToggle();
+syncOverlay();
+setInterval(syncOverlay,700);
+})();
 
 </script>
 </body>
