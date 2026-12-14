@@ -545,6 +545,7 @@ html:has(.modal-overlay.active) #langToggle,html:has(.modal-overlay.active) #dar
 @media print{#langToggle{display:none!important}}
 html[dir="ltr"] header .brand-text,html[dir="ltr"] header h1{text-align:left}
 html[dir="ltr"] .col-name,html[dir="ltr"] .cust-calc-table td.name-cell,html[dir="ltr"] .agg-cat-table td.name-cell,html[dir="ltr"] .item-name-suggestion,html[dir="ltr"] #adminPanel .admin-user strong{text-align:left!important}
+html[dir="ltr"] #adminHomeTools,html[dir="ltr"] #adminPanel{direction:ltr}
 html[dir="ltr"] .cart-sidebar{left:auto;right:-100%}
 html[dir="ltr"] .cart-sidebar.open{left:auto;right:0}
 </style>
@@ -4086,13 +4087,6 @@ try{mo.observe(document.body,{childList:true,subtree:true,characterData:true,att
       return orig.apply(window,args);
     };
   });
-  var t=window.toast;
-  if(typeof t==='function'){
-    window.toast=function(msg,isError){
-      if(LANG==='en'&&typeof msg==='string')msg=tr(msg);
-      return t.call(window,msg,isError);
-    };
-  }
   var spp=window.showPDFPreview;
   if(typeof spp==='function'){
     window.showPDFPreview=function(html,name){
