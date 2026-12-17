@@ -231,7 +231,7 @@ body.dark-mode .previous-order-row.recent-order{border-color:#ffb64b}
 .cp-quantity input{width:8ch;min-width:58px;text-align:center;padding:5px;border:1px solid #c7cfdf;border-radius:6px;background:transparent;color:inherit}
 .qty-controls .cart-remove{color:#b53028}
 .qty-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:4px 0 7px}
-.qty-presets .qty-preset{padding:4px 1px;border:1px solid #cbd6e7;border-radius:6px;background:transparent;color:#314c75;font:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:pre-line;line-height:1.25;min-height:34px}
+.qty-presets .qty-preset{padding:4px 1px;border:1px solid #cbd6e7;border-radius:6px;background:transparent;color:#314c75;font:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.25;min-height:34px}
 .qty-presets .qty-preset:active{background:#dceafc;border-color:#5075af;color:#183861}
 .qty-presets .qty-preset:focus-visible{outline:2px solid #5075af;outline-offset:1px}
 body.dark-mode .qty-presets .qty-preset{background:#202d42!important;border-color:#657c9d;color:#e2edff}
@@ -839,7 +839,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <h2>👥 تجهيز طلبات أكثر من شخص</h2>
     <p style="font-size:12px;color:#666;margin:6px 0 12px">أدخل اسم الشخص، ثم اختر البند والكمية. يمكنك إضافة أكثر من بند لكل شخص وأكثر من شخص للطلب نفسه.</p>
     <div class="form-group"><label>اسم الشخص</label><input id="personOrderName" type="text" placeholder="مثال: أحمد"></div>
-    <div class="form-group"><label>البند</label><select id="personOrderProduct"></select></div>
+    <div class="form-group"><label>البند</label><select id="personOrderProduct" onchange="renderPersonQuantityPresets()"></select></div>
     <div class="form-group qty-entry"><label for="personOrderQty">الكمية (تقبل الكسور)</label><input id="personOrderQty" type="text" value="1" inputmode="decimal"><div id="personQtyPresets"></div></div>
     <button type="button" class="btn-primary" onclick="addPersonOrderLine()">➕ إضافة البند للشخص</button>
     <div id="personOrderSummary" style="margin-top:12px"></div>
@@ -1277,16 +1277,34 @@ function sumQuantities(items){
   if(items.every(i=>parseQuantity(i.quantity)!==null))return items.reduce((sum,i)=>sum+Math.round(i.quantity*QTY_SCALE),0)/QTY_SCALE;
   return items.reduce((sum,i)=>sum+i.quantity,0); // Preserve explicitly edited older orders with extra precision.
 }
-function quantityPresets(productId){
+function allowsQuantityPresets(product){
+  const unit=String(product?.unit||'').trim();
+  return unit==='كيلو'||unit==='متر';
+}
+function quantityPresetLabel(value){
+  return document.documentElement.lang==='en'?value:value.replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[Number(d)]).replace('.', '٫');
+}
+function quantityPresets(product,addToCart=false){
+  if(!allowsQuantityPresets(product))return '';
   return '<div class="qty-presets" role="group" aria-label="كميات جاهزة">'+
-    [['0.25','ربع\n٠٫٢٥'],['0.50','نص\n٠٫٥٠'],['0.125','ثمن\n٠٫١٢٥']].map(([value,label])=>
-      `<button class="qty-preset" type="button" data-qty="${value}" ${productId!==undefined?`data-preset-product-id="${esc(productId)}"`:''} onclick="addQuantityPreset(this)">${label}</button>`).join('')+'</div>';
+    ['0.25','0.50','0.125'].map(value=>
+      `<button class="qty-preset" type="button" data-no-i18n dir="ltr" data-qty="${value}" ${addToCart?`data-preset-product-id="${esc(product.id)}"`:''} onclick="addQuantityPreset(this)">${quantityPresetLabel(value)}</button>`).join('')+'</div>';
+}
+function renderPersonQuantityPresets(){
+  const select=document.getElementById('personOrderProduct');
+  const product=products.find(p=>String(p.id)===select.value);
+  document.getElementById('personQtyPresets').innerHTML=quantityPresets(product);
 }
 function addQuantityPreset(button){
   const qty=button.dataset.qty;
-  if(button.hasAttribute('data-preset-product-id'))addProductToCart(button.dataset.presetProductId,qty);
-  else addPersonOrderLine(qty);
+  const addToCart=button.hasAttribute('data-preset-product-id');
+  const id=addToCart?button.dataset.presetProductId:document.getElementById('personOrderProduct').value;
+  if(!allowsQuantityPresets(products.find(p=>String(p.id)===id)))return;
+  if(addToCart)addProductToCart(id,qty);else addPersonOrderLine(qty);
 }
+document.addEventListener('sitelangchange',()=>{
+  document.querySelectorAll('.qty-preset').forEach(button=>{button.textContent=quantityPresetLabel(button.dataset.qty);});
+});
 function toPiastres(amount){return Math.round(Number(amount)*100);}
 function linePiastres(unitPrice,qty){
   const price=toPiastres(unitPrice),q=Number(qty),thousandths=Math.round(q*QTY_SCALE);
@@ -1559,7 +1577,7 @@ function renderCustomerHomeCatalog(){
       <div class="cp-name">${esc(p.emoji||'📦')} ${esc(p.name)}</div>
       <div class="cp-meta">${p.unit?'الوحدة: '+esc(p.unit):''}${p.cat?' • '+esc(p.cat):''}</div>
       <div class="cp-price">${effPrice(p)} ${CURRENCY}${d>0?` <small style="color:#999;text-decoration:line-through">${p.price}</small>`:''}</div>
-      <div class="qty-entry"><label class="cp-quantity">الكمية <input type="text" inputmode="decimal" value="1" aria-label="الكمية"></label>${quantityPresets(p.id)}</div>
+      <div class="qty-entry"><label class="cp-quantity">الكمية <input type="text" inputmode="decimal" value="1" aria-label="الكمية"></label>${quantityPresets(p,true)}</div>
       <button type="button" onclick="addProductToCart(${Number(p.id)},this.previousElementSibling.querySelector('input').value)">🛒 إضافة للسلة</button>
     </article>`;
   }).join(''):'<div class="empty">لا توجد منتجات تطابق البحث أو التصنيف المحدد</div>';
@@ -4308,7 +4326,7 @@ function openPeopleOrderModal(){
   sel.innerHTML=products.map(p=>`<option value="${Number(p.id)}">${esc(p.name)} — ${effPrice(p)} ${CURRENCY}/${esc(p.unit||'وحدة')}</option>`).join('');
   document.getElementById('personOrderName').value='';
   document.getElementById('personOrderQty').value='1';
-  document.getElementById('personQtyPresets').innerHTML=quantityPresets();
+  renderPersonQuantityPresets();
   renderPeopleOrderDraft();
   document.getElementById('peopleOrderModal').classList.add('active');
 }
@@ -4959,9 +4977,6 @@ var DICT={"حتى تظهر الحسابات المسجلة في نافذة إد�
 Object.assign(DICT,{
   'أدخل كمية 0.001 أو أكبر، بثلاث منازل عشرية على الأكثر.':'Enter a quantity of 0.001 or more, with at most three decimal places.',
   'كميات جاهزة':'Quantity presets',
-  'ربع\n٠٫٢٥':'Quarter\n0.25',
-  'نص\n٠٫٥٠':'Half\n0.50',
-  'ثمن\n٠٫١٢٥':'Eighth\n0.125',
   'إزالة البند':'Remove item',
   'عرض البند في الكتالوج':'View item in catalog',
   'البند ده مش موجود في الكتالوج حاليًا.':'This item is no longer in the catalog.',
