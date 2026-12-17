@@ -203,6 +203,9 @@ header .header-btn span{font-size:10px;font-weight:700;line-height:1}
 .cart-item-info h4{font-size:13px;margin-bottom:2px}
 .cart-item-info span{color:#667eea;font-weight:bold;font-size:12px}
 .qty-controls{display:flex;align-items:center;gap:4px}
+.cp-quantity{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;margin:6px 0}
+.cp-quantity input{width:6ch;min-width:52px;text-align:center;padding:5px;border:1px solid #c7cfdf;border-radius:6px;background:transparent;color:inherit}
+.qty-controls .cart-remove{color:#b53028}
 .qty-controls button{background:#f0f0f0;border:none;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:15px;font-weight:bold}
 .cart-footer{padding:15px;border-top:2px solid #eee}
 .total{display:flex;justify-content:space-between;font-size:17px;font-weight:bold;margin-bottom:12px}
@@ -803,7 +806,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <p style="font-size:12px;color:#666;margin:6px 0 12px">أدخل اسم الشخص، ثم اختر البند والكمية. يمكنك إضافة أكثر من بند لكل شخص وأكثر من شخص للطلب نفسه.</p>
     <div class="form-group"><label>اسم الشخص</label><input id="personOrderName" type="text" placeholder="مثال: أحمد"></div>
     <div class="form-group"><label>البند</label><select id="personOrderProduct"></select></div>
-    <div class="form-group"><label>الكمية (تقبل الكسور)</label><input id="personOrderQty" type="number" min="0.01" step="0.01" value="1" inputmode="decimal"></div>
+    <div class="form-group"><label>الكمية (تقبل الكسور)</label><input id="personOrderQty" type="text" value="1" inputmode="decimal"></div>
     <button type="button" class="btn-primary" onclick="addPersonOrderLine()">➕ إضافة البند للشخص</button>
     <div id="personOrderSummary" style="margin-top:12px"></div>
     <div style="display:flex;gap:8px;margin-top:12px">
@@ -1032,7 +1035,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     </div>
     <div class="form-group">
       <label>الكمية <span id="addProdUnitHint" style="font-weight:normal;color:#888;font-size:11px"></span></label>
-      <input type="number" id="addProdQty" value="1" min="1" step="1">
+      <input type="text" id="addProdQty" value="1" inputmode="decimal">
     </div>
     <div class="modal-btns">
       <button class="cancel-btn" onclick="closeAddProductToCustomerModal()">إلغاء</button>
@@ -1192,15 +1195,41 @@ function getNetStatus(net){
   return { label: 'مسدد', color: '#555', abs: 0, boxClass: 'blue' };
 }
 
-function isWeightUnit(unit) {
-  return /كيلو|كجم|كغ|جرام|جم|لتر|مل|متر|سم|كوب|ملعقة|أونصة|باوند/.test(String(unit || ''));
+function quantityText(value){
+  return String(value??'').trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+    .replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[،٫,]/g,'.');
 }
-
-function formatQty(q) {
-  const n = parseFloat(q) || 0;
-  if (Math.abs(n - Math.round(n)) < 0.001) return Math.round(n).toString();
-  return n.toFixed(2).replace(/\.?0+$/, '');
+function parseQuantity(value){
+  const raw=quantityText(value);
+  if(!/^(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})$/.test(raw))return null;
+  const [whole,frac='']=raw.split('.');
+  const hundredths=Number(whole)*100+Number(frac.padEnd(2,'0'));
+  return Number.isSafeInteger(hundredths)&&hundredths>0?hundredths/100:null;
 }
+const invalidQuantityMessage='أدخل كمية 0.01 أو أكبر، بمنزلتين عشريتين على الأكثر.';
+function formatQty(q){
+  const n=Number(q)||0;
+  return Number(n.toFixed(2)).toString();
+}
+function addQty(a,b){
+  const result=Math.round(Number(a)*100)+Math.round(Number(b)*100);
+  return Number.isSafeInteger(result)?result/100:null;
+}
+function stepQty(q,delta){return Math.max(0.01,addQty(q,delta)??q);}
+function toPiastres(amount){return Math.round(Number(amount)*100);}
+function linePiastres(unitPrice,qty){
+  const price=toPiastres(unitPrice),q=Number(qty),hundredths=Math.round(q*100);
+  if(!Number.isSafeInteger(price)||!Number.isSafeInteger(hundredths))return NaN;
+  // Older admin-created rows may contain more precision. Preserve it on read.
+  if(Number((hundredths/100).toFixed(2))!==q)return Math.round(price*q);
+  const raw=price*hundredths;
+  if(Number.isSafeInteger(raw+50))return Math.floor((raw+50)/100);
+  const rounded=Number((BigInt(price)*BigInt(hundredths)+50n)/100n);
+  return Number.isSafeInteger(rounded)?rounded:NaN;
+}
+function sumPiastres(rows,value){return rows.reduce((sum,row)=>sum+value(row),0);}
+function cartLinePiastres(item){return linePiastres(effPrice(getCurrentCartProduct(item)),item.qty);}
+function draftLinePiastres(item){return linePiastres(effPrice(getCurrentCartProduct(item.product)),item.qty);}
 
 function effPrice(p){const d=parseFloat(p.discount)||0;return +(parseFloat(p.price)*(1-d/100)).toFixed(2)}
 function getCurrentCartProduct(item){return products.find(p=>String(p.id)===String(item&&item.id))||item||{};}
@@ -1224,11 +1253,12 @@ function getCustomerItemCurrentValues(item){
   const quantity=Number(item&&item.qty)||0;
   const unitPrice=product?Number(product.price)||0:Number(item&&item.priceSnapshot)||0;
   const discount=product?Number(product.discount)||0:Number(item&&item.discountSnapshot)||0;
-  const effectivePrice=+(unitPrice*(1-discount/100)).toFixed(2);
-  return {product,quantity,unitPrice,discount,effectivePrice,lineTotal:+(quantity*effectivePrice).toFixed(2)};
+  const effectivePrice=effPrice({price:unitPrice,discount});
+  const lineCents=linePiastres(effectivePrice,quantity);
+  return {product,quantity,unitPrice,discount,effectivePrice,lineCents,lineTotal:lineCents/100};
 }
 function customerSubtotal(customer){
-  return (customer.items||[]).reduce((total,item)=>total+getCustomerItemCurrentValues(item).lineTotal,0);
+  return sumPiastres(customer.items||[],item=>getCustomerItemCurrentValues(item).lineCents)/100;
 }
 function registeredOrderItems(order){return Array.isArray(order.items)?order.items:Object.values(order.items||{});}
 function getCurrentProductForRegisteredItem(item){
@@ -1249,9 +1279,14 @@ function getRegisteredItemCurrentValues(item){
   const discount=product?Number(product.discount)||0:Number(item&&item.discount)||0;
   const savedEffective=item&&item.effectivePrice;
   const effectivePrice=product?effPrice(product):(savedEffective!==undefined&&savedEffective!==null&&Number.isFinite(Number(savedEffective))?Number(savedEffective):+(unitPrice*(1-discount/100)).toFixed(2));
-  return {product,quantity,unitPrice,discount,effectivePrice,lineTotal:+(quantity*effectivePrice).toFixed(2)};
+  // Do not reprice a saved line just because its historical cents used old rounding.
+  const savedTotal=item&&item.lineTotal;
+  const hasSavedPrice=savedEffective!==undefined&&savedEffective!==null&&Number(savedEffective)===effectivePrice;
+  const lineCents=hasSavedPrice&&savedTotal!==null&&savedTotal!==''&&Number.isFinite(Number(savedTotal))
+    ?toPiastres(savedTotal):linePiastres(effectivePrice,quantity);
+  return {product,quantity,unitPrice,discount,effectivePrice,lineCents,lineTotal:lineCents/100};
 }
-function registeredOrderSubtotal(order){return registeredOrderItems(order).reduce((sum,item)=>sum+getRegisteredItemCurrentValues(item).lineTotal,0);}
+function registeredOrderSubtotal(order){return sumPiastres(registeredOrderItems(order),item=>getRegisteredItemCurrentValues(item).lineCents)/100;}
 function refreshRegisteredPricingViews(){
   renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
   if(isAdminAccount(cloudAuth&&cloudAuth.currentUser)&&cloudReady&&document.getElementById('customersPage')?.classList.contains('active'))loadRegisteredCustomersInManage();
@@ -1279,7 +1314,7 @@ async function syncRegisteredOrderPricesInCloud(){
           return next;
         });
         if(changed){
-          const total=+updatedItems.reduce((sum,item)=>sum+(Number(item.lineTotal)||0),0).toFixed(2);
+          const total=sumPiastres(updatedItems,item=>toPiastres(item.lineTotal)||0)/100;
           updates.push(cloudDb.ref('orders/'+uid+'/'+orderKey).update({items:updatedItems,total,updatedAt:Date.now()}));
         }
       });
@@ -1288,8 +1323,8 @@ async function syncRegisteredOrderPricesInCloud(){
     if(updates.length&&registeredCustomers.length)await loadRegisteredCustomersInManage();
   }catch(error){console.error('syncRegisteredOrderPricesInCloud failed:',error);toast('تم تحديث السعر محلياً، لكن تعذر مزامنة بعض الطلبات القديمة مع Firebase.',true);}
 }
-function registeredCustomerSubtotal(customer){return (customer.orders||[]).reduce((sum,order)=>sum+registeredOrderSubtotal(order),0);}
-function getGrandSubtotal(){return customers.reduce((s,c)=>s+customerSubtotal(c),0)+registeredCustomers.reduce((s,c)=>s+registeredCustomerSubtotal(c),0)}
+function registeredCustomerSubtotal(customer){return sumPiastres(customer.orders||[],order=>toPiastres(registeredOrderSubtotal(order)))/100;}
+function getGrandSubtotal(){return (sumPiastres(customers,c=>toPiastres(customerSubtotal(c)))+sumPiastres(registeredCustomers,c=>toPiastres(registeredCustomerSubtotal(c))))/100;}
 function getAllDeposits(){return customers.reduce((s,c)=>s+(parseFloat(c.deposit)||0),0)+registeredCustomers.reduce((s,c)=>s+(parseFloat(registeredDeposits[c.uid])||0),0)}
 function getCustomerTotals(customer,grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
@@ -1403,7 +1438,8 @@ function renderCustomerHomeCatalog(){
       <div class="cp-name">${esc(p.emoji||'📦')} ${esc(p.name)}</div>
       <div class="cp-meta">${p.unit?'الوحدة: '+esc(p.unit):''}${p.cat?' • '+esc(p.cat):''}</div>
       <div class="cp-price">${effPrice(p)} ${CURRENCY}${d>0?` <small style="color:#999;text-decoration:line-through">${p.price}</small>`:''}</div>
-      <button type="button" onclick="addProductToCart(${Number(p.id)})">🛒 إضافة للسلة</button>
+      <label class="cp-quantity">الكمية <input type="text" inputmode="decimal" value="1" aria-label="الكمية"></label>
+      <button type="button" onclick="addProductToCart(${Number(p.id)},this.previousElementSibling.querySelector('input').value)">🛒 إضافة للسلة</button>
     </article>`;
   }).join(''):'<div class="empty">لا توجد منتجات تطابق البحث أو التصنيف المحدد</div>';
 }
@@ -1416,7 +1452,7 @@ function renderHomeSummary(){
   const totalProducts=products.length;
   const totalCustomers=customers.length+registeredCustomers.length;
   const cartItems=cart.reduce((s,i)=>s+i.qty,0);
-  const cartValue=cart.reduce((s,i)=>s+effPrice(getCurrentCartProduct(i))*i.qty,0);
+  const cartValue=sumPiastres(cart,cartLinePiastres)/100;
   const grandSubtotal=getGrandSubtotal();
   const delivery=getDeliveryAmount();
   const totalDeposits=getAllDeposits();
@@ -1436,12 +1472,12 @@ function renderHomeSummary(){
     </button>
     <button class="home-stat" onclick="toggleCart()">
       <div class="hs-icon">🛒</div>
-      <div class="hs-val">${cartItems}</div>
-      <div class="hs-lbl">بالسلة • ${cartValue.toFixed(0)} ${CURRENCY}</div>
+      <div class="hs-val">${formatQty(cartItems)}</div>
+      <div class="hs-lbl">بالسلة • ${cartValue.toFixed(2)} ${CURRENCY}</div>
     </button>
     <button class="home-stat" onclick="openCustomersSummary()">
       <div class="hs-icon">💵</div>
-      <div class="hs-val" style="color:${netStatus.color}">${netStatus.abs.toFixed(0)}</div>
+      <div class="hs-val" style="color:${netStatus.color}">${netStatus.abs.toFixed(2)}</div>
       <div class="hs-lbl">الصافي (${netStatus.label})</div>
     </button>
   `;
@@ -1503,17 +1539,14 @@ function renderAggregatedItems(){
       const unit = product ? (product.unit || '') : (item.unitSnapshot || '');
       const cat = product ? (product.cat || '') : (item.catSnapshot || '');
       const emoji = product ? (product.emoji || '📦') : (item.emojiSnapshot || '📦');
-      const price = product ? product.price : item.priceSnapshot;
-      const discount = product ? (product.discount || 0) : (item.discountSnapshot || 0);
-      const effective = price * (1 - discount/100);
-      const totalPrice = effective * item.qty;
+      const values=getCustomerItemCurrentValues(item);
 
       if(!agg.has(key)){
         agg.set(key, {name, unit, cat, emoji, qty: 0, total: 0, isDeleted: !product});
       }
       const rec = agg.get(key);
-      rec.qty += item.qty;
-      rec.total += totalPrice;
+      rec.qty += values.quantity;
+      rec.total += values.lineCents;
     });
   });
   registeredCustomers.forEach(customer=>{
@@ -1521,7 +1554,7 @@ function renderAggregatedItems(){
       const values=getRegisteredItemCurrentValues(item),product=values.product;
       const name=(product&&product.name)||item.name||'—',unit=(product&&product.unit)||item.unit||'';
       const cat=(product&&product.cat)||item.category||item.cat||'',emoji=(product&&product.emoji)||item.emoji||'📦';
-      const qty=values.quantity,total=values.lineTotal,key=product?'p_'+product.id:'r_'+name+'_'+unit;
+      const qty=values.quantity,total=values.lineCents,key=product?'p_'+product.id:'r_'+name+'_'+unit;
       if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,qty:0,total:0,isDeleted:!product});
       const rec=agg.get(key);rec.qty+=qty;rec.total+=total;
     }));
@@ -1552,7 +1585,7 @@ function renderAggregatedItems(){
 
   const deliveryAmount = getDeliveryAmount();
   const totalDeposits = getAllDeposits();
-  const totalWithDelivery = grandTotal + deliveryAmount;
+  const totalWithDelivery = grandTotal/100 + deliveryAmount;
   const netBalance = totalWithDelivery - totalDeposits;
   
   const netStatus = getNetStatus(netBalance);
@@ -1561,7 +1594,7 @@ function renderAggregatedItems(){
     <div class="stats-grid" style="margin-bottom:14px">
       <div class="stat-box blue"><div class="val">${grandItems}</div><div class="lbl">أصناف</div></div>
       <div class="stat-box orange"><div class="val">${formatQty(grandQty)}</div><div class="lbl">إجمالي الكميات</div></div>
-      <div class="stat-box green" style="grid-column:1/-1"><div class="val">${grandTotal.toFixed(2)} ${CURRENCY}</div><div class="lbl">إجمالي البنود</div></div>
+      <div class="stat-box green" style="grid-column:1/-1"><div class="val">${(grandTotal/100).toFixed(2)} ${CURRENCY}</div><div class="lbl">إجمالي البنود</div></div>
     </div>
   `;
 
@@ -1580,7 +1613,7 @@ function renderAggregatedItems(){
           <span class="ach-meta">
             <span>${items.length} صنف</span>
             <span>• ${formatQty(catQty)} كمية</span>
-            <span>• ${catTotal.toFixed(2)} ${CURRENCY}</span>
+            <span>• ${(catTotal/100).toFixed(2)} ${CURRENCY}</span>
           </span>
         </div>
         <div class="agg-cat-table-wrap">
@@ -1599,7 +1632,7 @@ function renderAggregatedItems(){
                   <td class="name-cell">${esc(r.emoji || '📦')} ${esc(r.name)}${r.isDeleted ? ' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>' : ''}</td>
                   <td><strong>${formatQty(r.qty)}</strong></td>
                   <td>${r.unit ? esc(r.unit) : '—'}</td>
-                  <td class="total-cell">${r.total.toFixed(2)} ${CURRENCY}</td>
+                  <td class="total-cell">${(r.total/100).toFixed(2)} ${CURRENCY}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -1611,7 +1644,7 @@ function renderAggregatedItems(){
 
   html += `
     <div class="summary-card" style="margin-top:8px;padding:12px;background:#f0fff4;border-right:4px solid #27ae60">
-      <div class="breakdown-row"><span>إجمالي البنود</span><span>${grandTotal.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="breakdown-row"><span>إجمالي البنود</span><span>${(grandTotal/100).toFixed(2)} ${CURRENCY}</span></div>
       <div class="breakdown-row delivery"><span>🚚 مبلغ التوصيل</span><span>${deliveryAmount.toFixed(2)} ${CURRENCY}</span></div>
       <div class="breakdown-row"><span>الإجمالي شامل التوصيل</span><span>${totalWithDelivery.toFixed(2)} ${CURRENCY}</span></div>
       <div class="breakdown-row deposit"><span>💵 إجمالي المقدم</span><span>-${totalDeposits.toFixed(2)} ${CURRENCY}</span></div>
@@ -2918,23 +2951,59 @@ function closeRegisteredOrderEditor(){document.getElementById('registeredOrderEd
 function renderRegisteredOrderEditorItems(){
   const host=document.getElementById('registeredEditorItems');if(!host||!registeredOrderEditorState)return;
   const items=registeredOrderEditorState.items;
-  host.innerHTML=items.length?items.map((it,i)=>{const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,total=values.lineTotal,product=values.product;return `<div class="cust-item"><div class="item-emoji">${esc((product&&product.emoji)||it.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${price.toFixed(2)} ${CURRENCY} × <input type="number" min="0" step="any" value="${q}" style="width:82px;padding:5px;border:1px solid #ddd;border-radius:6px" onchange="setRegisteredEditorQty(${i},this.value)"> = <b>${total.toFixed(2)} ${CURRENCY}</b></p></div><button class="icon-btn btn-delete" onclick="removeRegisteredEditorItem(${i})">🗑️</button></div>`;}).join(''):'<p class="empty">لا توجد بنود في الطلب.</p>';
-  const total=items.reduce((n,it)=>n+getRegisteredItemCurrentValues(it).lineTotal,0);const out=document.getElementById('registeredEditorTotal');if(out)out.textContent=total.toFixed(2)+' '+CURRENCY;
+  host.innerHTML=items.length?items.map((it,i)=>{const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,total=values.lineTotal,product=values.product;return `<div class="cust-item"><div class="item-emoji">${esc((product&&product.emoji)||it.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${price.toFixed(2)} ${CURRENCY} × <input type="text" inputmode="decimal" aria-label="الكمية" value="${q}" style="width:82px;padding:5px;border:1px solid #ddd;border-radius:6px" onchange="setRegisteredEditorQty(${i},this.value)"> = <b>${total.toFixed(2)} ${CURRENCY}</b></p></div><button class="icon-btn btn-delete" onclick="removeRegisteredEditorItem(${i})">🗑️</button></div>`;}).join(''):'<p class="empty">لا توجد بنود في الطلب.</p>';
+  const total=sumPiastres(items,it=>getRegisteredItemCurrentValues(it).lineCents)/100;const out=document.getElementById('registeredEditorTotal');if(out)out.textContent=total.toFixed(2)+' '+CURRENCY;
 }
-function setRegisteredEditorQty(index,value){if(!registeredOrderEditorState)return;const q=Number(value);if(!Number.isFinite(q)||q<0)return toast('الكمية غير صحيحة',true);if(q===0)registeredOrderEditorState.items.splice(index,1);else{const it=registeredOrderEditorState.items[index],values=getRegisteredItemCurrentValues(it);it.quantity=q;it.qty=q;it.unitPrice=values.unitPrice;it.discount=values.discount;it.effectivePrice=values.effectivePrice;it.lineTotal=+(q*values.effectivePrice).toFixed(2);}renderRegisteredOrderEditorItems();}
+function setRegisteredEditorQty(index,value){
+  const it=registeredOrderEditorState&&registeredOrderEditorState.items[index];if(!it)return;
+  const values=getRegisteredItemCurrentValues(it);
+  if(quantityText(value)===String(values.quantity))return; // Keep untouched legacy precision.
+  const q=parseQuantity(value);
+  if(q===null){renderRegisteredOrderEditorItems();return toast(invalidQuantityMessage,true);}
+  Object.assign(it,{quantity:q,qty:q,unitPrice:values.unitPrice,discount:values.discount,
+    effectivePrice:values.effectivePrice,lineTotal:linePiastres(values.effectivePrice,q)/100});
+  renderRegisteredOrderEditorItems();
+}
 function removeRegisteredEditorItem(index){if(!registeredOrderEditorState)return;registeredOrderEditorState.items.splice(index,1);renderRegisteredOrderEditorItems();}
 function renderRegisteredProductPicker(){
   const host=document.getElementById('registeredProductPicker');if(!host)return;const q=(document.getElementById('registeredProductSearch')?.value||'').trim().toLocaleLowerCase('ar'),cat=document.getElementById('registeredProductCategory')?.value||'';
   const list=products.filter(p=>(!cat||p.cat===cat)&&(!q||String(p.name||'').toLocaleLowerCase('ar').includes(q)));
   host.innerHTML=list.length?list.map(p=>`<div class="cust-item"><div class="item-emoji">${esc(p.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc(p.name)}</h4><p>${esc(p.cat||'بدون تصنيف')} • ${effPrice(p).toFixed(2)} ${CURRENCY}/${esc(p.unit||'')}</p></div><button type="button" class="btn-primary" style="width:auto;padding:7px 10px" onclick="addProductToRegisteredOrder('${String(p.id).replace(/'/g,"\'")}')">➕ إضافة</button></div>`).join(''):'<p class="empty">لا توجد منتجات مطابقة للبحث أو التصنيف.</p>';
 }
-function addProductToRegisteredOrder(productId){if(!registeredOrderEditorState)return;const p=products.find(x=>String(x.id)===String(productId));if(!p)return;const qRaw=prompt('الكمية المطلوبة (يمكن إدخال 0.5 أو 1.25):','1');if(qRaw===null)return;const q=Number(qRaw);if(!Number.isFinite(q)||q<=0)return toast('الكمية غير صحيحة',true);const price=effPrice(p);const existing=registeredOrderEditorState.items.find(x=>String(x.productId)===String(p.id));if(existing){const next=Number((existing.quantity??existing.qty)||0)+q;existing.name=p.name;existing.unit=p.unit||'';existing.unitPrice=Number(p.price)||0;existing.discount=Number(p.discount)||0;existing.effectivePrice=price;existing.quantity=next;existing.qty=next;existing.lineTotal=+(next*price).toFixed(2);}else registeredOrderEditorState.items.push({productId:p.id,name:p.name,unit:p.unit||'',emoji:p.emoji||'📦',quantity:q,qty:q,unitPrice:Number(p.price)||0,effectivePrice:price,discount:Number(p.discount)||0,lineTotal:+(price*q).toFixed(2)});renderRegisteredOrderEditorItems();toast('تمت إضافة البند إلى الطلب');}
+function addProductToRegisteredOrder(productId){
+  if(!registeredOrderEditorState)return;
+  const p=products.find(x=>String(x.id)===String(productId));if(!p)return;
+  const raw=prompt('الكمية المطلوبة (يمكن إدخال 0.5 أو 1.25):','1');if(raw===null)return;
+  const q=parseQuantity(raw);if(q===null)return toast(invalidQuantityMessage,true);
+  const price=effPrice(p),items=registeredOrderEditorState.items;
+  const existing=items.find(x=>String(x.productId)===String(p.id));
+  const old=existing&&getRegisteredItemCurrentValues(existing).quantity;
+  // Don't round away an old line with extra precision merely by adding a new item.
+  const merge=existing&&parseQuantity(old)!==null;
+  const qty=merge?addQty(old,q):q;
+  if(qty===null)return toast(invalidQuantityMessage,true);
+  const line={productId:p.id,name:p.name,unit:p.unit||'',emoji:p.emoji||'📦',quantity:qty,qty,
+    unitPrice:Number(p.price)||0,effectivePrice:price,discount:Number(p.discount)||0,lineTotal:linePiastres(price,qty)/100};
+  if(merge)Object.assign(existing,line);else items.push(line);
+  renderRegisteredOrderEditorItems();toast('تمت إضافة البند إلى الطلب');
+}
 async function saveRegisteredOrderEditor(){
   if(!registeredOrderEditorState||!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('غير مصرح بالحفظ',true);
-  const state=registeredOrderEditorState,items=state.items.map(it=>{const q=Number(it.quantity??it.qty)||0,values=getRegisteredItemCurrentValues(it);return {...it,quantity:q,qty:q,unitPrice:values.unitPrice,discount:values.discount,effectivePrice:values.effectivePrice,lineTotal:+(q*values.effectivePrice).toFixed(2)};});
-  const total=items.reduce((n,it)=>n+(Number(it.lineTotal)||0),0);
-  try{await cloudDb.ref('orders/'+state.uid+'/'+state.orderKey).update({items,total,itemCount:items.length,updatedAt:Date.now()});const customer=registeredCustomers.find(c=>c.uid===state.uid),order=customer&&customer.orders.find(o=>o._firebaseKey===state.orderKey);if(order){order.items=items;order.total=total;order.itemCount=items.length;}closeRegisteredOrderEditor();renderCustomers();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();await loadRegisteredCustomersInManage();toast('تم حفظ الطلب وإعادة حساب الإجمالي');}
-  catch(e){console.error(e);toast('تعذر حفظ التعديل. تحقق من صلاحية المدير للكتابة في orders.',true);}
+  const state=registeredOrderEditorState,items=state.items.map(it=>{
+    const values=getRegisteredItemCurrentValues(it),q=values.quantity;
+    return {...it,quantity:q,qty:q,unitPrice:values.unitPrice,discount:values.discount,effectivePrice:values.effectivePrice,lineTotal:values.lineTotal};
+  });
+  const cents=sumPiastres(items,it=>toPiastres(it.lineTotal));
+  if(!Number.isSafeInteger(cents)||items.some(it=>it.quantity<=0||!Number.isFinite(it.lineTotal)))return toast(invalidQuantityMessage,true);
+  const total=cents/100;
+  const itemCount=items.reduce((n,it)=>n+it.quantity,0);
+  try{
+    await cloudDb.ref('orders/'+state.uid+'/'+state.orderKey).update({items,total,itemCount,updatedAt:Date.now()});
+    const customer=registeredCustomers.find(c=>c.uid===state.uid),order=customer&&customer.orders.find(o=>o._firebaseKey===state.orderKey);
+    if(order)Object.assign(order,{items,total,itemCount});
+    closeRegisteredOrderEditor();renderCustomers();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
+    await loadRegisteredCustomersInManage();toast('تم حفظ الطلب وإعادة حساب الإجمالي');
+  }catch(e){console.error(e);toast('تعذر حفظ التعديل. تحقق من صلاحية المدير للكتابة في orders.',true);}
 }
 
 function openCustomerModal(id){
@@ -3053,151 +3122,48 @@ function filterAddProdOptions(){
   updateAddProdQtyInput();
 }
 
-function updateAddProdQtyInput() {
-  const sel = document.getElementById('addProdProductId');
-  const hint = document.getElementById('addProdUnitHint');
-  const qtyInput = document.getElementById('addProdQty');
-  if (!sel || !qtyInput) return;
-  
-  const productId = parseInt(sel.value);
-  const product = products.find(p => p.id === productId);
-  
-  if (!product) {
-    qtyInput.min = '1';
-    qtyInput.step = '1';
-    qtyInput.value = '1';
-    if (hint) hint.textContent = '';
-    return;
-  }
-  
-  const unit = product.unit || '';
-  if (isWeightUnit(unit)) {
-    qtyInput.min = '0.01';
-    qtyInput.step = '0.01';
-    if (parseFloat(qtyInput.value) < 0.01) qtyInput.value = '1';
-    if (hint) hint.innerHTML = `<span style="color:#8e44ad;font-weight:bold">(${esc(unit)})</span> — يمكن إدخال كسور (مثل 2.5)`;
-  } else {
-    qtyInput.min = '1';
-    qtyInput.step = '1';
-    const current = parseFloat(qtyInput.value) || 1;
-    qtyInput.value = Math.max(1, Math.round(current)).toString();
-    if (hint) hint.innerHTML = unit ? `<span style="color:#2980b9;font-weight:bold">(${esc(unit)})</span>` : '';
-  }
+function updateAddProdQtyInput(){
+  const sel=document.getElementById('addProdProductId'),hint=document.getElementById('addProdUnitHint'),qtyInput=document.getElementById('addProdQty');
+  if(!sel||!qtyInput)return;
+  const product=products.find(p=>String(p.id)===sel.value);
+  if(!product||parseQuantity(qtyInput.value)===null)qtyInput.value='1';
+  if(hint)hint.textContent=product&&product.unit?'('+product.unit+')':'';
 }
-
 function closeAddProductToCustomerModal(){document.getElementById('addProductToCustomerModal').classList.remove('active')}
-
 function confirmAddProductToCustomer(){
-  const sel = document.getElementById('addProdProductId');
-  const productId = parseInt(sel.value);
-  const product = products.find(p => p.id === productId);
-  const customer = customers.find(c => c.id === currentCustomerId);
-  if(!product){ toast('اختر منتجاً من القائمة أولاً', true); return; }
-  if(!customer){ toast('العميل غير موجود', true); return; }
-  
-  const rawQty = document.getElementById('addProdQty').value;
-  let qty = parseFloat(rawQty);
-  if (isNaN(qty) || qty <= 0) {
-    toast('أدخل كمية صحيحة أكبر من صفر', true);
-    return;
-  }
-  
-  if (isWeightUnit(product.unit)) {
-    qty = +qty.toFixed(2);
-    if (qty < 0.01) {
-      toast('الكمية يجب أن تكون 0.01 على الأقل', true);
-      return;
-    }
-  } else {
-    qty = Math.round(qty);
-    if (qty < 1) {
-      toast('الكمية يجب أن تكون 1 على الأقل', true);
-      return;
-    }
-  }
-  
-  addItemToCustomer(customer, product, qty);
-  saveCustomers();
-  closeAddProductToCustomerModal();
-  renderCustomerSummary();
-  toast('✅ أضيف للحساب');
+  const sel=document.getElementById('addProdProductId');
+  const product=products.find(p=>String(p.id)===sel.value);
+  const customer=customers.find(c=>c.id===currentCustomerId);
+  if(!product)return toast('اختر منتجاً من القائمة أولاً',true);
+  if(!customer)return toast('العميل غير موجود',true);
+  const qty=parseQuantity(document.getElementById('addProdQty').value);
+  if(qty===null||!addItemToCustomer(customer,product,qty))return toast(invalidQuantityMessage,true);
+  saveCustomers();closeAddProductToCustomerModal();renderCustomerSummary();toast('✅ أضيف للحساب');
 }
-
-function addItemToCustomer(customer, product, qty){
-  const roundedQty = +parseFloat(qty).toFixed(2);
-  const existing = customer.items.find(i => String(i.productId) === String(product.id));
-  if (existing) {
-    existing.qty = +((existing.qty || 0) + roundedQty).toFixed(2);
-  } else {
-    customer.items.push({
-      productId: product.id,
-      qty: roundedQty,
-      nameSnapshot: product.name,
-      priceSnapshot: product.price,
-      emojiSnapshot: product.emoji,
-      unitSnapshot: product.unit || '',
-      catSnapshot: product.cat || '',
-      discountSnapshot: product.discount || 0
-    });
-  }
+function addItemToCustomer(customer,product,qty){
+  const existing=customer.items.find(i=>String(i.productId)===String(product.id));
+  if(existing){
+    const next=addQty(existing.qty,qty);
+    if(next===null)return false;
+    existing.qty=next;
+  }else customer.items.push({productId:product.id,qty,nameSnapshot:product.name,priceSnapshot:product.price,
+    emojiSnapshot:product.emoji,unitSnapshot:product.unit||'',catSnapshot:product.cat||'',discountSnapshot:product.discount||0});
+  return true;
 }
-
-function editCustomerItemQty(productId) {
-  const c = customers.find(x => x.id === currentCustomerId);
-  if (!c) return;
-  const item = c.items.find(i => String(i.productId) === String(productId));
-  if (!item) return;
-  
-  const product = products.find(p => p.id === productId);
-  const unit = product ? (product.unit || '') : (item.unitSnapshot || '');
-  const isWeight = isWeightUnit(unit);
-  
-  const promptMsg = isWeight 
-    ? `أدخل الكمية (${unit}) — يمكن إدخال كسور مثل 2.5:` 
-    : `أدخل الكمية (${unit || 'عدد'}):`;
-  
-  const raw = prompt(promptMsg, formatQty(item.qty));
-  if (raw === null) return;
-  
-  let num = parseFloat(raw);
-  if (isNaN(num) || num <= 0) {
-    toast('كمية غير صحيحة', true);
-    return;
-  }
-  
-  if (!isWeight) {
-    num = Math.round(num);
-    if (num < 1) {
-      toast('الكمية يجب أن تكون 1 على الأقل', true);
-      return;
-    }
-  } else {
-    num = +num.toFixed(2);
-  }
-  
-  item.qty = num;
-  saveCustomers();
-  renderCustomerSummary();
-  toast('✅ تم تعديل الكمية');
+function editCustomerItemQty(productId){
+  const c=customers.find(x=>x.id===currentCustomerId),item=c&&c.items.find(i=>String(i.productId)===String(productId));
+  if(!item)return;
+  const product=getCurrentProductForCustomerItem(item),unit=(product&&product.unit)||item.unitSnapshot||'';
+  const raw=prompt(unit?'أدخل الكمية ('+unit+'):':'أدخل الكمية:',formatQty(item.qty));
+  if(raw===null)return;
+  const qty=parseQuantity(raw);
+  if(qty===null)return toast(invalidQuantityMessage,true);
+  item.qty=qty;saveCustomers();renderCustomerSummary();toast('✅ تم تعديل الكمية');
 }
-
-function changeCustomerItemQty(productId, delta){
-  const c = customers.find(x => x.id === currentCustomerId);
-  if (!c) return;
-  const item = c.items.find(i => String(i.productId) === String(productId));
-  if (!item) return;
-  
-  const product = products.find(p => p.id === productId);
-  const unit = product ? (product.unit || '') : (item.unitSnapshot || '');
-  const step = isWeightUnit(unit) ? 0.25 : 1;
-  
-  item.qty = +((item.qty || 0) + (delta * step)).toFixed(2);
-  
-  if (item.qty <= 0.001) {
-    c.items = c.items.filter(i => String(i.productId) !== String(productId));
-  }
-  saveCustomers();
-  renderCustomerSummary();
+function changeCustomerItemQty(productId,delta){
+  const c=customers.find(x=>x.id===currentCustomerId),item=c&&c.items.find(i=>String(i.productId)===String(productId));
+  if(!item)return;
+  item.qty=stepQty(item.qty,delta);saveCustomers();renderCustomerSummary();
 }
 
 function deleteCustomerItem(productId){
@@ -3960,20 +3926,19 @@ function renderCustomerSummary(){
     const unit=product?(product.unit||''):(item.unitSnapshot||'');
     const emoji=product?product.emoji:item.emojiSnapshot;
     const isDeleted=!product;
-    const effective=price*(1-discount/100);
-    const isWeight = isWeightUnit(unit);
+    const {effectivePrice:effective,lineTotal}=getCustomerItemCurrentValues(item);
     return `<div class="cust-item">
       <div class="item-emoji" style="font-size:22px">${esc(emoji||'📦')}</div>
       <div class="cust-item-info">
         <h4>${esc(name)} ${isDeleted?'<span style="color:#e74c3c;font-size:10px">(محذوف)</span>':''}</h4>
-        <p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${discount>0?`<s style="color:#bbb">${price}</s> `:''}${effective.toFixed(2)} × ${formatQty(item.qty)} = <strong style="color:#27ae60">${(effective*item.qty).toFixed(2)}</strong></p>
+        <p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${discount>0?`<s style="color:#bbb">${price}</s> `:''}${effective.toFixed(2)} × ${formatQty(item.qty)} = <strong style="color:#27ae60">${lineTotal.toFixed(2)}</strong></p>
       </div>
       <div class="cust-qty-controls">
-        <button onclick="changeCustomerItemQty(${item.productId},-1)" title="${isWeight ? 'تقليل 0.25' : 'تقليل'}">−</button>
+        <button onclick="changeCustomerItemQty(${item.productId},-1)" title="تقليل">−</button>
         <span onclick="editCustomerItemQty(${item.productId})" 
               style="cursor:pointer;border-bottom:1px dotted #999;min-width:30px;display:inline-block;text-align:center;font-weight:bold;color:#333" 
               title="اضغط لتعديل الكمية المباشر">${formatQty(item.qty)}</span>
-        <button onclick="changeCustomerItemQty(${item.productId},1)" title="${isWeight ? 'زيادة 0.25' : 'زيادة'}">+</button>
+        <button onclick="changeCustomerItemQty(${item.productId},1)" title="زيادة">+</button>
       </div>
       <button class="icon-btn btn-delete" style="width:28px;height:28px" onclick="deleteCustomerItem(${item.productId})">🗑️</button>
     </div>`;
@@ -4070,7 +4035,7 @@ function exportCustomerPDF(){
     const price=product?product.price:item.priceSnapshot;
     const discount=product?(product.discount||0):(item.discountSnapshot||0);
     const unit=product?(product.unit||''):(item.unitSnapshot||'');
-    const effective=price*(1-discount/100);
+    const {effectivePrice:effective,lineTotal}=getCustomerItemCurrentValues(item);
     return `<tr>
       <td>${esc(name)}</td>
       <td>${unit?esc(unit):'-'}</td>
@@ -4078,7 +4043,7 @@ function exportCustomerPDF(){
       <td>${discount}%</td>
       <td>${effective.toFixed(2)}</td>
       <td>${formatQty(item.qty)}</td>
-      <td>${(effective*item.qty).toFixed(2)}</td>
+      <td>${lineTotal.toFixed(2)}</td>
     </tr>`;
   }).join('');
   const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
@@ -4193,15 +4158,20 @@ function showPDFPreview(html, customerName){
   };
 }
 
-function addProductToCart(productId){
+function addProductToCart(productId,value){
   const user=cloudAuth&&cloudAuth.currentUser;
   if(!user||!cloudReady||user.uid!==cloudUid)return toast('سجّل الدخول أولاً لإضافة البنود للسلة',true);
   const p=products.find(x=>Number(x.id)===Number(productId));
   if(!p)return toast('البند غير موجود',true);
+  const qty=parseQuantity(value);
+  if(qty===null)return toast(invalidQuantityMessage,true);
   const personName='طلب عام';
   const existing=cart.find(x=>Number(x.id)===Number(p.id)&&(x.personName||'طلب عام')===personName);
-  if(existing) existing.qty=+((Number(existing.qty)||0)+1).toFixed(2);
-  else cart.push({lineKey:'L'+Date.now()+Math.random().toString(36).slice(2,7),id:p.id,name:p.name,price:Number(p.price)||0,discount:Number(p.discount)||0,unit:p.unit||'',emoji:p.emoji||'📦',qty:1,personName});
+  if(existing){
+    const next=addQty(existing.qty,qty);
+    if(next===null)return toast(invalidQuantityMessage,true);
+    existing.qty=next;
+  }else cart.push({lineKey:'L'+Date.now()+Math.random().toString(36).slice(2,7),id:p.id,name:p.name,price:Number(p.price)||0,discount:Number(p.discount)||0,unit:p.unit||'',emoji:p.emoji||'📦',qty,personName});
   saveCart();updateCart();toast('🛒 تمت إضافة '+p.name+' إلى السلة');
 }
 let peopleOrderDraft=[];
@@ -4224,12 +4194,12 @@ function closePeopleOrderModal(){document.getElementById('peopleOrderModal').cla
 function addPersonOrderLine(){
   const name=document.getElementById('personOrderName').value.trim();
   const productId=Number(document.getElementById('personOrderProduct').value);
-  const qty=Number(String(document.getElementById('personOrderQty').value).replace(',','.'));
+  const qty=parseQuantity(document.getElementById('personOrderQty').value);
   const p=products.find(x=>Number(x.id)===productId);
   if(!name)return toast('اكتب اسم الشخص أولاً',true);
   if(!p)return toast('اختر بنداً صحيحاً',true);
-  if(!Number.isFinite(qty)||qty<=0)return toast('أدخل كمية أكبر من صفر',true);
-  peopleOrderDraft.push({personName:name,product:p,qty:+qty.toFixed(2)});
+  if(qty===null)return toast(invalidQuantityMessage,true);
+  peopleOrderDraft.push({personName:name,product:p,qty});
   savePeopleOrderDraft();renderPeopleOrderDraft();
   document.getElementById('personOrderQty').value='1';
 }
@@ -4237,37 +4207,35 @@ function renderPeopleOrderDraft(){
   const host=document.getElementById('personOrderSummary');if(!host)return;
   if(!peopleOrderDraft.length){host.innerHTML='<div class="empty">لم تتم إضافة طلبات بعد</div>';return;}
   const groups={};peopleOrderDraft.forEach((x,i)=>{(groups[x.personName]||(groups[x.personName]=[])).push({...x,index:i});});
-  host.innerHTML=Object.keys(groups).map(name=>`<div class="person-order-group"><strong>👤 ${esc(name)}</strong>${groups[name].map(x=>`<div class="person-order-line"><span>${esc(x.product.name)} × ${formatQty(x.qty)}</span><span>${(effPrice(x.product)*x.qty).toFixed(2)} ج.م <button type="button" onclick="removePersonOrderLine(${x.index})" style="border:0;background:none;color:#c0392b">✕</button></span></div>`).join('')}<div style="text-align:left;font-weight:bold;margin-top:6px">الإجمالي: ${groups[name].reduce((a,x)=>a+effPrice(x.product)*x.qty,0).toFixed(2)} ${CURRENCY}</div></div>`).join('')+`<div style="font-weight:bold;text-align:left;margin-top:8px">إجمالي كل الأشخاص: ${peopleOrderDraft.reduce((a,x)=>a+effPrice(x.product)*x.qty,0).toFixed(2)} ${CURRENCY}</div>`;
+  host.innerHTML=Object.keys(groups).map(name=>`<div class="person-order-group"><strong>👤 ${esc(name)}</strong>${groups[name].map(x=>`<div class="person-order-line"><span>${esc(x.product.name)} × ${formatQty(x.qty)}</span><span>${(draftLinePiastres(x)/100).toFixed(2)} ج.م <button type="button" onclick="removePersonOrderLine(${x.index})" style="border:0;background:none;color:#c0392b">✕</button></span></div>`).join('')}<div style="text-align:left;font-weight:bold;margin-top:6px">الإجمالي: ${(sumPiastres(groups[name],draftLinePiastres)/100).toFixed(2)} ${CURRENCY}</div></div>`).join('')+`<div style="font-weight:bold;text-align:left;margin-top:8px">إجمالي كل الأشخاص: ${(sumPiastres(peopleOrderDraft,draftLinePiastres)/100).toFixed(2)} ${CURRENCY}</div>`;
 }
 function removePersonOrderLine(index){peopleOrderDraft.splice(index,1);savePeopleOrderDraft();renderPeopleOrderDraft();}
 function commitPeopleOrdersToCart(){
   if(!peopleOrderDraft.length)return toast('أضف بنداً واحداً على الأقل',true);
   peopleOrderDraft.forEach(x=>{
     const p=x.product;
-    const existing=cart.find(i=>Number(i.id)===Number(p.id)&&(i.personName||'طلب عام')===x.personName);
-    if(existing)existing.qty=+((Number(existing.qty)||0)+x.qty).toFixed(2);
-    else cart.push({lineKey:'L'+Date.now()+Math.random().toString(36).slice(2,8),id:p.id,name:p.name,price:Number(p.price)||0,discount:Number(p.discount)||0,unit:p.unit||'',emoji:p.emoji||'📦',qty:x.qty,personName:x.personName});
+    // Preserve the draft's priced lines; merging here can change the total by a piastre.
+    cart.push({lineKey:'L'+Date.now()+Math.random().toString(36).slice(2,8),id:p.id,name:p.name,price:Number(p.price)||0,discount:Number(p.discount)||0,unit:p.unit||'',emoji:p.emoji||'📦',qty:x.qty,personName:x.personName});
   });
   savePeopleOrderDraft();saveCart();updateCart();renderCustomerPeopleSummaryLocal();closePeopleOrderModal();toggleCartIfClosed();toast('تمت إضافة الطلبات للسلة مع الاحتفاظ بملخص الأشخاص');
 }
 function toggleCartIfClosed(){const el=document.getElementById('cartSidebar');if(!el.classList.contains('open'))toggleCart();}
 function updateCartQuantity(index,value){
   const item=cart[index];if(!item)return;
-  const qty=Number(String(value).replace(',','.'));
-  if(!Number.isFinite(qty)||qty<=0){toast('الكمية يجب أن تكون أكبر من صفر',true);updateCart();return;}
-  item.qty=+qty.toFixed(2);saveCart();updateCart();
+  const qty=parseQuantity(value);
+  if(qty===null){toast(invalidQuantityMessage,true);updateCart();return;}
+  item.qty=qty;saveCart();updateCart();
 }
-function changeQty(index,d){
+function changeQty(index,delta){
   const item=cart[index];if(!item)return;
-  item.qty=+((Number(item.qty)||0)+d).toFixed(2);
-  if(item.qty<=0)cart.splice(index,1);
-  saveCart();updateCart();
+  item.qty=stepQty(item.qty,delta);saveCart();updateCart();
 }
+function removeCartLine(index){if(!cart[index])return;cart.splice(index,1);saveCart();updateCart();}
 function updateCart(){
   const items=document.getElementById('cartItems');
   const count=document.getElementById('cartCount');
   const totalEl=document.getElementById('totalPrice');
-  count.textContent=cart.reduce((s,i)=>s+i.qty,0);
+  count.textContent=formatQty(cart.reduce((s,i)=>s+Number(i.qty),0));
   if(cart.length===0){items.innerHTML='<div class="empty">السلة فارغة</div>';totalEl.textContent='0 '+CURRENCY;renderHomeSummary();return}
   items.innerHTML=cart.map((i,index)=>{
     const current=getCurrentCartProduct(i),d=parseFloat(current.discount)||0;
@@ -4276,16 +4244,17 @@ function updateCart(){
       <div class="cart-item-info">
         <h4>${esc(current.emoji||i.emoji||'📦')} ${esc(current.name||i.name)}</h4>
         <small style="color:#777">👤 ${esc(i.personName||'طلب عام')}</small>
-        <span>${(current.unit||i.unit)?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 5px;border-radius:10px;font-size:9px">${esc(current.unit||i.unit)}</span> `:''}${d>0?`<s style="color:#bbb;font-size:10px">${current.price}</s> `:''}${fp} × ${formatQty(i.qty)} = <strong>${(fp*i.qty).toFixed(2)}</strong></span>
+        <span>${(current.unit||i.unit)?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 5px;border-radius:10px;font-size:9px">${esc(current.unit||i.unit)}</span> `:''}${d>0?`<s style="color:#bbb;font-size:10px">${current.price}</s> `:''}${fp} × ${formatQty(i.qty)} = <strong>${(cartLinePiastres(i)/100).toFixed(2)}</strong></span>
       </div>
       <div class="qty-controls">
         <button onclick="changeQty(${index},-1)">−</button>
-        <input class="cart-qty-input" type="number" min="0.01" step="0.01" inputmode="decimal" value="${formatQty(i.qty)}" onchange="updateCartQuantity(${index},this.value)" aria-label="الكمية">
+        <input class="cart-qty-input" type="text" inputmode="decimal" value="${formatQty(i.qty)}" onchange="updateCartQuantity(${index},this.value)" aria-label="الكمية">
         <button onclick="changeQty(${index},1)">+</button>
+        <button class="cart-remove" type="button" onclick="removeCartLine(${index})" aria-label="إزالة البند" title="إزالة البند">×</button>
       </div>
     </div>`;
   }).join('');
-  totalEl.textContent=cart.reduce((s,i)=>s+effPrice(getCurrentCartProduct(i))*i.qty,0).toFixed(2)+' '+CURRENCY;
+  totalEl.textContent=(sumPiastres(cart,cartLinePiastres)/100).toFixed(2)+' '+CURRENCY;
   renderHomeSummary();
 }
 function toggleCart(){
@@ -4293,7 +4262,7 @@ function toggleCart(){
   document.getElementById('overlay').classList.toggle('active');
 }
 function openCustomerPeopleSummary(){loadCustomerPeopleSummary();}
-function renderCustomerPeopleSummaryLocal(){const host=document.getElementById('customerPeopleSummaryContent');if(!host)return;const pending=[...peopleOrderDraft.map(x=>({...x,source:'مسودة'})),...cart.map(x=>({personName:x.personName||'طلب عام',product:{id:x.id,name:x.name,price:x.price,discount:x.discount,unit:x.unit},qty:Number(x.qty)||0,source:'في السلة'}))];if(!pending.length)return;const groups={};pending.forEach(x=>{const n=x.personName||'طلب عام';(groups[n]||(groups[n]=[])).push(x)});const html=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'ar')).map(n=>{const lines=groups[n];const total=lines.reduce((a,x)=>a+effPrice(getCurrentCartProduct(x.product))*x.qty,0);return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(n)}</strong>${lines.map(x=>{const product=getCurrentCartProduct(x.product),price=effPrice(product);return `<div class="person-order-line"><span>${esc(product.name||x.product.name)} × ${formatQty(x.qty)} <small style="color:#888">(${x.source})</small></span><b>${(price*x.qty).toFixed(2)} ${CURRENCY}</b></div>`}).join('')}<div style="text-align:left;font-weight:bold">إجمالي الطلبات الحالية: ${total.toFixed(2)} ${CURRENCY}</div></div>`}).join('');host.insertAdjacentHTML('afterbegin',`<h3 style="margin:8px 0">الطلبات الحالية والمسودات (تظل محفوظة حتى بعد إضافتها للسلة)</h3>${html}`);}
+function renderCustomerPeopleSummaryLocal(){const host=document.getElementById('customerPeopleSummaryContent');if(!host)return;const pending=[...peopleOrderDraft.map(x=>({...x,source:'مسودة'})),...cart.map(x=>({personName:x.personName||'طلب عام',product:{id:x.id,name:x.name,price:x.price,discount:x.discount,unit:x.unit},qty:Number(x.qty)||0,source:'في السلة'}))];if(!pending.length)return;const groups={};pending.forEach(x=>{const n=x.personName||'طلب عام';(groups[n]||(groups[n]=[])).push(x)});const html=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'ar')).map(n=>{const lines=groups[n];const total=sumPiastres(lines,draftLinePiastres)/100;return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(n)}</strong>${lines.map(x=>{const product=getCurrentCartProduct(x.product);return `<div class="person-order-line"><span>${esc(product.name||x.product.name)} × ${formatQty(x.qty)} <small style="color:#888">(${x.source})</small></span><b>${(draftLinePiastres(x)/100).toFixed(2)} ${CURRENCY}</b></div>`}).join('')}<div style="text-align:left;font-weight:bold">إجمالي الطلبات الحالية: ${total.toFixed(2)} ${CURRENCY}</div></div>`}).join('');host.insertAdjacentHTML('afterbegin',`<h3 style="margin:8px 0">الطلبات الحالية والمسودات (تظل محفوظة حتى بعد إضافتها للسلة)</h3>${html}`);}
 async function loadCustomerPeopleSummary(){
   const user=cloudAuth&&cloudAuth.currentUser;
   const section=document.getElementById('customerPeopleSummary');
@@ -4316,25 +4285,25 @@ async function loadCustomerPeopleSummary(){
       registeredOrderItems(order).forEach(item=>{
         const name=String(item.personName||'طلب عام').trim()||'طلب عام';
         const currentValues=getRegisteredItemCurrentValues(item);
-        const lineTotal=currentValues.lineTotal;
+        const lineTotal=currentValues.lineTotal,lineCents=currentValues.lineCents;
         if(!people[name])people[name]={lines:[],total:0,unpaid:0,paid:0,quantity:0};
         const person=people[name];
         person.lines.push({name:String((currentValues.product&&currentValues.product.name)||item.name||'بند غير معروف'),quantity:currentValues.quantity,lineTotal,unit:String((currentValues.product&&currentValues.product.unit)||item.unit||''),orderDate,orderId:order.orderId});
-        person.total+=lineTotal;person.quantity+=currentValues.quantity;
-        if(paid)person.paid+=lineTotal;else person.unpaid+=lineTotal;
-        allTotal+=lineTotal;if(paid)allPaid+=lineTotal;else allUnpaid+=lineTotal;
+        person.total+=lineCents;person.quantity+=currentValues.quantity;
+        if(paid)person.paid+=lineCents;else person.unpaid+=lineCents;
+        allTotal+=lineCents;if(paid)allPaid+=lineCents;else allUnpaid+=lineCents;
       });
     });
     const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'ar'));
     if(!names.length){host.innerHTML='<div class="empty">الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص.</div>';renderCustomerPeopleSummaryLocal();return;}
     host.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px">
-      <div class="person-order-group"><small>إجمالي الحسابات</small><strong>${allTotal.toFixed(2)} ${CURRENCY}</strong></div>
-      <div class="person-order-group"><small>المستحق غير المدفوع</small><strong style="color:#c0392b">${allUnpaid.toFixed(2)} ${CURRENCY}</strong></div>
-      <div class="person-order-group"><small>المدفوع</small><strong style="color:#16845d">${allPaid.toFixed(2)} ${CURRENCY}</strong></div>
+      <div class="person-order-group"><small>إجمالي الحسابات</small><strong>${(allTotal/100).toFixed(2)} ${CURRENCY}</strong></div>
+      <div class="person-order-group"><small>المستحق غير المدفوع</small><strong style="color:#c0392b">${(allUnpaid/100).toFixed(2)} ${CURRENCY}</strong></div>
+      <div class="person-order-group"><small>المدفوع</small><strong style="color:#16845d">${(allPaid/100).toFixed(2)} ${CURRENCY}</strong></div>
     </div>`+names.map(name=>{
       const person=people[name];
       const lines=person.lines.map(line=>`<div class="person-order-line" style="align-items:flex-start"><span>${esc(line.name)} × ${formatQty(line.quantity)}${line.unit?' '+esc(line.unit):''}<small style="display:block;color:#888">${esc(line.orderDate)}</small></span><strong>${line.lineTotal.toFixed(2)} ${CURRENCY}</strong></div>`).join('');
-      return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(name)}</strong><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>إجمالي الحساب: <b>${person.total.toFixed(2)} ${CURRENCY}</b></span><span style="color:#c0392b">متبقي: <b>${person.unpaid.toFixed(2)} ${CURRENCY}</b></span><span style="color:#16845d">مدفوع: <b>${person.paid.toFixed(2)} ${CURRENCY}</b></span></div>${lines}</div>`;
+      return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(name)}</strong><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>إجمالي الحساب: <b>${(person.total/100).toFixed(2)} ${CURRENCY}</b></span><span style="color:#c0392b">متبقي: <b>${(person.unpaid/100).toFixed(2)} ${CURRENCY}</b></span><span style="color:#16845d">مدفوع: <b>${(person.paid/100).toFixed(2)} ${CURRENCY}</b></span></div>${lines}</div>`;
     }).join('');
     renderCustomerPeopleSummaryLocal();
   }catch(e){
@@ -4363,12 +4332,12 @@ async function checkout(){
       unitPrice:Number(current.price)||0,
       discount:Number(current.discount)||0,
       effectivePrice:Number(effective)||0,
-      lineTotal:Number((effective*quantity).toFixed(2))
+      lineTotal:cartLinePiastres(i)/100
     };
   });
-  const total=Number(items.reduce((sum,i)=>sum+i.lineTotal,0).toFixed(2));
-  const quantity=items.reduce((sum,i)=>sum+i.quantity,0);
-  if(!items.length||items.some(i=>!i.name||i.quantity<=0||!Number.isFinite(i.lineTotal)))
+  const cents=sumPiastres(items,i=>toPiastres(i.lineTotal)),total=cents/100;
+  const quantity=items.reduce((sum,i)=>sum+Math.round(i.quantity*100),0)/100;
+  if(!items.length||!Number.isSafeInteger(cents)||items.some(i=>!i.name||parseQuantity(i.quantity)===null||!Number.isFinite(i.lineTotal)))
     return toast('توجد بيانات غير صحيحة في السلة. راجع البنود والكميات.',true);
   const btn=document.querySelector('.checkout-btn');
   if(btn){btn.disabled=true;btn.textContent='جارٍ تسجيل الطلب...';}
@@ -4782,6 +4751,8 @@ function showOrderSuccess(orderId,quantity,total){const old=document.getElementB
 var LS_LANG='store-site-lang';
 var DICT={"حتى تظهر الحسابات المسجلة في نافذة إدارة العملاء.\n    // يكتب كل مستخدم بيانات حسابه بنفسه، بينما يقرأ المدير القائمة كاملة وفق قواعد":"before the registered accounts appear in the Customers screen.","عرض بيانات الحسابات المسجلة في قاعدة متجري. هذه اللوحة للعرض والمتابعة فقط في هذه المرحلة؛ لا تحذف أو تعدّل بيانات المستخدمين":"Shows the registered accounts in the Matgary database. This panel is read-only at this stage: do not delete or edit user data.","أدخل اسم الشخص، ثم اختر البند والكمية. يمكنك إضافة أكثر من بند لكل شخص وأكثر من شخص للطلب نفسه":"Enter the person's name, then pick the item and quantity. You can add more than one item per person, and more than one person to the same order.","بيقرأ الأعمدة بأسمائها أو بترتيبها، ويفهم الأرقام العربية، ويوريك معاينة قبل الحفظ":"Reads the columns by name or by order, understands Arabic numerals, and shows a preview before saving","يمكنك تعديل الاسم ورقم الجوال فقط. البريد الإلكتروني لا يمكن تغييره من هذه النافذة":"You can edit the name and mobile number only. The email cannot be changed from this window.","ترحيل آمن لمرة واحدة: المدير وحده يستطيع نقل قائمته القديمة إلى الكتالوج المشترك":"One-time safe migration: only the admin can move the old list into the shared catalog","حساب تسجيل الدخول نفسه لا يمكن حذفه من داخل التطبيق، لكنه سيُوقف من الشراء":"The sign-in account itself cannot be deleted from inside the app, but it will be blocked from buying","، عدّل براحتك، وبعدين انسخ الصفوف كلها والصقها تحت في مربع «لصق البنود»":", edit freely, then copy all the rows and paste them below in the \"Paste items\" box","لا نكتب بيانات افتراضية أو قائمة منتجات خاصة بالعميل إلى قاعدة البيانات":"No default data or customer-specific product list is written to the database","يتم توزيع هذا المبلغ على العملاء بنسبة إجمالي كل عميل من الإجمالي العام":"This amount is split across customers in proportion to each customer's share of the overall total.","تم حفظ الاسم والرقم، لكن المقدم لم يُحفظ. راجع صلاحية الكتابة في":"The name and number were saved, but the deposit was not. Check write permission in","تحذير: سيتم مسح جميع البيانات الحالية واستبدالها ببيانات الملف":"Warning: all current data will be erased and replaced with the file's data","تعذر تحميل ملخص الأشخاص. تحقق من صلاحية قراءة حسابك في المسار":"Could not load the people summary. Check your account's read permission on path","تم تحديث السعر محلياً، لكن تعذر مزامنة بعض الطلبات القديمة مع":"The price was updated locally, but some old orders could not be synced with","الطلبات الحالية والمسودات (تظل محفوظة حتى بعد إضافتها للسلة)":"Current orders and drafts (kept even after adding them to the cart)","الصق هنا الصفوف المنسوخة من الشيت، وبعدين اضغط «لصق البنود»":"Paste the rows copied from the sheet here, then press \"Paste items\"","تم حفظ الاسم والرقم والمقدم (الاسم محفوظ في مساحة المدير)":"Name, number and deposit saved (the name is stored in the admin area)","ومقدمه من قاعدة البيانات، وسيختفي العميل من قائمة العملاء":"and their deposit from the database, and the customer will disappear from the customers list","سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على":"Sign in to sync your products and orders securely with your","لم يتم العثور على قائمة قديمة. أضف البنود من حساب المدير":"No old list was found. Add the items from the admin account","هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب":"This email is already registered. Sign in instead of creating an account","قائمة البنود المشتركة لم تُجهز بعد. يرجى مراجعة المدير":"The shared item list is not ready yet. Please check with the admin","مش متحمّل. اتأكد من اتصال النت وحدّث الصفحة وجرب تاني":"It did not load. Check your internet connection, refresh the page and try again","توجد بيانات غير صحيحة في السلة. راجع البنود والكميات":"The cart has invalid data. Review the items and quantities","تعذر تحديث طلبات العملاء المسجلين. تأكد من صلاحيات":"Could not update registered customers' orders. Check permissions on","تعذر حفظ التعديل. تحقق من صلاحية المدير للكتابة في":"Could not save the change. Check the admin's write permission in","تعذر فتح الطباعة. تأكد من إضافة جسر الطباعة في كود":"Could not open printing. Make sure the print bridge is added in the","سجّل الدخول واتصل بقاعدة البيانات قبل تأكيد الشراء":"Sign in and connect to the database before confirming the purchase","هذه الصفحة متاحة لحساب العميل فقط بعد تسجيل الدخول":"This page is available to the customer account only after signing in","تعذر حفظ الطلب. لم يتم تفريغ السلة؛ تحقق من قواعد":"Could not save the order. The cart was not cleared; check the rules in","تم حذف طلبات العميل ومقدمه وإيقاف حسابه من الشراء":"The customer's orders and deposit were deleted and their account was blocked from buying","تمت إضافة الطلبات للسلة مع الاحتفاظ بملخص الأشخاص":"Orders added to the cart, keeping the people summary","اضغط للترتيب تصاعديًا أو تنازليًا حسب سعر الوحدة":"Tap to sort ascending or descending by unit price","تعذر حذف الطلب. تحقق من صلاحية المدير للكتابة في":"Could not delete the order. Check the admin's write permission in","لا توجد حسابات عملاء مسجلة في قاعدة البيانات بعد":"No registered customer accounts in the database yet","الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص":"Registered orders have no items linked to people","تشمل: المنتجات • العملاء • السلة • مبلغ التوصيل":"Includes: products • customers • cart • delivery amount","تم تسجيل طلبك بنجاح. لا يوجد دفع إلكتروني مطلوب":"Your order was recorded successfully. No online payment is required","تعذر حفظ التغييرات في السحابة. تحقق من الاتصال":"Could not save changes to the cloud. Check the connection","تم تحميل قائمة البنود المشتركة وبيانات حسابك":"The shared item list and your account data were loaded","لا توجد منتجات تطابق البحث أو التصنيف المحدد":"No products match the search or the selected category","لا توجد طلبات لهذا العميل لإنشاء كشف الحساب":"This customer has no orders to build a statement from","تعذر حفظ المقدم. تحقق من صلاحية الكتابة في":"Could not save the deposit. Check write permission in","كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل":"Weak password. Use at least 6 characters","هل تريد تسجيل الخروج؟ البيانات المحفوظة في":"Sign out? Data saved in","تعذر تحميل بيانات الحسابات. تأكد من قواعد":"Could not load accounts data. Check the rules in","الكمية المطلوبة (يمكن إدخال 0.5 أو 1.25)":"Required quantity (0.5 or 1.25 allowed)","افتراضياً: تحديث المكرر بالحقول الجديدة":"Default: update duplicates with the new fields","إعدادات هذه النافذة مخصصة لحساب العميل":"This window's settings belong to the customer account","تعذر التحقق من حسابك. أعد تسجيل الدخول":"Could not verify your account. Sign in again","تم إنشاء هذا الكشف بواسطة تطبيق المتجر":"This statement was generated by the Matgary app","حسابك موقوف من الشراء. تواصل مع المتجر":"Your account is blocked from buying. Contact the store","لا توجد منتجات مطابقة للبحث أو التصنيف":"No products match the search or category","تعذر الاتصال بالإنترنت. حاول مرة أخرى":"Could not connect to the internet. Try again","سجّل الدخول أولاً لإضافة البنود للسلة":"Sign in first to add items to the cart","اضغط «نسخ البنود» وهتلاقي البنود هنا":"Press \"Copy items\" and the items will appear here","أدخل البريد الإلكتروني وكلمة المرور":"Enter the email and password","استبدال كامل (مسح البيانات الحالية)":"Full replace (erase current data)","الاسم طويل جداً (60 حرفاً كحد أقصى)":"Name is too long (60 characters max)","تعديل بيانات العميل متاح للمدير فقط":"Editing customer data is admin-only","تعذر تحميل بياناتك. تحقق من صلاحيات":"Could not load your data. Check permissions on","تعذر حفظ الاسم والرقم. راجع صلاحيات":"Could not save the name and number. Check the permissions on","لا توجد بنود تطابق البحث أو التصنيف":"No items match the search or category","محاولات كثيرة. انتظر قليلاً ثم حاول":"Too many attempts. Wait a moment and try again","اضغط لاختيار ملف النسخة الاحتياطية":"Tap to choose the backup file","تعديل قائمة البنود متاح للمدير فقط":"Editing the item list is admin-only","تم إرسال الكشف إلى خدمة الطباعة في":"Statement sent to the print service on","تم التنزيل. افتح الملف واضغط طباعة":"Downloaded. Open the file and press Print","أدوات الإدارة على الصفحة الرئيسية":"Admin tools on the home page","اضغط تحديث البيانات لعرض الحسابات":"Press Refresh to load the accounts","اكتب أول حرف لعرض البنود المشابهة":"Type the first letter to see matching items","الكمية يجب أن تكون 0.01 على الأقل":"Quantity must be at least 0.01","تم حذف طلبات العميل، لكن لم يكتمل":"The customer's orders were deleted, but this did not complete:","تم حفظ الطلب وإعادة حساب الإجمالي":"Order saved and the total recalculated","كلمة المرور يجب ألا تقل عن 6 أحرف":"Password must be at least 6 characters","لا توجد طلبات شراء مؤكدة حتى الآن":"No confirmed purchase orders yet","هذه الصفحة مخصصة لحساب المدير فقط":"This page is for the admin account only","تصدير كشف الحساب متاح للمدير فقط":"Exporting the statement is admin-only","سيتم عرض كل الحقول قبل الاستيراد":"All fields will be shown before importing","صيغة البريد الإلكتروني غير صحيحة":"The email format is not valid","فشل تحميل بيانات المدير. المرحلة":"Failed to load admin data. Stage","الملف لا يحتوي على بيانات صالحة":"The file has no valid data","قاعدة البيانات غير متصلة حالياً":"The database is not connected right now","الكمية يجب أن تكون 1 على الأقل":"Quantity must be at least 1","الكمية يجب أن تكون أكبر من صفر":"Quantity must be greater than zero","تم حذف الطلب وتحديث الإجماليات":"Order deleted and totals updated","تم حفظ اسم ورقم العميل والمقدم":"Customer name, number and deposit saved","لا توجد بنود في حسابات العملاء":"No items in the customer accounts","إدارة البنود متاحة للمدير فقط":"Item management is admin-only","إضافة البنود متاحة للمدير فقط":"Adding items is admin-only","هل أنت متأكد من حذف الطلب رقم":"Are you sure you want to delete order number","؛ لا تصفّره عند تسجيل الدخول":"; do not reset it at sign-in","اختر منتجاً من القائمة أولاً":"Pick a product from the list first","البنود المجمعة (حسب التصنيف)":"Aggregated items (by category)","تعذر الحفظ. تأكد من أن قواعد":"Could not save. Make sure the rules in","نسخ ولصق (يشتغل جوه التطبيق)":"Copy and paste (works inside the app)","هذه الوظيفة متاحة للمدير فقط":"This feature is admin-only","أدخل كمية صحيحة أكبر من صفر":"Enter a valid quantity greater than zero","إضافة بند من قائمة المنتجات":"Add an item from the product list","الصق البنود في المربع الأول":"Paste the items in the first box","تخطي المكرر بدلاً من تحديثه":"Skip duplicates instead of updating them","أضف بنداً واحداً على الأقل":"Add at least one item","اضغط لتعديل الكمية المباشر":"Tap to edit the quantity directly","اكتب اسم المنتج أو التصنيف":"Type the product name or category","البنود المجمعة حسب التصنيف":"Aggregated items by category","تم تصدير النسخة الاحتياطية":"Backup exported","جارٍ تحميل بيانات الحسابات":"Loading accounts data","حذف البنود متاح للمدير فقط":"Deleting items is admin-only","حذف العميل متاح للمدير فقط":"Deleting a customer is admin-only","غير مصرح بتعديل هذا الحساب":"Not allowed to edit this account","قراءة المنتجات المشتركة من":"Reading the shared products from","تحقق من الاتصال بالإنترنت":"Check the internet connection","تم استعادة البيانات بنجاح":"Data restored successfully","تم حفظ مقدم العميل المسجل":"The registered customer's deposit was saved","تمت إضافة البند إلى الطلب":"Item added to the order","حذف الطلب متاح للمدير فقط":"Deleting an order is admin-only","لا توجد بنود متاحة حالياً":"No items available right now","يمكن إدخال كسور (مثل 2.5)":"Decimals allowed (e.g. 2.5)","إجمالي الطلب بعد التعديل":"Order total after the change","إنشاء سجل حساب المدير في":"Creating the admin account record in","تصدير البنود الحالية فقط":"Export current items only","تعذر تحديث سجل العميل في":"Could not update the customer record in","تعذر حذف طلبات العميل من":"Could not delete the customer's orders from","تم حفظ الاسم ورقم الجوال":"Name and mobile number saved","جارٍ تحميل بيانات الحساب":"Loading account data","لا يمكن التراجع عن الحذف":"The deletion cannot be undone","لا يوجد حساب بهذا البريد":"No account with this email","لم يتم العثور على العميل":"Customer not found","التعديل متاح للمدير فقط":"Editing is admin-only","بيانات الدخول غير صحيحة":"Sign-in details are incorrect","تجهيز طلبات أكثر من شخص":"Prepare orders for several people","تعديل الطلب وإضافة بنود":"Edit the order and add items","تعديل طلب العميل المسجل":"Edit the registered customer's order","جارٍ تحميل بيانات حسابك":"Loading your account data","حفظ المنتجات القديمة في":"Saving the old products in","دمج مع البيانات الحالية":"Merge with current data","لا بنود في النص الملصوق":"No items in the pasted text","لم يتم العثور على الطلب":"Order not found","إجمالي الطلبات الحالية":"Total current orders","إضافة كل الطلبات للسلة":"Add all orders to the cart","الحساب موقوف من الشراء":"The account is blocked from buying","قراءة بيانات الحساب من":"Reading the account data from","لم تتم إضافة طلبات بعد":"No orders added yet","لم نتمكن من قراءة بنود":"We could not read items","أدخل كمية أكبر من صفر":"Enter a quantity greater than zero","إدارة البنود والأسعار":"Items and prices","اكتب اسم العميل أولاً":"Enter the customer name first","الإجمالي شامل التوصيل":"Total including delivery","تم تحديث بيانات حسابك":"Your account data was updated","كلمة المرور غير صحيحة":"Incorrect password","لا توجد بنود في الطلب":"No items in the order","لا يوجد ملف لاستعادته":"No file to restore","لوحة الإدارة الرئيسية":"Main admin panel","مبلغ التوصيل الإجمالي":"Total delivery amount","اكتب اسم الشخص أولاً":"Enter the person's name first","الكمية (تقبل الكسور)":"Quantity (decimals allowed)","غير مصرح بحفظ المقدم":"Not allowed to save the deposit","لا توجد نتائج مطابقة":"No matching results","للسماح للمدير بقراءة":"to let the admin read","العودة للوضع الفاتح":"Back to light mode","المستحق غير المدفوع":"Unpaid balance","تعديل بيانات العميل":"Edit customer data","تفاصيل الحساب العام":"General account details","رقم الجوال غير صحيح":"Mobile number is not valid","صادر من هذا التطبيق":"exported from this app","قراءة ملف الحساب من":"Reading the account file from","لم يتغير أي شيء آخر":"Nothing else changed","ملخص حسابات العملاء":"Customer accounts summary","نسخة احتياطية كاملة":"Full backup","يمكن إدخال كسور مثل":"decimals such as","تسمح للعميل بتعديل":"lets the customer edit","تعذر إتمام العملية":"Could not complete the operation","تفعيل الوضع الداكن":"Turn on dark mode","جارٍ حفظ التعديلات":"Saving changes","عدد حسابات العملاء":"Number of customer accounts","لا يوجد ما يُستورد":"Nothing to import","لم يتم اختيار عميل":"No customer selected","أدخل سعراً صحيحاً":"Enter a valid price","إجمالي كل الأشخاص":"Total for all people","إضافة البند للشخص":"Add item to the person","إضافة منتج للحساب":"Add a product to the account","اختر بنداً صحيحاً":"Choose a valid item","البريد الإلكتروني":"Email","الخصم يجب أن يكون":"Discount must be","العملاء والحسابات":"Customers and accounts","تصدير كل البيانات":"Export all data","تعذر تسجيل الخروج":"Could not sign out","تغيير وضع الألوان":"Change colour mode","جارٍ تحميل الملخص":"Loading the summary","جارٍ تحميل طلباتك":"Loading your orders","سجّل الدخول أولاً":"Sign in first","طلبات أكثر من شخص":"Orders for several people","كيلو / حبة / علبة":"kilo / piece / box","لا يمكن مسح الاسم":"Name cannot be empty","لا يمكن مسح السعر":"Price cannot be empty","ابحث باسم المنتج":"Search by product name","اضغط لاختيار ملف":"Tap to choose a file","اكتب الاسم أولاً":"Enter the name first","التاريخ غير متاح":"Date not available","الرجوع بزر الفون":"go back with the phone button","العميل غير موجود":"Customer not found","الكمية غير صحيحة":"Invalid quantity","بدء تحميل الحساب":"Starting to load the account","تعذر قراءة الملف":"Could not read the file","جارٍ تسجيل الطلب":"Recording the order","طلباتك بين ايديك":"Your orders, in your hands","غير مصرح بالوصول":"Access not allowed","لا يوجد رقم جوال":"No mobile number","مثال: سوبر ماركت":"e.g. Supermarket","ملخص حساب العميل":"Customer account summary","أدخل اسم العميل":"Enter the customer name","إجراءات الإدارة":"Admin actions","إجمالي الحسابات":"Total accounts","إضافة إلى السلة":"Add to cart","إضافة عميل جديد":"Add a new customer","إنشاء حساب جديد":"Create a new account","إيقاف الحساب في":"Blocking the account in","ابحث باسم البند":"Search by item name","استيراد / تصدير":"Import / export","اسم البند مطلوب":"Item name is required","البريد غير متاح":"Email not available","البند غير موجود":"Item not found","المقدم غير صحيح":"Invalid deposit","تعذر قراءة النص":"Could not read the text","تم تعديل الكمية":"Quantity updated","غير مصرح بالحفظ":"Not allowed to save","لدي حساب بالفعل":"I already have an account","مثال: كيلو، حبة":"e.g. kilo, piece","مسجل لديه طلبات":"with registered orders","أدخل اسم البند":"Enter the item name","إجمالي العملاء":"Total customers","إجمالي الكميات":"Total quantities","إضافة بند جديد":"Add a new item","اختيارات سريعة":"Quick picks","استعادة النسخة":"Restore the backup","الإجمالي العام":"Grand total","البنود المجمعة":"Aggregated items","الرمز التعبيري":"Emoji","السعر الإجمالي":"Total price","الصيغ المدعومة":"Supported formats","تاريخ غير متاح":"Date not available","تحديث البيانات":"Refresh data","تعذر إنشاء ملف":"Could not create the file","تفاصيل العملاء":"Customer details","جاهز للاستعادة":"Ready to restore","حفظ كشف الحساب":"Save the statement","خروج من الحساب":"Sign out","سماعات لاسلكية":"Wireless earphones","طباعة / حفظ كـ":"Print / save as","كمية غير صحيحة":"Invalid quantity","لا بنود في ملف":"No items in the file","لا توجد منتجات":"No products","إجمالي البنود":"Items subtotal","إجمالي الحساب":"Account total","إجمالي المقدم":"Total deposits","إدارة العملاء":"Customers","إعدادات حسابي":"My account settings","الخصم بين 0 و":"Discount is between 0 and","الصيغة: الاسم":"Format: name","بند غير معروف":"Unknown item","بند. الصقه في":"item. Paste it in","تاريخ التسجيل":"Sign-up date","تحديث الطلبات":"Updating orders","تعديل التصنيف":"Edit category","تفاصيل الحساب":"Account details","تم تسجيل طلبك":"Your order was recorded","حذف حساب عميل":"Delete a customer account","حفظ التعديلات":"Save changes","خطأ غير معروف":"Unknown error","سيتم تحديثهم)":"will be updated)","شاشة 6.5 بوصة":"6.5-inch screen","كشف حساب عميل":"Customer statement","لا بنود صالحة":"No valid items","لا يوجد عملاء":"No customers","لصق البنود من":"Paste items from","لم تُحدّث بعد":"not updated yet","مبلغ غير صحيح":"Invalid amount","ملخص الحسابات":"Accounts summary","هل أنت متأكد؟":"Are you sure?","إتمام الشراء":"Complete purchase","إدارة البنود":"Items","إنشاء الحساب":"Create account","اسم غير مسجل":"unregistered name","السعر الفعلي":"Effective price","السلة فارغة!":"The cart is empty!","المبلغ (ج.م)":"Amount (EGP)","المقدم (ج.م)":"Deposit (EGP)","بند • الصافي":"items • net","تسجيل الدخول":"Sign in","تصفير الحساب":"Reset the account","تعديل العميل":"Edit customer","تعديل الوحدة":"Edit unit","تعذر التنزيل":"Could not download","جارٍ الاتصال":"Connecting","راجع صلاحيات":"check the permissions on","طلب • الصافي":"orders • net","قائمة البنود":"Item list","كل التصنيفات":"All categories","لا توجد بنود":"No items","لوحة الإدارة":"Admin panel","مبلغ التوصيل":"Delivery amount","معرّف الحساب":"Account ID","مقاومة للماء":"Water resistant","ملخص الأشخاص":"People summary","ملف غير صالح":"Invalid file","أدخل الكمية":"Enter the quantity","أضيف للحساب":"added to the account","إضافة للسلة":"Add to cart","اختر المنتج":"Choose the product","السعر (ج.م)":"Price (EGP)","السلة فارغة":"The cart is empty","تعديل الاسم":"Edit name","تعديل البند":"Edit item","تعديل الخصم":"Edit discount","تعديل السعر":"Edit price","حاسوب محمول":"Laptop","حصة التوصيل":"Delivery share","ستظل موجودة":"will stay","عدد الطلبات":"Orders count","عدد الوحدات":"Units","كلمة المرور":"Password","إضافة عميل":"Add customer","إلكترونيات":"Electronics","اسم العميل":"Customer name","اسم المنتج":"Product name","البنود فقط":"Items only","الملف صالح":"The file is valid","بدون تصنيف":"Uncategorised","تصفير حساب":"Reset account","تعذر تهيئة":"Could not initialise","تعذر قراءة":"Could not read","تم التصفير":"Reset done","جارٍ الحذف":"Deleting","جارٍ الحفظ":"Saving","حالة الدفع":"Payment status","رقم الجوال":"Mobile number","سعر الوحدة":"Unit price","سوبر ماركت":"Supermarket","عدد البنود":"Items count","قارئ ملفات":"File reader","لا بنود في":"No items in","لصق البنود":"Paste items","متبقي عليه":"owes","مثال: أحمد":"e.g. Ahmed","نسبة الخصم":"Discount %","نسخ البنود":"Copy items","نسخة شاملة":"Full backup","هذا العميل":"this customer","آخر تحديث":"Last update","أحمد محمد":"Ahmed Mohamed","إلى السلة":"to the cart","اسم البند":"Item name","اسم الشخص":"Person's name","اكتب اسمك":"Enter your name","الخصم (%)":"Discount (%)","بدون اسم)":"no name)","تمت إضافة":"Added","حذف الطلب":"Delete order","حذف نهائي":"Delete permanently","رقم الطلب":"Order number","رمز الخطأ":"Error code","ساعة ذكية":"Smart watch","سعر البيع":"Sale price","غير مدفوع":"Unpaid","احتياطية":"backup","الإجمالي":"Total","الإيموجي":"Emoji","التفاصيل":"Details","المنتجات":"Products","بدون رمز":"no code","تم الحذف":"Deleted","تم الحفظ":"Saved","تم المسح":"Cleared","تم تصدير":"Exported","سيتم حذف":"will be deleted","غير صالح":"invalid","غير متاح":"not available","غير مسجل":"not registered","في السلة":"in the cart","كشف حساب":"Statement","كل طلبات":"all orders of","متبقي له":"has left","مرتب حسب":"sorted by","هاتف ذكي":"Smartphone","والاتصال":"and connect","وصف قصير":"Short description","استيراد":"Import","التاريخ":"Date","التصنيف":"Category","التوصيل":"Delivery","العملاء":"Customers","المجموع":"Sum","المدفوع":"Paid","تصنيفات":"categories","تلقائي)":"auto)","خصم:0))":"discount:0))","طلب رقم":"Order number","طلب عام":"General order","لا بنود":"No items","ملاحظات":"Notes","وحسابه؟":"and their account?","إيموجي":"emoji","البنود":"Items","الجوال":"Mobile","الصافي":"Net","العميل":"Customer","القياس":"Size","القيمة":"Value","الكمية":"Qty","المصدر":"Source","المقدم":"Deposit","المنتج":"Product","الوحدة":"Unit","ايموجي":"emoji","بالسلة":"in the cart","بلوتوث":"Bluetooth","بنود))":"items))","تحديث)":"Refresh)","تفاصيل":"Details","للعميل":"for the customer","محذوف)":"deleted)","معاينة":"Preview","منتجات":"products","أصناف":"items","أونصة":"ounce","إضافة":"Add","إغلاق":"Close","إلغاء":"Cancel","اتنسخ":"copied","الاسم":"Name","البحث":"Search","البند":"Item","الخصم":"Discount","الرمز":"Code","السعر":"Price","السلة":"Cart","الطلب":"Order","الفئة":"Group","الوصف":"Description","باوند":"pound","تحديث":"Refresh","تصنيف":"Category","تعديل":"Edit","تقليل":"Decrease","تنزيل":"Download","حسابي":"My account","زيادة":"Increase","عملاء":"customers","متبقي":"remaining","متجري":"Matgary","مدفوع":"Paid","مسودة":"Draft","معالج":"Processor","ملعقة":"spoon","موقوف":"Blocked","الكل":"All","بنود":"items","تخطي":"Skip","جرام":"gram","جنيه":"EGP","حساب":"Account","خروج":"Sign out","خصم!":"discount!","داخل":"inside","ريال":"SAR","سعر)":"price)","صالح":"valid","عادي":"normal","فاضي":"empty","كمية":"qty","كيلو":"kilo","مسدد":"settled","مكرر":"duplicate","ملخص":"Summary","نسخة":"copy","وحدة":"unit","اسم":"name","بحث":"Search","بند":"item","ج.م":"EGP","حبة":"piece","حذف":"Delete","حفظ":"Save","خصم":"discount","خطأ":"error","رقم":"number","رمز":"code","سعر":"price","صنف":"item","عدد":"count","عرض":"show","فئة":"group","فقط":"only","كجم":"kg","كشف":"statement","كوب":"cup","كود":"code","لتر":"litre","لصق":"paste","متر":"metre","مسح":"clear","ملف":"file","وصف":"description","أو":"or","تم":"done","جم":"g","سم":"cm","كغ":"kg","مل":"ml","من":"of","سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على Firebase.":"Sign in to sync your products and orders securely with your Firebase account.","ملف JSON صادر من هذا التطبيق":"JSON file exported from this app","اضغط لاختيار ملف JSON أو TXT أو Excel":"Tap to choose a JSON, TXT or Excel file","Excel: الاسم ":" الوحدة | السعر | الخصم | التصنيف | الإيموجي | الوصف|Excel: name | unit | price | discount | category | emoji | description","اسم ":" سعر|name | price","🔍 بحث":"🔍 Search","لا نمنع تسجيل الدخول إذا كانت قواعد":"We don't block sign-in if the rules in","علبة":"box","بقالة":"groceries","كيس":"bag","كرتونة":"carton","زجاجة":"bottle","عبوة":"pack","قطعة":"piece","صندوق":"box","استعادة نسخة ما قبل التصفير":"Restore the pre-reset backup","تاريخ النسخة:":"Backup date:","رقم النسخة:":"Backup ID:","مقدمات:":"deposits:","بقيمة":"totalling","عملاء القائمة:":"Customers in the list:","بنودهم:":"their items:","مقدمهم:":"their deposit:","الاستعادة بترجّع الطلبات والمقدمات والبنود اللي كانت وقت النسخة. مش بتمسح أي طلب اتسجل بعد التصفير. لو شغّلت الاستعادة مرتين، نفس البيانات بتتكتب تاني من غير تكرار.":"Restoring brings back the orders, deposits and items as they were at the time of the backup. It does not delete any order placed after the reset. Running it twice writes the same data again without duplicating it.","جارٍ قراءة النسخة...":"Reading the backup...","استعادة":"Restore","جارٍ الاستعادة...":"Restoring...","١/٢ — استعادة البيانات...":"1/2 - restoring the data...","٢/٢ — التأكد من الاستعادة...":"2/2 - checking the restore...","تمت الاستعادة واتأكدنا منها: الطلبات والمقدمات وبنود العملاء رجعوا زي ما كانوا في النسخة بالحرف.":"Restore done and verified: orders, deposits and customer items are back exactly as they were in the backup.","الاستعادة اتنفذت لكن التأكد ما طابقش كله. راجع القائمة، والنسخة لسه محفوظة.":"The restore ran but the check did not match completely. Check the list; the backup is still saved.","الأرقام اتغيرت من وقت ما فتحت المراجعة (طلب جديد أو تعديل). دي الأرقام الجديدة، ومفيش حاجة اتمسحت. راجعها تاني.":"The numbers changed since you opened the review (a new order or an edit). These are the new numbers, and nothing was erased. Review them again.","البيانات اتغيرت ومفيش حاجة اتمسحت. اقفل وافتح المراجعة من الأول.":"The data changed and nothing was erased. Close and open the review again.","٠/٤ — التأكد إن البيانات ما اتغيرتش من وقت المراجعة...":"0/4 - checking the data has not changed since the review...","مفيش نسخة احتياطية محفوظة":"No saved backup","تعذرت الاستعادة":"Restore failed","النسخة لسه محفوظة زي ما هي.":"The backup is still saved as it was.","تعذر قراءة النسخة الاحتياطية":"Could not read the backup","نفس البيانات بتتكتب تاني":"the same data is written again","متصفّر":"reset","هيتم مسح بنود":"Items will be cleared for","من العملاء وتصفير مقدمهم.":"customers, and their deposits set to zero.","من العملاء.":"customers.","لو الملف مانزلش لوحده، اضغط زر التحميل تحت.":"If the file did not download by itself, use the download button below.","ملف النسخة الاحتياطية اتنزّل على جهازك.":"The backup file was downloaded to your device.","عملاء:":"customers:","بنود:":"items:","طلبات:":"orders:","مقدم:":"deposit:","آخر تصفير:":"Last reset:","🧨 تصفير البنود والمقدمات":"🧨 Reset items and deposits","يمسح بنود كل عميل ويصفّر مبلغ المقدم، والعملاء نفسهم بيفضلوا زي ما هم بأسمائهم وأرقامهم. مفيش رجوع بعد التنفيذ.":"Clears every customer's items and sets the deposit to zero. The customers themselves stay exactly as they are, names and numbers included. There is no undo.","مراجعة التصفير":"Review the reset","هيتم مسح بنود":"Items will be cleared for","عميل وتصفير مقدمهم.":"customers, and their deposits set to zero.","عملاء القائمة":"Customers in the list","العملاء المسجلين":"Registered customers","بند هيتمسح":"items will be deleted","طلب مسجل":"registered orders","عميل متأثر":"customers affected","مقدم هيتصفّر":"deposit will be zeroed","العميل":"Customer","بنود":"items","طلبات":"orders","مقدم":"deposit","عميل كمان في نفس العملية.":"more customers in the same operation.","اللي هيتم مسحه نهائي: البنود وطلبات العملاء والمقدمات.":"What gets permanently erased: items, customer orders and deposits.","مفيش رجوع.":"There is no undo.","النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.":"A backup is saved and verified first; if it fails, the reset will not run.","متابعة للتأكيد":"Continue to confirm","تأكيد أخير":"Final confirmation","هيتم نهائياً: مسح":"This will permanently delete","بند و":"items and","طلب، وتصفير مقدم":"orders, and zero the deposit of","اكتب كلمة":"Type the word","تحت، وبعدها اضغط الزر الأحمر. النسخة الاحتياطية بتتحفظ الأول، ولو فشلت مفيش حاجة هتتمسح.":"below, then press the red button. The backup is saved first; if it fails nothing is erased.","تنفيذ التصفير":"Run the reset","جارٍ التنفيذ...":"Running...","تم التصفير":"Reset done","بنود اتمسحت":"items deleted","طلبات اتمسحت":"orders deleted","عملاء اتأثروا":"customers affected","مقدم اتصفّر":"deposit zeroed","النسخة الاحتياطية":"Backup","العملاء زي ما هم: الاسم والرقم والحساب ما اتلمسوش.":"Customers are untouched: names, numbers and accounts were not changed.","اللي اتغير: البنود والمقدمات بس.":"What changed: items and deposits only.","قراءة التأكيد":"Verification read","مفيش طلبات متبقية":"no orders left","مفيش مقدمات متبقية":"no deposits left","التأكد من القراءة ما اكتملش، راجع القائمة بنفسك.":"The verification read did not complete; check the list yourself.","تحميل النسخة الاحتياطية":"Download the backup","جارٍ قراءة البيانات...":"Reading the data...","مفيش بنود ولا مقدمات عشان تتصفّر":"There are no items or deposits to reset","تعذر قراءة البيانات، مفيش حاجة اتغيرت.":"Could not read the data; nothing changed.","تعذر قراءة المقدمات من قاعدة البيانات، فالتصفير مش هيشتغل. مفيش حاجة اتغيرت.":"Could not read the deposits from the database, so the reset will not run. Nothing changed.","قاعدة البيانات غير متصلة حالياً.":"The database is not connected right now.","عملاء القائمة:":"Customers in the list:","العملاء المسجلين:":"Registered customers:","تعذر التنفيذ قبل أي مسح، مفيش حاجة اتغيرت.":"The reset stopped before anything was erased; nothing changed.","النسخة الاحتياطية فشلت، فالتصفير مرفوض ومفيش حاجة اتغيرت.":"The backup failed, so the reset was refused and nothing changed.","مفيش حاجة تتصفّر.":"Nothing to reset.","التصفير اتنفذ لكن التأكد من النتيجة ما اكتملش. النسخة الاحتياطية محفوظة:":"The reset ran but the result check did not complete. Backup saved:","التصفير تم، والتأكد من القراءة وافق. النسخة الاحتياطية:":"The reset ran and the verification read agrees. Backup:","افتح المراجعة من الأول":"Open the review again first","مفيش نسخة احتياطية محفوظة":"No saved backup","تعذر تحميل النسخة الاحتياطية من قاعدة البيانات":"Could not download the backup from the database","آخر تصفير:":"Last reset:","عميل،":"customers,","طلب، مقدم":"orders, deposit","هذه الوظيفة متاحة للمدير فقط":"This feature is admin-only"};
 Object.assign(DICT,{
+  'أدخل كمية 0.01 أو أكبر، بمنزلتين عشريتين على الأكثر.':'Enter a quantity of 0.01 or more, with at most two decimal places.',
+  'إزالة البند':'Remove item',
   'حذف بيانات عميل':'Delete customer records',
   'سيتم حذف كل الطلبات والمقدم من قاعدة البيانات، وإزالة العميل من قائمة إدارة العملاء.':'All orders and the deposit will be deleted from the database, and the customer will be removed from Manage Customers.',
   'حساب تسجيل الدخول يفضل موجود، والحذف مش بيوقف الشراء.':'The sign-in account stays in place. Deleting these records does not block purchases.',
