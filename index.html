@@ -190,6 +190,9 @@ header .header-btn span{font-size:10px;font-weight:700;line-height:1}
 
 .cust-item{display:grid;grid-template-columns:38px 1fr auto auto;gap:6px;padding:10px 0;border-bottom:1px solid #f0f0f0;align-items:center}
 .cust-item:last-child{border-bottom:none}
+.cust-cat-head{display:flex;align-items:center;gap:6px;margin:14px 0 2px;padding:6px 10px;border-radius:8px;background:#eef1f8;color:#243b63;font-size:12px;font-weight:bold}
+.cust-cat-head:first-child{margin-top:4px}
+body.dark-mode .cust-cat-head{background:#232b3a!important;color:#dfe6f3!important}
 .order-item-emoji{appearance:none;border:0;border-radius:5px;background:transparent;color:inherit;cursor:pointer;padding:2px;min-width:26px;line-height:1.15;font:inherit;vertical-align:baseline}
 .order-item-emoji.item-emoji{font-size:22px}
 .order-item-emoji:focus-visible{outline:2px solid #d88914;outline-offset:2px}
@@ -1540,7 +1543,7 @@ window.addEventListener('popstate',function(e){
 function showStore(){renderHomeSummary();showPage('storePage')}
 function showItems(){renderItems();showPage('itemsPage')}
 function backFromItems(){if(history.state&&history.state.catalogJump)history.back();else showStore();}
-const catalogSourceModals=new Set(['registeredOrderEditorModal','peopleOrderModal','customerPeopleSummary']);
+const catalogSourceModals=new Set(['registeredOrderEditorModal','peopleOrderModal','customerPeopleSummary','aggregatedItemsModal']);
 let catalogRevealTimer=null;
 function orderEmoji(productId,emoji,large=false){
   return `<button type="button" class="order-item-emoji${large?' item-emoji':''}" data-order-product-id="${esc(productId??'')}" aria-label="عرض البند في الكتالوج" title="عرض البند في الكتالوج" onclick="openCatalogFromEmoji(event,this)">${esc(emoji||'📦')}</button>`;
@@ -1713,7 +1716,7 @@ function renderAggregatedItems(){
       const values=getCustomerItemCurrentValues(item);
 
       if(!agg.has(key)){
-        agg.set(key, {name, unit, cat, emoji, qty: 0, total: 0, isDeleted: !product});
+        agg.set(key, {name, unit, cat, emoji, qty: 0, total: 0, isDeleted: !product, productId: product ? product.id : null});
       }
       const rec = agg.get(key);
       rec.qty += values.quantity;
@@ -1726,7 +1729,7 @@ function renderAggregatedItems(){
       const name=(product&&product.name)||item.name||'—',unit=(product&&product.unit)||item.unit||'';
       const cat=(product&&product.cat)||item.category||item.cat||'',emoji=(product&&product.emoji)||item.emoji||'📦';
       const qty=values.quantity,total=values.lineCents,key=product?'p_'+product.id:'r_'+name+'_'+unit;
-      if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,qty:0,total:0,isDeleted:!product});
+      if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,qty:0,total:0,isDeleted:!product,productId:product?product.id:null});
       const rec=agg.get(key);rec.qty+=qty;rec.total+=total;
     }));
   });
@@ -1800,7 +1803,7 @@ function renderAggregatedItems(){
             <tbody>
               ${items.map(r => `
                 <tr>
-                  <td class="name-cell">${esc(r.emoji || '📦')} ${esc(r.name)}${r.isDeleted ? ' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>' : ''}</td>
+                  <td class="name-cell">${(r.productId!==null&&r.productId!==undefined)?orderEmoji(r.productId,r.emoji||'📦'):esc(r.emoji||'📦')} ${esc(r.name)}${r.isDeleted ? ' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>' : ''}</td>
                   <td><strong>${formatQty(r.qty)}</strong></td>
                   <td>${r.unit ? esc(r.unit) : '—'}</td>
                   <td class="total-cell">${moneyText((r.total/100))} ${CURRENCY}</td>
@@ -4248,6 +4251,20 @@ function showRestoreDone(r,check){
 
 
 
+function groupItemsByCategory(items,getCat){
+  const order=[],map={};
+  (items||[]).forEach(function(it){
+    const raw=getCat(it),key=(raw&&String(raw).trim())?String(raw).trim():'__NONE__';
+    if(!map[key]){map[key]=[];order.push(key);}
+    map[key].push(it);
+  });
+  order.sort(function(a,b){return a==='__NONE__'?1:b==='__NONE__'?-1:a.localeCompare(b,'ar')});
+  return order.map(function(k){return{cat:k,items:map[k]}});
+}
+function categoryHeadingHtml(catKey){
+  const label=catKey==='__NONE__'?'بدون تصنيف':catKey;
+  return '<div class="cust-cat-head"><span>🏷️ '+esc(label)+'</span></div>';
+}
 function renderCustomerSummary(){
   if(currentRegisteredUid){renderRegisteredCustomerSummary();return;}
   const addBtn=document.getElementById('customerSummaryAddProductBtn');
@@ -4258,7 +4275,7 @@ function renderCustomerSummary(){
   const grandSubtotal=getGrandSubtotal();
   const t=getCustomerTotals(c,grandSubtotal);
   const netStatus = getNetStatus(t.net);
-  const itemsHtml=c.items.map(item=>{
+  const localItemHtml=item=>{
     const product=getCurrentProductForCustomerItem(item);
     const name=product?product.name:item.nameSnapshot;
     const price=product?product.price:item.priceSnapshot;
@@ -4282,7 +4299,8 @@ function renderCustomerSummary(){
       </div>
       <button class="icon-btn btn-delete" style="width:28px;height:28px" onclick="deleteCustomerItem(${item.productId})">🗑️</button>
     </div>`;
-  }).join('');
+  };
+  const itemsHtml=groupItemsByCategory(c.items,item=>{const product=getCurrentProductForCustomerItem(item);return (product&&product.cat)||item.catSnapshot||'';}).map(g=>categoryHeadingHtml(g.cat)+g.items.map(localItemHtml).join('')).join('');
   document.getElementById('customerSummaryContent').innerHTML=`
     <div class="summary-card">
       <h3>👤 ${esc(c.name)}</h3>
@@ -4324,10 +4342,11 @@ function renderRegisteredCustomerSummary(){
   const t=getRegisteredTotals(c,getGrandSubtotal());
   const netStatus=getNetStatus(t.net);
   const ordersHtml=c.orders.map(o=>{
-    const lines=registeredOrderItems(o).map(it=>{
+    const registeredLineHtml=it=>{
       const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,lt=values.lineTotal,product=values.product,unit=(product&&product.unit)||it.unit||'';
       return `<div class="cust-item">${orderEmoji(it.productId,it.emoji,true)}<div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${moneyText(price)} × ${formatQty(q)} = <strong style="color:#27ae60">${moneyText(lt)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span>${formatQty(q)}</span></div></div>`;
-    }).join('');
+    };
+    const lines=groupItemsByCategory(registeredOrderItems(o),it=>{const v=getRegisteredItemCurrentValues(it),product=v.product;return (product&&product.cat)||it.category||it.cat||'';}).map(g=>categoryHeadingHtml(g.cat)+g.items.map(registeredLineHtml).join('')).join('');
     return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;border:0;padding:0">🧾 طلب رقم: ${esc(o.orderId)}</h3><b>${moneyText(registeredOrderSubtotal(o))} ${CURRENCY}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${siteDateHtml(o.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-primary" style="margin:0;flex:1" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب وإضافة بنود</button><button type="button" class="btn-delete" style="padding:9px 12px;border:0;border-radius:8px" onclick="deleteRegisteredCustomerOrder('${c.uid}','${o._firebaseKey}')">🗑️ حذف الطلب</button></div></div>`;
   }).join('');
   document.getElementById('customerSummaryContent').innerHTML=`
