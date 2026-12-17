@@ -1220,6 +1220,20 @@ const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
 const LS_DELIVERY='mystore_delivery';
 const CURRENCY='ج.م';
+/* money display: two decimals with thousand separators; digits follow the site language */
+function numText(value){
+  if(value===undefined||value===null||value==='')return '';
+  const n=Number(value);
+  if(!Number.isFinite(n))return String(value);
+  const s=String(n),parts=s.split('.');
+  return parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,',')+(parts.length>1?'.'+parts[1]:'');
+}
+function moneyText(value){
+  const n=Number(value);
+  if(!Number.isFinite(n))return String(value===undefined||value===null?'':value);
+  const neg=n<0,s=Math.abs(n).toFixed(2),parts=s.split('.');
+  return (neg?'-':'')+parts[0].replace(/\B(?=(\d{3})+(?!\d))/g,',')+'.'+parts[1];
+}
 
 function getDefaults(){return[
 {id:1,name:'هاتف ذكي',desc:'شاشة 6.5 بوصة',price:1200,discount:0,unit:'حبة',cat:'إلكترونيات',emoji:'📱'},
@@ -1582,7 +1596,7 @@ function renderCustomerHomeCatalog(){
     return `<article class="customer-product-card">
       <div class="cp-name">${esc(p.emoji||'📦')} ${esc(p.name)}</div>
       <div class="cp-meta">${p.unit?'الوحدة: '+esc(p.unit):''}${p.cat?' • '+esc(p.cat):''}</div>
-      <div class="cp-price">${effPrice(p)} ${CURRENCY}${d>0?` <small style="color:#999;text-decoration:line-through">${p.price}</small>`:''}</div>
+      <div class="cp-price">${numText(effPrice(p))} ${CURRENCY}${d>0?` <small style="color:#999;text-decoration:line-through">${numText(p.price)}</small>`:''}</div>
       <div class="qty-entry"><label class="cp-quantity">الكمية <input type="text" inputmode="decimal" value="1" aria-label="الكمية"></label>${quantityPresets(p,true)}</div>
       <button type="button" onclick="addProductToCart(${Number(p.id)},this.previousElementSibling.querySelector('input').value)">🛒 إضافة للسلة</button>
     </article>`;
@@ -1618,22 +1632,22 @@ function renderHomeSummary(){
     <button class="home-stat" onclick="toggleCart()">
       <div class="hs-icon">🛒</div>
       <div class="hs-val">${formatQty(cartItems)}</div>
-      <div class="hs-lbl">بالسلة • ${cartValue.toFixed(2)} ${CURRENCY}</div>
+      <div class="hs-lbl">بالسلة • ${moneyText(cartValue)} ${CURRENCY}</div>
     </button>
     <button class="home-stat" onclick="openCustomersSummary()">
       <div class="hs-icon">💵</div>
-      <div class="hs-val" style="color:${netStatus.color}">${netStatus.abs.toFixed(2)}</div>
+      <div class="hs-val" style="color:${netStatus.color}">${moneyText(netStatus.abs)}</div>
       <div class="hs-lbl">الصافي (${netStatus.label})</div>
     </button>
   `;
   if(breakdown){
     breakdown.innerHTML=`
       <div class="home-breakdown-title">💰 تفاصيل الحساب العام</div>
-      <div class="home-breakdown-row"><span>إجمالي البنود</span><span>${grandSubtotal.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="home-breakdown-row delivery"><span>🚚 مبلغ التوصيل</span><span>${delivery.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="home-breakdown-row"><span>الإجمالي</span><span>${grandTotal.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="home-breakdown-row deposit"><span>💵 إجمالي المقدم</span><span>-${totalDeposits.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="home-breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="home-breakdown-row"><span>إجمالي البنود</span><span>${moneyText(grandSubtotal)} ${CURRENCY}</span></div>
+      <div class="home-breakdown-row delivery"><span>🚚 مبلغ التوصيل</span><span>${moneyText(delivery)} ${CURRENCY}</span></div>
+      <div class="home-breakdown-row"><span>الإجمالي</span><span>${moneyText(grandTotal)} ${CURRENCY}</span></div>
+      <div class="home-breakdown-row deposit"><span>💵 إجمالي المقدم</span><span>-${moneyText(totalDeposits)} ${CURRENCY}</span></div>
+      <div class="home-breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${moneyText(netStatus.abs)} ${CURRENCY}</span></div>
     `;
   }
 }
@@ -1643,12 +1657,12 @@ function closeCustomersSummary(){document.getElementById('customersSummaryModal'
 function renderCustomersSummary(){
   const grandSubtotal=getGrandSubtotal(),delivery=getDeliveryAmount(),totalDeposits=getAllDeposits();
   const grandTotal=grandSubtotal+delivery,netTotal=grandTotal-totalDeposits,netStatus=getNetStatus(netTotal);
-  let html=`<div class="summary-card" style="margin-bottom:12px;padding:12px"><h3 style="font-size:14px;margin-bottom:6px;border-bottom:none;padding-bottom:0">💰 الإجمالي العام</h3><div class="breakdown-row"><span>إجمالي البنود</span><span>${grandSubtotal.toFixed(2)} ${CURRENCY}</span></div><div class="breakdown-row delivery"><span>🚚 التوصيل</span><span>${delivery.toFixed(2)} ${CURRENCY}</span></div><div class="breakdown-row"><span>الإجمالي</span><span>${grandTotal.toFixed(2)} ${CURRENCY}</span></div><div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${totalDeposits.toFixed(2)} ${CURRENCY}</span></div><div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div></div>`;
+  let html=`<div class="summary-card" style="margin-bottom:12px;padding:12px"><h3 style="font-size:14px;margin-bottom:6px;border-bottom:none;padding-bottom:0">💰 الإجمالي العام</h3><div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText(grandSubtotal)} ${CURRENCY}</span></div><div class="breakdown-row delivery"><span>🚚 التوصيل</span><span>${moneyText(delivery)} ${CURRENCY}</span></div><div class="breakdown-row"><span>الإجمالي</span><span>${moneyText(grandTotal)} ${CURRENCY}</span></div><div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${moneyText(totalDeposits)} ${CURRENCY}</span></div><div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${moneyText(netStatus.abs)} ${CURRENCY}</span></div></div>`;
   const registeredWithOrders=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0);
   const count=customers.length+registeredWithOrders.length;
   if(count){html+=`<div style="font-size:13px;color:#555;font-weight:bold;margin-bottom:4px">👥 تفاصيل العملاء (${count})</div><div class="cust-calc-wrap"><table class="cust-calc-table"><thead><tr><th>العميل</th><th>البنود</th><th>التوصيل</th><th>الإجمالي</th><th>المقدم</th><th>الصافي</th></tr></thead><tbody>`;
-    customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr onclick="closeCustomersSummary();openCustomerSummary(${c.id})"><td class="name-cell">👤 ${esc(c.name)}</td><td>${t.sub.toFixed(2)}</td><td class="delivery-cell">${t.deliveryShare.toFixed(2)}</td><td>${t.total.toFixed(2)}</td><td class="deposit-cell">${t.deposit.toFixed(2)}</td><td style="color:${cs.color};font-weight:bold">${cs.abs.toFixed(2)} (${cs.label})</td></tr>`;});
-    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small>${esc(c.email)}</small></td><td>${t.sub.toFixed(2)}</td><td class="delivery-cell">${t.deliveryShare.toFixed(2)}</td><td>${t.total.toFixed(2)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.deposit}" style="width:78px" onchange="saveRegisteredDeposit('${c.uid}',this.value)"></td><td style="color:${cs.color};font-weight:bold">${cs.abs.toFixed(2)} (${cs.label})</td></tr>`;});
+    customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr onclick="closeCustomersSummary();openCustomerSummary(${c.id})"><td class="name-cell">👤 ${esc(c.name)}</td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${moneyText(t.deliveryShare)}</td><td>${moneyText(t.total)}</td><td class="deposit-cell">${moneyText(t.deposit)}</td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
+    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small>${esc(c.email)}</small></td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${moneyText(t.deliveryShare)}</td><td>${moneyText(t.total)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.deposit}" style="width:78px" onchange="saveRegisteredDeposit('${c.uid}',this.value)"></td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
     html+='</tbody></table></div>';
   }else html+='<p style="text-align:center;color:#999;padding:20px">لا يوجد عملاء</p>';
   document.getElementById('customersSummaryContent').innerHTML=html;
@@ -1739,7 +1753,7 @@ function renderAggregatedItems(){
     <div class="stats-grid" style="margin-bottom:14px">
       <div class="stat-box blue"><div class="val">${grandItems}</div><div class="lbl">أصناف</div></div>
       <div class="stat-box orange"><div class="val">${formatQty(grandQty)}</div><div class="lbl">إجمالي الكميات</div></div>
-      <div class="stat-box green" style="grid-column:1/-1"><div class="val">${(grandTotal/100).toFixed(2)} ${CURRENCY}</div><div class="lbl">إجمالي البنود</div></div>
+      <div class="stat-box green" style="grid-column:1/-1"><div class="val">${moneyText((grandTotal/100))} ${CURRENCY}</div><div class="lbl">إجمالي البنود</div></div>
     </div>
   `;
 
@@ -1758,7 +1772,7 @@ function renderAggregatedItems(){
           <span class="ach-meta">
             <span>${items.length} صنف</span>
             <span>• ${formatQty(catQty)} كمية</span>
-            <span>• ${(catTotal/100).toFixed(2)} ${CURRENCY}</span>
+            <span>• ${moneyText((catTotal/100))} ${CURRENCY}</span>
           </span>
         </div>
         <div class="agg-cat-table-wrap">
@@ -1777,7 +1791,7 @@ function renderAggregatedItems(){
                   <td class="name-cell">${esc(r.emoji || '📦')} ${esc(r.name)}${r.isDeleted ? ' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>' : ''}</td>
                   <td><strong>${formatQty(r.qty)}</strong></td>
                   <td>${r.unit ? esc(r.unit) : '—'}</td>
-                  <td class="total-cell">${(r.total/100).toFixed(2)} ${CURRENCY}</td>
+                  <td class="total-cell">${moneyText((r.total/100))} ${CURRENCY}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -1789,13 +1803,13 @@ function renderAggregatedItems(){
 
   html += `
     <div class="summary-card" style="margin-top:8px;padding:12px;background:#f0fff4;border-right:4px solid #27ae60">
-      <div class="breakdown-row"><span>إجمالي البنود</span><span>${(grandTotal/100).toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row delivery"><span>🚚 مبلغ التوصيل</span><span>${deliveryAmount.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row"><span>الإجمالي شامل التوصيل</span><span>${totalWithDelivery.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row deposit"><span>💵 إجمالي المقدم</span><span>-${totalDeposits.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText((grandTotal/100))} ${CURRENCY}</span></div>
+      <div class="breakdown-row delivery"><span>🚚 مبلغ التوصيل</span><span>${moneyText(deliveryAmount)} ${CURRENCY}</span></div>
+      <div class="breakdown-row"><span>الإجمالي شامل التوصيل</span><span>${moneyText(totalWithDelivery)} ${CURRENCY}</span></div>
+      <div class="breakdown-row deposit"><span>💵 إجمالي المقدم</span><span>-${moneyText(totalDeposits)} ${CURRENCY}</span></div>
       <div class="breakdown-row final" style="border-top:2px solid ${netStatus.color};padding-top:10px;margin-top:6px;font-size:15px;color:${netStatus.color}">
         <span>الصافي (${netStatus.label})</span>
-        <span>${netStatus.abs.toFixed(2)} ${CURRENCY}</span>
+        <span>${moneyText(netStatus.abs)} ${CURRENCY}</span>
       </div>
     </div>
   `;
@@ -1962,10 +1976,10 @@ function renderItems(){
                 </div>
               </td>
               <td>${isAdmin?(p.unit?`<button class="cell-btn unit-cell" onclick="openCellEdit(${p.id},'unit')">📏 ${esc(p.unit)}</button>`:`<button class="cell-btn empty-cell" onclick="openCellEdit(${p.id},'unit')">+ وحدة</button>`):(p.unit?'📏 '+esc(p.unit):'—')}</td>
-              <td>${isAdmin?`<button class="cell-btn price-cell" onclick="openCellEdit(${p.id},'price')">💰 ${p.price}</button>`:`💰 ${p.price}`}</td>
+              <td>${isAdmin?`<button class="cell-btn price-cell" onclick="openCellEdit(${p.id},'price')">💰 ${numText(p.price)}</button>`:`💰 ${numText(p.price)}`}</td>
               <td>${d>0?(isAdmin?`<button class="cell-btn disc-cell-active" onclick="openCellEdit(${p.id},'discount')">🔥 ${d}%</button>`:`🔥 ${d}%`):(isAdmin?`<button class="cell-btn disc-cell-empty" onclick="openCellEdit(${p.id},'discount')">+ خصم</button>`:'—')}</td>
               <td>${isAdmin?(p.cat?`<button class="cell-btn cat-cell" onclick="openCellEdit(${p.id},'cat')">🏷️ ${esc(p.cat)}</button>`:`<button class="cell-btn empty-cell" onclick="openCellEdit(${p.id},'cat')">+ تصنيف</button>`):(p.cat?'🏷️ '+esc(p.cat):'—')}</td>
-              <td class="col-total">${d>0?`<span class="old-price">${p.price}</span>`:''}${finalP} ${CURRENCY}</td>
+              <td class="col-total">${d>0?`<span class="old-price">${numText(p.price)}</span>`:''}${finalP} ${CURRENCY}</td>
               <td class="col-actions">
                 ${isAdmin?`<button class="row-action edit" onclick="editItem(${p.id})" title="تعديل">✏️</button><button class="row-action del" onclick="deleteItem(${p.id})" title="حذف">🗑️</button>`:`<button class="row-action add-to-cart" onclick="addProductToCart(${p.id})" title="إضافة إلى السلة" aria-label="إضافة إلى السلة">🛒</button>`}
               </td>
@@ -2324,14 +2338,14 @@ function showFullBackupPreview(){
       <div class="fp-title"><span>👥 العملاء</span><span class="fp-count">${d.customers.length}</span></div>
       <div class="fp-stats">
         <span class="fp-stat">إجمالي البنود: <strong>${totalCustomerItems}</strong></span>
-        <span class="fp-stat">إجمالي المقدم: <strong>${d.customers.reduce((s,c) => s + (parseFloat(c.deposit)||0), 0).toFixed(2)} ${CURRENCY}</strong></span>
+        <span class="fp-stat">إجمالي المقدم: <strong>${moneyText(d.customers.reduce((s,c) => s + (parseFloat(c.deposit)||0), 0))} ${CURRENCY}</strong></span>
       </div>
     </div>
     <div class="full-preview-card" style="border-right-color:#e67e22">
       <div class="fp-title"><span>🛒 السلة</span><span class="fp-count">${d.cart.length}</span></div>
     </div>
     <div class="full-preview-card" style="border-right-color:#f39c12">
-      <div class="fp-title"><span>🚚 مبلغ التوصيل</span><span class="fp-count">${d.delivery.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="fp-title"><span>🚚 مبلغ التوصيل</span><span class="fp-count">${moneyText(d.delivery)} ${CURRENCY}</span></div>
     </div>
   `;
   
@@ -2487,7 +2501,7 @@ function showImportPreview(arr,sourceLabel){
   preview.innerHTML=`<div style="margin-bottom:8px;font-weight:bold;color:#555;font-size:13px">📋 معاينة (${parsed.length}):</div>
     ${parsed.slice(0,40).map(p=>{
       if(!p.valid)return `<div class="import-item-card invalid"><div class="ii-name">⚠️ ${esc(p.name)}</div></div>`;
-      const fp=(p.price*(1-p.discount/100)).toFixed(2);
+      const fp=moneyText((p.price*(1-p.discount/100)));
       return `<div class="import-item-card ${p.isDup?'dup':''}">
         <div class="ii-name">${esc(p.emoji)} ${esc(p.name)}${p.isDup?' <span style="color:#f39c12;font-size:10px">(تحديث)</span>':''}</div>
         <div class="ii-fields">
@@ -2769,7 +2783,7 @@ function renderCustomers(){
   if(customers.length===0 && registeredCustomers.length===0){
     list.innerHTML='<div style="text-align:center;padding:40px;color:#999">لا يوجد عملاء</div>';
     const dd=document.getElementById('deliveryAmountDisplay');
-    if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
+    if(dd)dd.textContent=`${moneyText(delivery)} ${CURRENCY}`;
     return;
   }
   const registeredVisible=visibleRegisteredCustomers();
@@ -2779,15 +2793,15 @@ function renderCustomers(){
   if(countLabel)countLabel.textContent=`👥 إجمالي العملاء: ${customers.length+registeredVisible.length} (عادي: ${customers.length} • مسجل لديه طلبات: ${registeredWithOrders.length}${clearedOnly?' • متصفّر: '+clearedOnly:''})`;
   const ordinaryHtml=customers.map(c=>{
     const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);
-    return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
+    return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
   }).join('');
   const registeredHtml=registeredVisible.map(c=>{
     const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net),uid=String(c.uid);
-    return `<div class="customer-card"><div class="customer-info" onclick="openRegisteredCustomerSummary('${uid}')"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${c.orders.length} طلب • الصافي: <strong style="color:${cs.color}">${cs.abs.toFixed(2)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="openRegisteredCustomerSummary('${uid}')">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="openRegisteredCustomerEdit('${uid}')">✏️</button><button type="button" class="icon-btn btn-delete" onclick="confirmDeleteRegisteredCustomer('${uid}')">🗑️</button></div></div>`;
+    return `<div class="customer-card"><div class="customer-info" onclick="openRegisteredCustomerSummary('${uid}')"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${c.orders.length} طلب • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="openRegisteredCustomerSummary('${uid}')">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="openRegisteredCustomerEdit('${uid}')">✏️</button><button type="button" class="icon-btn btn-delete" onclick="confirmDeleteRegisteredCustomer('${uid}')">🗑️</button></div></div>`;
   }).join('');
   list.innerHTML=ordinaryHtml+registeredHtml;
   const dd=document.getElementById('deliveryAmountDisplay');
-  if(dd)dd.textContent=`${delivery.toFixed(2)} ${CURRENCY}`;
+  if(dd)dd.textContent=`${moneyText(delivery)} ${CURRENCY}`;
 }
 function formatRegisteredOrderDate(value){
   if(value===undefined||value===null||value==='')return 'التاريخ غير متاح';
@@ -2966,7 +2980,7 @@ function confirmDeleteRegisteredCustomer(uid){
   rcDeleteUid=String(uid);
   const t=getRegisteredTotals(c,getGrandSubtotal());
   const summary=document.getElementById('rcDeleteSummary');
-  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> ${esc(c.phone)}</div>`:''}${c.email?`<div><span>📧</span> ${esc(c.email)}</div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${t.sub.toFixed(2)} ${CURRENCY}</b></div>`;
+  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> ${esc(c.phone)}</div>`:''}${c.email?`<div><span>📧</span> ${esc(c.email)}</div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${moneyText(t.sub)} ${CURRENCY}</b></div>`;
   const warn=document.getElementById('rcDeleteWarning');
   if(warn)warn.innerHTML=`سيتم حذف كل الطلبات والمقدم من قاعدة البيانات، وإزالة العميل من قائمة إدارة العملاء. <b>لا يمكن التراجع عن الحذف.</b><br>حساب تسجيل الدخول يفضل موجود، والحذف مش بيوقف الشراء.`;
   rcApplyDialogTheme('registeredCustomerDeleteModal');
@@ -3031,7 +3045,7 @@ function exportRegisteredCustomerPDF(uid){
     const price=values.unitPrice,unit=(values.product&&values.product.unit)||item.unit||'';
     const lineTotal=values.lineTotal;
     const orderLabel=`طلب رقم ${esc(o.orderId||o._firebaseKey||'')}`;
-    return `<tr><td>${esc((values.product&&values.product.name)||item.name||'بند')}<div style="font-size:10px;color:#999;font-weight:normal">${orderLabel}</div></td><td>${unit?esc(unit):'-'}</td><td>${price.toFixed(2)}</td><td>${discount}%</td><td>${effective.toFixed(2)}</td><td>${formatQty(quantity)}</td><td>${lineTotal.toFixed(2)}</td></tr>`;
+    return `<tr><td>${esc((values.product&&values.product.name)||item.name||'بند')}<div style="font-size:10px;color:#999;font-weight:normal">${orderLabel}</div></td><td>${unit?esc(unit):'-'}</td><td>${moneyText(price)}</td><td>${discount}%</td><td>${moneyText(effective)}</td><td>${formatQty(quantity)}</td><td>${moneyText(lineTotal)}</td></tr>`;
   })).join('');
   const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -3070,11 +3084,11 @@ function exportRegisteredCustomerPDF(uid){
     <tbody>${itemsRows||'<tr><td colspan="7" style="text-align:center;color:#999;padding:15px">لا توجد بنود</td></tr>'}</tbody>
   </table>
   <div class="totals">
-    <div class="total-row"><span>إجمالي البنود:</span><span>${t.sub.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>حصة التوصيل:</span><span>${t.deliveryShare.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>الإجمالي:</span><span>${t.total.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>المقدم:</span><span>-${t.deposit.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row final"><span>الصافي (${netStatus.label}):</span><span>${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>إجمالي البنود:</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>حصة التوصيل:</span><span>${moneyText(t.deliveryShare)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>الإجمالي:</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>المقدم:</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
+    <div class="total-row final"><span>الصافي (${netStatus.label}):</span><span>${moneyText(netStatus.abs)} ${CURRENCY}</span></div>
   </div>
   <div class="footer">تم إنشاء هذا الكشف بواسطة تطبيق المتجر</div>
   </body></html>`;
@@ -3096,8 +3110,8 @@ function closeRegisteredOrderEditor(){document.getElementById('registeredOrderEd
 function renderRegisteredOrderEditorItems(){
   const host=document.getElementById('registeredEditorItems');if(!host||!registeredOrderEditorState)return;
   const items=registeredOrderEditorState.items;
-  host.innerHTML=items.length?items.map((it,i)=>{const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,total=values.lineTotal,product=values.product;return `<div class="cust-item">${orderEmoji(it.productId,it.emoji,true)}<div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${price.toFixed(2)} ${CURRENCY} × <input type="text" inputmode="decimal" aria-label="الكمية" value="${q}" style="width:82px;padding:5px;border:1px solid #ddd;border-radius:6px" onchange="setRegisteredEditorQty(${i},this.value)"> = <b>${total.toFixed(2)} ${CURRENCY}</b></p></div><button class="icon-btn btn-delete" onclick="removeRegisteredEditorItem(${i})">🗑️</button></div>`;}).join(''):'<p class="empty">لا توجد بنود في الطلب.</p>';
-  const total=sumPiastres(items,it=>getRegisteredItemCurrentValues(it).lineCents)/100;const out=document.getElementById('registeredEditorTotal');if(out)out.textContent=total.toFixed(2)+' '+CURRENCY;
+  host.innerHTML=items.length?items.map((it,i)=>{const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,total=values.lineTotal,product=values.product;return `<div class="cust-item">${orderEmoji(it.productId,it.emoji,true)}<div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${moneyText(price)} ${CURRENCY} × <input type="text" inputmode="decimal" aria-label="الكمية" value="${q}" style="width:82px;padding:5px;border:1px solid #ddd;border-radius:6px" onchange="setRegisteredEditorQty(${i},this.value)"> = <b>${moneyText(total)} ${CURRENCY}</b></p></div><button class="icon-btn btn-delete" onclick="removeRegisteredEditorItem(${i})">🗑️</button></div>`;}).join(''):'<p class="empty">لا توجد بنود في الطلب.</p>';
+  const total=sumPiastres(items,it=>getRegisteredItemCurrentValues(it).lineCents)/100;const out=document.getElementById('registeredEditorTotal');if(out)out.textContent=moneyText(total)+' '+CURRENCY;
 }
 function setRegisteredEditorQty(index,value){
   const it=registeredOrderEditorState&&registeredOrderEditorState.items[index];if(!it)return;
@@ -3113,7 +3127,7 @@ function removeRegisteredEditorItem(index){if(!registeredOrderEditorState)return
 function renderRegisteredProductPicker(){
   const host=document.getElementById('registeredProductPicker');if(!host)return;const q=(document.getElementById('registeredProductSearch')?.value||'').trim().toLocaleLowerCase('ar'),cat=document.getElementById('registeredProductCategory')?.value||'';
   const list=products.filter(p=>(!cat||p.cat===cat)&&(!q||String(p.name||'').toLocaleLowerCase('ar').includes(q)));
-  host.innerHTML=list.length?list.map(p=>`<div class="cust-item"><div class="item-emoji">${esc(p.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc(p.name)}</h4><p>${esc(p.cat||'بدون تصنيف')} • ${effPrice(p).toFixed(2)} ${CURRENCY}/${esc(p.unit||'')}</p></div><button type="button" class="btn-primary" style="width:auto;padding:7px 10px" onclick="addProductToRegisteredOrder('${String(p.id).replace(/'/g,"\'")}')">➕ إضافة</button></div>`).join(''):'<p class="empty">لا توجد منتجات مطابقة للبحث أو التصنيف.</p>';
+  host.innerHTML=list.length?list.map(p=>`<div class="cust-item"><div class="item-emoji">${esc(p.emoji||'📦')}</div><div class="cust-item-info"><h4>${esc(p.name)}</h4><p>${esc(p.cat||'بدون تصنيف')} • ${moneyText(effPrice(p))} ${CURRENCY}/${esc(p.unit||'')}</p></div><button type="button" class="btn-primary" style="width:auto;padding:7px 10px" onclick="addProductToRegisteredOrder('${String(p.id).replace(/'/g,"\'")}')">➕ إضافة</button></div>`).join(''):'<p class="empty">لا توجد منتجات مطابقة للبحث أو التصنيف.</p>';
 }
 function addProductToRegisteredOrder(productId){
   if(!registeredOrderEditorState)return;
@@ -3262,7 +3276,7 @@ function filterAddProdOptions(){
     return;
   }
   sel.innerHTML = filtered.map(p =>
-    `<option value="${p.id}">${esc(p.emoji||'📦')} ${esc(p.name)}${p.unit?' ('+esc(p.unit)+')':''} — ${effPrice(p)} ${CURRENCY}</option>`
+    `<option value="${p.id}">${esc(p.emoji||'📦')} ${esc(p.name)}${p.unit?' ('+esc(p.unit)+')':''} — ${numText(effPrice(p))} ${CURRENCY}</option>`
   ).join('');
   updateAddProdQtyInput();
 }
@@ -3416,7 +3430,7 @@ function renderResetZone(){
   const c=lastResetInfo.counts||{};
   let when='';
   try{when=new Date(Number(lastResetInfo.at)).toLocaleString('ar-EG');}catch(e){when=String(lastResetInfo.at);}
-  box.innerHTML='آخر تصفير: '+esc(when)+' — عملاء: '+Number(c.customersAffected||0)+'، بنود: '+Number(c.itemsTotal||0)+'، طلبات: '+Number(c.ordersTotal||0)+'، مقدم: '+Number(c.depositTotal||0).toFixed(2)+' '+CURRENCY+'.';
+  box.innerHTML='آخر تصفير: '+esc(when)+' — عملاء: '+Number(c.customersAffected||0)+'، بنود: '+Number(c.itemsTotal||0)+'، طلبات: '+Number(c.ordersTotal||0)+'، مقدم: '+moneyText(Number(c.depositTotal||0))+' '+CURRENCY+'.';
   renderRestoreZoneButton();
 }
 try{document.addEventListener('sitelangchange',function(){renderResetZone();});}catch(e){}
@@ -3821,7 +3835,7 @@ function renderResetReview(){
     grid.innerHTML='<div><b>'+c.itemsTotal+'</b><span>بند هيتمسح</span></div>'+
       '<div><b>'+c.ordersTotal+'</b><span>طلب مسجل</span></div>'+
       '<div><b>'+c.customersAffected+'</b><span>عميل متأثر</span></div>'+
-      '<div><b>'+c.depositTotal.toFixed(2)+'</b><span>مقدم هيتصفّر ('+CURRENCY+')</span></div>';
+      '<div><b>'+moneyText(c.depositTotal)+'</b><span>مقدم هيتصفّر ('+CURRENCY+')</span></div>';
   }
   const listBox=document.getElementById('resetReviewList');
   if(listBox){
@@ -3831,7 +3845,7 @@ function renderResetReview(){
       const shown=s.rows.slice(0,60);
       let html='<table class="reset-table"><thead><tr><th>العميل</th><th>بنود</th><th>طلبات</th><th>مقدم</th></tr></thead><tbody>';
       shown.forEach(function(r){
-        html+='<tr><td><span data-no-i18n>'+esc(r.name)+'</span></td><td>'+r.items+'</td><td>'+r.orders+'</td><td>'+(Number(r.deposit)||0).toFixed(2)+'</td></tr>';
+        html+='<tr><td><span data-no-i18n>'+esc(r.name)+'</span></td><td>'+r.items+'</td><td>'+r.orders+'</td><td>'+moneyText((Number(r.deposit)||0))+'</td></tr>';
       });
       html+='</tbody></table>';
       if(s.rows.length>shown.length)html+='<div style="font-size:11px;color:#888">و'+(s.rows.length-shown.length)+' عميل كمان في نفس العملية.</div>';
@@ -3846,7 +3860,7 @@ function openResetConfirm(){
   const c=resetSnapshot.counts;
   const warn=document.getElementById('resetConfirmWarning');
   if(warn){
-    warn.innerHTML='هيتم نهائياً: مسح <b>'+c.itemsTotal+'</b> بند و<b>'+c.ordersTotal+'</b> طلب، وتصفير مقدم <b>'+c.depositTotal.toFixed(2)+' '+CURRENCY+'</b> لـ<b>'+c.customersAffected+'</b> من العملاء. <b>مفيش رجوع.</b>';
+    warn.innerHTML='هيتم نهائياً: مسح <b>'+c.itemsTotal+'</b> بند و<b>'+c.ordersTotal+'</b> طلب، وتصفير مقدم <b>'+moneyText(c.depositTotal)+' '+CURRENCY+'</b> لـ<b>'+c.customersAffected+'</b> من العملاء. <b>مفيش رجوع.</b>';
   }
   const word=document.getElementById('resetTypeWord');
   if(word)word.value='';
@@ -3959,7 +3973,7 @@ function showResetDone(snap,saved,check,downloaded,archive){
     sum.innerHTML='<div><span>بنود اتمسحت:</span> <b>'+c.itemsTotal+'</b></div>'+
       '<div><span>طلبات اتمسحت:</span> <b>'+c.ordersTotal+'</b></div>'+
       '<div><span>عملاء اتأثروا:</span> <b>'+c.customersAffected+'</b></div>'+
-      '<div><span>مقدم اتصفّر:</span> <b>'+c.depositTotal.toFixed(2)+' '+CURRENCY+'</b></div>'+
+      '<div><span>مقدم اتصفّر:</span> <b>'+moneyText(c.depositTotal)+' '+CURRENCY+'</b></div>'+
       '<div><span>النسخة الاحتياطية:</span> <b>'+esc(String(saved&&saved.id||''))+'</b></div>'+
       '<div><span>أرشيف الطلبات:</span> <b>'+esc(String(archive&&archive.label||''))+'</b></div>';
   }
@@ -4094,8 +4108,8 @@ function renderRestoreReview(){
     sum.innerHTML='<div><span>تاريخ النسخة:</span> <b>'+esc(when)+'</b></div>'+
       '<div><span>رقم النسخة:</span> <b>'+esc(r.id)+'</b></div>'+
       '<div><span>طلبات:</span> <b>'+c.orders+'</b> • <span>بنود:</span> <b>'+c.lines+'</b></div>'+
-      '<div><span>مقدمات:</span> <b>'+c.deposits+'</b> بقيمة <b>'+c.depositTotal.toFixed(2)+' '+CURRENCY+'</b></div>'+
-      '<div><span>عملاء القائمة:</span> <b>'+c.customers+'</b> • بنودهم: <b>'+c.localItems+'</b> • مقدمهم: <b>'+c.localDeposit.toFixed(2)+'</b></div>';
+      '<div><span>مقدمات:</span> <b>'+c.deposits+'</b> بقيمة <b>'+moneyText(c.depositTotal)+' '+CURRENCY+'</b></div>'+
+      '<div><span>عملاء القائمة:</span> <b>'+c.customers+'</b> • بنودهم: <b>'+c.localItems+'</b> • مقدمهم: <b>'+moneyText(c.localDeposit)+'</b></div>';
   }
   const warn=document.getElementById('restoreWarning');
   if(warn){
@@ -4240,7 +4254,7 @@ function renderCustomerSummary(){
       ${orderEmoji(item.productId,item.emojiSnapshot||emoji,true)}
       <div class="cust-item-info">
         <h4>${esc(name)} ${isDeleted?'<span style="color:#e74c3c;font-size:10px">(محذوف)</span>':''}</h4>
-        <p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${discount>0?`<s style="color:#bbb">${price}</s> `:''}${effective.toFixed(2)} × ${formatQty(item.qty)} = <strong style="color:#27ae60">${lineTotal.toFixed(2)}</strong></p>
+        <p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${discount>0?`<s style="color:#bbb">${numText(price)}</s> `:''}${moneyText(effective)} × ${formatQty(item.qty)} = <strong style="color:#27ae60">${moneyText(lineTotal)}</strong></p>
       </div>
       <div class="cust-qty-controls">
         <button onclick="changeCustomerItemQty(${item.productId},-1)" title="تقليل">−</button>
@@ -4261,19 +4275,19 @@ function renderCustomerSummary(){
       <div class="stat-box blue"><div class="val">${t.itemsCount}</div><div class="lbl">عدد البنود</div></div>
       <div class="stat-box orange"><div class="val">${formatQty(t.totalQty)}</div><div class="lbl">إجمالي الكميات</div></div>
       <div class="stat-box ${netStatus.boxClass}" style="grid-column:1/-1">
-        <div class="val">${netStatus.abs.toFixed(2)} ${CURRENCY}</div>
+        <div class="val">${moneyText(netStatus.abs)} ${CURRENCY}</div>
         <div class="lbl">الصافي (${netStatus.label})</div>
       </div>
     </div>
     <div class="summary-card">
       <h3>💰 تفاصيل الحساب</h3>
-      <div class="breakdown-row"><span>إجمالي البنود</span><span>${t.sub.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${t.deliveryShare.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row"><span>الإجمالي</span><span>${t.total.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${t.deposit.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
+      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${moneyText(t.deliveryShare)} ${CURRENCY}</span></div>
+      <div class="breakdown-row"><span>الإجمالي</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
+      <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
       <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}">
         <span>الصافي (${netStatus.label})</span>
-        <span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span>
+        <span style="color:${netStatus.color}">${moneyText(netStatus.abs)} ${CURRENCY}</span>
       </div>
     </div>
     <button class="btn-pdf" onclick="exportCustomerPDF()">📄 حفظ كشف الحساب PDF</button>
@@ -4295,9 +4309,9 @@ function renderRegisteredCustomerSummary(){
   const ordersHtml=c.orders.map(o=>{
     const lines=registeredOrderItems(o).map(it=>{
       const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,lt=values.lineTotal,product=values.product,unit=(product&&product.unit)||it.unit||'';
-      return `<div class="cust-item">${orderEmoji(it.productId,it.emoji,true)}<div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${price.toFixed(2)} × ${formatQty(q)} = <strong style="color:#27ae60">${lt.toFixed(2)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span>${formatQty(q)}</span></div></div>`;
+      return `<div class="cust-item">${orderEmoji(it.productId,it.emoji,true)}<div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${moneyText(price)} × ${formatQty(q)} = <strong style="color:#27ae60">${moneyText(lt)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span>${formatQty(q)}</span></div></div>`;
     }).join('');
-    return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;border:0;padding:0">🧾 طلب رقم: ${esc(o.orderId)}</h3><b>${registeredOrderSubtotal(o).toFixed(2)} ${CURRENCY}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${formatRegisteredOrderDate(o.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-primary" style="margin:0;flex:1" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب وإضافة بنود</button><button type="button" class="btn-delete" style="padding:9px 12px;border:0;border-radius:8px" onclick="deleteRegisteredCustomerOrder('${c.uid}','${o._firebaseKey}')">🗑️ حذف الطلب</button></div></div>`;
+    return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;border:0;padding:0">🧾 طلب رقم: ${esc(o.orderId)}</h3><b>${moneyText(registeredOrderSubtotal(o))} ${CURRENCY}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${formatRegisteredOrderDate(o.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-primary" style="margin:0;flex:1" onclick="editRegisteredOrder('${c.uid}','${o._firebaseKey}')">✏️ تعديل الطلب وإضافة بنود</button><button type="button" class="btn-delete" style="padding:9px 12px;border:0;border-radius:8px" onclick="deleteRegisteredCustomerOrder('${c.uid}','${o._firebaseKey}')">🗑️ حذف الطلب</button></div></div>`;
   }).join('');
   document.getElementById('customerSummaryContent').innerHTML=`
     <div class="summary-card">
@@ -4309,19 +4323,19 @@ function renderRegisteredCustomerSummary(){
       <div class="stat-box blue"><div class="val">${t.itemsCount}</div><div class="lbl">عدد البنود</div></div>
       <div class="stat-box orange"><div class="val">${formatQty(t.totalQty)}</div><div class="lbl">إجمالي الكميات</div></div>
       <div class="stat-box ${netStatus.boxClass}" style="grid-column:1/-1">
-        <div class="val">${netStatus.abs.toFixed(2)} ${CURRENCY}</div>
+        <div class="val">${moneyText(netStatus.abs)} ${CURRENCY}</div>
         <div class="lbl">الصافي (${netStatus.label})</div>
       </div>
     </div>
     <div class="summary-card">
       <h3>💰 تفاصيل الحساب</h3>
-      <div class="breakdown-row"><span>إجمالي البنود</span><span>${t.sub.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${t.deliveryShare.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row"><span>الإجمالي</span><span>${t.total.toFixed(2)} ${CURRENCY}</span></div>
-      <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${t.deposit.toFixed(2)} ${CURRENCY}</span></div>
+      <div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
+      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${moneyText(t.deliveryShare)} ${CURRENCY}</span></div>
+      <div class="breakdown-row"><span>الإجمالي</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
+      <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
       <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}">
         <span>الصافي (${netStatus.label})</span>
-        <span style="color:${netStatus.color}">${netStatus.abs.toFixed(2)} ${CURRENCY}</span>
+        <span style="color:${netStatus.color}">${moneyText(netStatus.abs)} ${CURRENCY}</span>
       </div>
     </div>
     <button class="btn-pdf" onclick="exportRegisteredCustomerPDF('${c.uid}')">📄 حفظ كشف الحساب PDF</button>
@@ -4348,11 +4362,11 @@ function exportCustomerPDF(){
     return `<tr>
       <td>${esc(name)}</td>
       <td>${unit?esc(unit):'-'}</td>
-      <td>${price.toFixed(2)}</td>
+      <td>${moneyText(price)}</td>
       <td>${discount}%</td>
-      <td>${effective.toFixed(2)}</td>
+      <td>${moneyText(effective)}</td>
       <td>${formatQty(item.qty)}</td>
-      <td>${lineTotal.toFixed(2)}</td>
+      <td>${moneyText(lineTotal)}</td>
     </tr>`;
   }).join('');
   const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
@@ -4389,11 +4403,11 @@ function exportCustomerPDF(){
     <tbody>${itemsRows||'<tr><td colspan="7" style="text-align:center;color:#999;padding:15px">لا توجد بنود</td></tr>'}</tbody>
   </table>
   <div class="totals">
-    <div class="total-row"><span>إجمالي البنود:</span><span>${t.sub.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>حصة التوصيل:</span><span>${t.deliveryShare.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>الإجمالي:</span><span>${t.total.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>المقدم:</span><span>-${t.deposit.toFixed(2)} ${CURRENCY}</span></div>
-    <div class="total-row final"><span>الصافي (${netStatus.label}):</span><span>${netStatus.abs.toFixed(2)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>إجمالي البنود:</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>حصة التوصيل:</span><span>${moneyText(t.deliveryShare)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>الإجمالي:</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>المقدم:</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
+    <div class="total-row final"><span>الصافي (${netStatus.label}):</span><span>${moneyText(netStatus.abs)} ${CURRENCY}</span></div>
   </div>
   <div class="footer">تم إنشاء هذا الكشف بواسطة تطبيق المتجر</div>
   </body></html>`;
@@ -4493,7 +4507,7 @@ function openPeopleOrderModal(){
   if(!products.length)return toast('لا توجد بنود متاحة حالياً',true);
   restorePeopleOrderDraft();
   const sel=document.getElementById('personOrderProduct');
-  sel.innerHTML=products.map(p=>`<option value="${Number(p.id)}">${esc(p.name)} — ${effPrice(p)} ${CURRENCY}/${esc(p.unit||'وحدة')}</option>`).join('');
+  sel.innerHTML=products.map(p=>`<option value="${Number(p.id)}">${esc(p.name)} — ${numText(effPrice(p))} ${CURRENCY}/${esc(p.unit||'وحدة')}</option>`).join('');
   document.getElementById('personOrderName').value='';
   document.getElementById('personOrderQty').value='1';
   renderPersonQuantityPresets();
@@ -4517,7 +4531,7 @@ function renderPeopleOrderDraft(){
   const host=document.getElementById('personOrderSummary');if(!host)return;
   if(!peopleOrderDraft.length){host.innerHTML='<div class="empty">لم تتم إضافة طلبات بعد</div>';return;}
   const groups={};peopleOrderDraft.forEach((x,i)=>{(groups[x.personName]||(groups[x.personName]=[])).push({...x,index:i});});
-  host.innerHTML=Object.keys(groups).map(name=>`<div class="person-order-group"><strong>👤 ${esc(name)}</strong>${groups[name].map(x=>`<div class="person-order-line"><span>${orderEmoji(x.product.id,x.product.emoji)} ${esc(x.product.name)} × ${formatQty(x.qty)}</span><span>${(draftLinePiastres(x)/100).toFixed(2)} ج.م <button type="button" onclick="removePersonOrderLine(${x.index})" style="border:0;background:none;color:#c0392b">✕</button></span></div>`).join('')}<div style="text-align:left;font-weight:bold;margin-top:6px">الإجمالي: ${(sumPiastres(groups[name],draftLinePiastres)/100).toFixed(2)} ${CURRENCY}</div></div>`).join('')+`<div style="font-weight:bold;text-align:left;margin-top:8px">إجمالي كل الأشخاص: ${(sumPiastres(peopleOrderDraft,draftLinePiastres)/100).toFixed(2)} ${CURRENCY}</div>`;
+  host.innerHTML=Object.keys(groups).map(name=>`<div class="person-order-group"><strong>👤 ${esc(name)}</strong>${groups[name].map(x=>`<div class="person-order-line"><span>${orderEmoji(x.product.id,x.product.emoji)} ${esc(x.product.name)} × ${formatQty(x.qty)}</span><span>${moneyText((draftLinePiastres(x)/100))} ج.م <button type="button" onclick="removePersonOrderLine(${x.index})" style="border:0;background:none;color:#c0392b">✕</button></span></div>`).join('')}<div style="text-align:left;font-weight:bold;margin-top:6px">الإجمالي: ${moneyText((sumPiastres(groups[name],draftLinePiastres)/100))} ${CURRENCY}</div></div>`).join('')+`<div style="font-weight:bold;text-align:left;margin-top:8px">إجمالي كل الأشخاص: ${moneyText((sumPiastres(peopleOrderDraft,draftLinePiastres)/100))} ${CURRENCY}</div>`;
 }
 function removePersonOrderLine(index){peopleOrderDraft.splice(index,1);savePeopleOrderDraft();renderPeopleOrderDraft();}
 function commitPeopleOrdersToCart(){
@@ -4554,7 +4568,7 @@ function updateCart(){
       <div class="cart-item-info">
         <h4>${orderEmoji(i.id,i.emoji||current.emoji)} ${esc(current.name||i.name)}</h4>
         <small style="color:#777">👤 ${esc(i.personName||'طلب عام')}</small>
-        <span>${(current.unit||i.unit)?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 5px;border-radius:10px;font-size:9px">${esc(current.unit||i.unit)}</span> `:''}${d>0?`<s style="color:#bbb;font-size:10px">${current.price}</s> `:''}${fp} × ${formatQty(i.qty)} = <strong>${(cartLinePiastres(i)/100).toFixed(2)}</strong></span>
+        <span>${(current.unit||i.unit)?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 5px;border-radius:10px;font-size:9px">${esc(current.unit||i.unit)}</span> `:''}${d>0?`<s style="color:#bbb;font-size:10px">${numText(current.price)}</s> `:''}${fp} × ${formatQty(i.qty)} = <strong>${moneyText((cartLinePiastres(i)/100))}</strong></span>
       </div>
       <div class="qty-controls">
         <button onclick="changeQty(${index},-1)">−</button>
@@ -4564,7 +4578,7 @@ function updateCart(){
       </div>
     </div>`;
   }).join('');
-  totalEl.textContent=(sumPiastres(cart,cartLinePiastres)/100).toFixed(2)+' '+CURRENCY;
+  totalEl.textContent=moneyText((sumPiastres(cart,cartLinePiastres)/100))+' '+CURRENCY;
   renderHomeSummary();
 }
 function toggleCart(){
@@ -4572,7 +4586,7 @@ function toggleCart(){
   document.getElementById('overlay').classList.toggle('active');
 }
 function openCustomerPeopleSummary(){loadCustomerPeopleSummary();}
-function renderCustomerPeopleSummaryLocal(){const host=document.getElementById('customerPeopleSummaryContent');if(!host)return;const pending=[...peopleOrderDraft.map(x=>({...x,source:'مسودة'})),...cart.map(x=>({personName:x.personName||'طلب عام',product:{id:x.id,name:x.name,price:x.price,discount:x.discount,unit:x.unit,emoji:x.emoji},qty:Number(x.qty)||0,source:'في السلة'}))];if(!pending.length)return;const groups={};pending.forEach(x=>{const n=x.personName||'طلب عام';(groups[n]||(groups[n]=[])).push(x)});const html=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'ar')).map(n=>{const lines=groups[n];const total=sumPiastres(lines,draftLinePiastres)/100;return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(n)}</strong>${lines.map(x=>{const product=getCurrentCartProduct(x.product);return `<div class="person-order-line"><span>${orderEmoji(x.product.id,x.product.emoji||product.emoji)} ${esc(product.name||x.product.name)} × ${formatQty(x.qty)} <small style="color:#888">(${x.source})</small></span><b>${(draftLinePiastres(x)/100).toFixed(2)} ${CURRENCY}</b></div>`}).join('')}<div style="text-align:left;font-weight:bold">إجمالي الطلبات الحالية: ${total.toFixed(2)} ${CURRENCY}</div></div>`}).join('');host.insertAdjacentHTML('afterbegin',`<h3 style="margin:8px 0">الطلبات الحالية والمسودات (تظل محفوظة حتى بعد إضافتها للسلة)</h3>${html}`);}
+function renderCustomerPeopleSummaryLocal(){const host=document.getElementById('customerPeopleSummaryContent');if(!host)return;const pending=[...peopleOrderDraft.map(x=>({...x,source:'مسودة'})),...cart.map(x=>({personName:x.personName||'طلب عام',product:{id:x.id,name:x.name,price:x.price,discount:x.discount,unit:x.unit,emoji:x.emoji},qty:Number(x.qty)||0,source:'في السلة'}))];if(!pending.length)return;const groups={};pending.forEach(x=>{const n=x.personName||'طلب عام';(groups[n]||(groups[n]=[])).push(x)});const html=Object.keys(groups).sort((a,b)=>a.localeCompare(b,'ar')).map(n=>{const lines=groups[n];const total=sumPiastres(lines,draftLinePiastres)/100;return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(n)}</strong>${lines.map(x=>{const product=getCurrentCartProduct(x.product);return `<div class="person-order-line"><span>${orderEmoji(x.product.id,x.product.emoji||product.emoji)} ${esc(product.name||x.product.name)} × ${formatQty(x.qty)} <small style="color:#888">(${x.source})</small></span><b>${moneyText((draftLinePiastres(x)/100))} ${CURRENCY}</b></div>`}).join('')}<div style="text-align:left;font-weight:bold">إجمالي الطلبات الحالية: ${moneyText(total)} ${CURRENCY}</div></div>`}).join('');host.insertAdjacentHTML('afterbegin',`<h3 style="margin:8px 0">الطلبات الحالية والمسودات (تظل محفوظة حتى بعد إضافتها للسلة)</h3>${html}`);}
 async function loadCustomerPeopleSummary(){
   const user=cloudAuth&&cloudAuth.currentUser;
   const section=document.getElementById('customerPeopleSummary');
@@ -4607,13 +4621,13 @@ async function loadCustomerPeopleSummary(){
     const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'ar'));
     if(!names.length){host.innerHTML='<div class="empty">الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص.</div>';renderCustomerPeopleSummaryLocal();return;}
     host.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px">
-      <div class="person-order-group"><small>إجمالي الحسابات</small><strong>${(allTotal/100).toFixed(2)} ${CURRENCY}</strong></div>
-      <div class="person-order-group"><small>المستحق غير المدفوع</small><strong style="color:#c0392b">${(allUnpaid/100).toFixed(2)} ${CURRENCY}</strong></div>
-      <div class="person-order-group"><small>المدفوع</small><strong style="color:#16845d">${(allPaid/100).toFixed(2)} ${CURRENCY}</strong></div>
+      <div class="person-order-group"><small>إجمالي الحسابات</small><strong>${moneyText((allTotal/100))} ${CURRENCY}</strong></div>
+      <div class="person-order-group"><small>المستحق غير المدفوع</small><strong style="color:#c0392b">${moneyText((allUnpaid/100))} ${CURRENCY}</strong></div>
+      <div class="person-order-group"><small>المدفوع</small><strong style="color:#16845d">${moneyText((allPaid/100))} ${CURRENCY}</strong></div>
     </div>`+names.map(name=>{
       const person=people[name];
-      const lines=person.lines.map(line=>`<div class="person-order-line" style="align-items:flex-start"><span>${orderEmoji(line.productId,line.emoji)} ${esc(line.name)} × ${formatQty(line.quantity)}${line.unit?' '+esc(line.unit):''}<small style="display:block;color:#888">${esc(line.orderDate)}</small></span><strong>${line.lineTotal.toFixed(2)} ${CURRENCY}</strong></div>`).join('');
-      return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(name)}</strong><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>إجمالي الحساب: <b>${(person.total/100).toFixed(2)} ${CURRENCY}</b></span><span style="color:#c0392b">متبقي: <b>${(person.unpaid/100).toFixed(2)} ${CURRENCY}</b></span><span style="color:#16845d">مدفوع: <b>${(person.paid/100).toFixed(2)} ${CURRENCY}</b></span></div>${lines}</div>`;
+      const lines=person.lines.map(line=>`<div class="person-order-line" style="align-items:flex-start"><span>${orderEmoji(line.productId,line.emoji)} ${esc(line.name)} × ${formatQty(line.quantity)}${line.unit?' '+esc(line.unit):''}<small style="display:block;color:#888">${esc(line.orderDate)}</small></span><strong>${moneyText(line.lineTotal)} ${CURRENCY}</strong></div>`).join('');
+      return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(name)}</strong><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>إجمالي الحساب: <b>${moneyText((person.total/100))} ${CURRENCY}</b></span><span style="color:#c0392b">متبقي: <b>${moneyText((person.unpaid/100))} ${CURRENCY}</b></span><span style="color:#16845d">مدفوع: <b>${moneyText((person.paid/100))} ${CURRENCY}</b></span></div>${lines}</div>`;
     }).join('');
     renderCustomerPeopleSummaryLocal();
   }catch(e){
@@ -4634,7 +4648,7 @@ function clearPreviousOrders(){
   document.getElementById('previousOrderDetailContent').textContent='';
 }
 function savedOrderNumber(value){return value!==undefined&&value!==null&&value!==''&&Number.isFinite(Number(value));}
-function savedOrderMoney(amount){return savedOrderNumber(amount)?Number(amount).toFixed(2)+' '+CURRENCY:'غير متاح';}
+function savedOrderMoney(amount){return savedOrderNumber(amount)?moneyText(Number(amount))+' '+CURRENCY:'غير متاح';}
 function replacePreviousOrdersHistory(state){
   try{history.replaceState({...history.state,...state},'');}catch(e){}
 }
@@ -5283,7 +5297,7 @@ function applyBlockedState(){
   btn.style.opacity=accountBlocked?'0.6':'';
 }
 try{applySiteDarkMode(localStorage.getItem('store-site-dark-mode')==='1')}catch(e){applySiteDarkMode(false)}
-function showOrderSuccess(orderId,quantity,total){const old=document.getElementById('orderSuccessModal');if(old)old.remove();const box=document.createElement('div');box.id='orderSuccessModal';box.className='modal-overlay active';box.innerHTML=`<div class="modal" style="max-width:380px;text-align:center"><div style="font-size:44px;margin-bottom:6px">✅</div><h2 style="margin-bottom:12px">تم تسجيل طلبك</h2><div style="text-align:right;font-size:14px;line-height:2;background:#f7f9fc;border-radius:10px;padding:12px;margin-bottom:14px"><div>رقم الطلب: <b>${esc(orderId)}</b></div><div>عدد الوحدات: <b>${formatQty(quantity)}</b></div><div>الإجمالي: <b style="color:#27ae60">${Number(total).toFixed(2)} ${CURRENCY}</b></div><div>حالة الدفع: <b>غير مدفوع</b></div></div><button type="button" class="btn-primary" style="margin:0" data-saved-order-key="${esc(orderId)}" onclick="const key=this.dataset.savedOrderKey;document.getElementById('orderSuccessModal').remove();openCustomerPreviousOrders(key)">الطلبات السابقة</button><button type="button" class="btn-secondary" onclick="document.getElementById('orderSuccessModal').remove()">تم</button></div>`;document.body.appendChild(box);}
+function showOrderSuccess(orderId,quantity,total){const old=document.getElementById('orderSuccessModal');if(old)old.remove();const box=document.createElement('div');box.id='orderSuccessModal';box.className='modal-overlay active';box.innerHTML=`<div class="modal" style="max-width:380px;text-align:center"><div style="font-size:44px;margin-bottom:6px">✅</div><h2 style="margin-bottom:12px">تم تسجيل طلبك</h2><div style="text-align:right;font-size:14px;line-height:2;background:#f7f9fc;border-radius:10px;padding:12px;margin-bottom:14px"><div>رقم الطلب: <b>${esc(orderId)}</b></div><div>عدد الوحدات: <b>${formatQty(quantity)}</b></div><div>الإجمالي: <b style="color:#27ae60">${moneyText(Number(total))} ${CURRENCY}</b></div><div>حالة الدفع: <b>غير مدفوع</b></div></div><button type="button" class="btn-primary" style="margin:0" data-saved-order-key="${esc(orderId)}" onclick="const key=this.dataset.savedOrderKey;document.getElementById('orderSuccessModal').remove();openCustomerPreviousOrders(key)">الطلبات السابقة</button><button type="button" class="btn-secondary" onclick="document.getElementById('orderSuccessModal').remove()">تم</button></div>`;document.body.appendChild(box);}
 
 </script>
 <script id="siteLangLayer">
@@ -5321,6 +5335,40 @@ Object.assign(DICT,{
   'أنت مسجل الدخول، لكن تعذر تحميل البيانات. تحقق من الاتصال واضغط إعادة تحميل البيانات.':'You are signed in, but your data could not load. Check your connection and retry.'
 });
 var AR_RE=/[\u0600-\u06FF]/;
+var AR_DIGITS='\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669';
+var AR_THOUSANDS='\u066C', AR_DECIMAL='\u066B';
+function mapDigits(text,toArabic){
+  var s=String(text),out='',i,ch,prev,next,idx;
+  for(i=0;i<s.length;i++){
+    ch=s.charAt(i);prev=s.charAt(i-1);next=s.charAt(i+1);
+    if(toArabic){
+      if(ch>='0'&&ch<='9'){
+        if(/[A-Za-z]/.test(prev)||/[A-Za-z]/.test(next))out+=ch;
+        else out+=AR_DIGITS.charAt(ch.charCodeAt(0)-48);
+      }
+      else if(ch===','&&/[0-9]/.test(prev)&&/[0-9]/.test(next))out+=AR_THOUSANDS;
+      else if(ch==='.'&&/[0-9]/.test(prev)&&/[0-9]/.test(next))out+=AR_DECIMAL;
+      else out+=ch;
+    }else{
+      idx=AR_DIGITS.indexOf(ch);
+      if(idx>=0)out+=String(idx);
+      else if(ch===AR_THOUSANDS)out+=',';
+      else if(ch===AR_DECIMAL)out+='.';
+      else out+=ch;
+    }
+  }
+  return out;
+}
+function digitsToAscii(text){
+  return String(text).replace(/[\u0660-\u0669]/g,function(d){return String(AR_DIGITS.indexOf(d));})
+    .replace(/\u066C/g,',').replace(/\u066B/g,'.');
+}
+function localizeDigits(n){
+  var cur=String(n.nodeValue||'');
+  if(!cur)return;
+  var out=mapDigits(cur,LANG!=='en');
+  if(out!==cur)n.nodeValue=out;
+}
 var LANG='ar';
 var keys=Object.keys(DICT).filter(function(k){return k.length>1;}).sort(function(a,b){return b.length-a.length;});
 
@@ -5365,13 +5413,17 @@ function trText(n){
   if(!cur||!AR_RE.test(cur))return;
   if(DATA_AS_IS[cur.trim()])return;
   var src=n.__arSrc;
-  if(src===undefined||cur!==n.__arOut)src=cur;
+  if(src===undefined||digitsToAscii(cur)!==digitsToAscii(n.__arOut))src=cur;
   var out=tr(src);
   n.__arSrc=src;n.__arOut=out;
-  if(out!==cur)n.nodeValue=out;
+  var shown=mapDigits(out,false);
+  if(shown!==cur)n.nodeValue=shown;
 }
 function restoreText(n){
-  if(n.__arSrc!==undefined&&n.nodeValue===n.__arOut)n.nodeValue=n.__arSrc;
+  if(n.__arSrc!==undefined&&digitsToAscii(n.nodeValue)===digitsToAscii(n.__arOut)){
+    var shown=mapDigits(n.__arSrc,true);
+    if(shown!==n.nodeValue)n.nodeValue=shown;
+  }
   n.__arSrc=undefined;n.__arOut=undefined;
 }
 
@@ -5414,7 +5466,7 @@ function flipAlign(el,on){
 }
 
 function applyNode(n){
-  if(n.nodeType===3){LANG==='en'?trText(n):restoreText(n);return;}
+  if(n.nodeType===3){LANG==='en'?trText(n):restoreText(n);localizeDigits(n);return;}
   if(n.nodeType!==1)return;
   var tag=n.tagName;
   if(tag==='SCRIPT'||tag==='STYLE')return;
