@@ -5363,6 +5363,24 @@ function digitsToAscii(text){
   return String(text).replace(/[\u0660-\u0669]/g,function(d){return String(AR_DIGITS.indexOf(d));})
     .replace(/\u066C/g,',').replace(/\u066B/g,'.');
 }
+var QTY_INPUTS='input[inputmode="decimal"], input.cart-qty-input, #personOrderQty, #addProdQty';
+function localizeInput(el){
+  if(!el||el.tagName!=='INPUT')return;
+  var v=el.value;
+  if(!v)return;
+  var want=mapDigits(v,LANG!=='en');
+  if(want===v)return;
+  var pos=null;
+  try{pos=el.selectionStart;}catch(e){pos=null;}
+  el.value=want;
+  try{if(pos!==null&&document.activeElement===el)el.setSelectionRange(pos,pos);}catch(e){}
+}
+function localizeInputs(root){
+  var scope=(root&&root.querySelectorAll)?root:document;
+  var list=scope.querySelectorAll(QTY_INPUTS);
+  for(var i=0;i<list.length;i++)localizeInput(list[i]);
+  if(root&&root.matches&&root.matches(QTY_INPUTS))localizeInput(root);
+}
 function localizeDigits(n){
   var cur=String(n.nodeValue||'');
   if(!cur)return;
@@ -5470,6 +5488,7 @@ function applyNode(n){
   if(n.nodeType!==1)return;
   var tag=n.tagName;
   if(tag==='SCRIPT'||tag==='STYLE')return;
+  if(tag==='INPUT')localizeInput(n);
   if(LANG==='en'){trAttrs(n);flipAlign(n,true);}
   else{restoreAttrs(n);flipAlign(n,false);}
 }
@@ -5495,6 +5514,7 @@ function applyLang(lang,save){
   root.dir=LANG==='en'?'ltr':'rtl';
   if(document.body)document.body.classList.toggle('lang-en',LANG==='en');
   if(document.body)walk(document.body);
+  localizeInputs(document);
   document.title=LANG==='en'?'Matgary':(document.__arTitle||document.title);
   updateToggle();
   if(save){try{localStorage.setItem(LS_LANG,LANG);}catch(e){}}
@@ -5530,6 +5550,12 @@ var mo=new MutationObserver(function(muts){
   }
 });
 try{mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTRS});}catch(e){}
+try{
+  document.addEventListener('input',function(e){
+    var t=e.target;
+    if(t&&t.tagName==='INPUT'&&t.matches&&t.matches(QTY_INPUTS))localizeInput(t);
+  },true);
+}catch(e){}
 
 /* ---------- dialogs, toasts and printed statements ---------- */
 (function(){
