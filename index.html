@@ -195,10 +195,23 @@ header .header-btn span{font-size:10px;font-weight:700;line-height:1}
 .item-card-mobile.catalog-reveal{outline:3px solid #d88914;outline-offset:2px}
 .items-table tr.catalog-reveal .col-name{box-shadow:inset -4px 0 #d88914}
 body.dark-mode .items-table tr.catalog-reveal td,body.dark-mode .item-card-mobile.catalog-reveal{background:#493817!important;color:#fff0bd}
-#customerPreviousOrders .previous-orders-close{background:#edf0f8;color:#334676;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
-#customerPreviousOrders .previous-order-date{font-size:12px;color:inherit;opacity:.75}
-#customerPreviousOrders .person-order-line strong{white-space:nowrap}
-#customerPreviousOrders .previous-order-focus{outline:2px solid #d88914;outline-offset:2px}
+.previous-orders-container{max-width:720px;margin-inline:auto}
+.previous-order-list{display:grid;gap:10px}
+.previous-order-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;width:100%;text-align:start;font:inherit;padding:13px;border:1px solid #dce3f0;border-radius:12px;background:#fff;color:#263864;cursor:pointer}
+.previous-order-row:focus-visible{outline:2px solid #bd7210;outline-offset:2px}
+.previous-order-row.recent-order{border-color:#d88914}
+.previous-order-row .previous-order-id,#previousOrderHeading{overflow-wrap:anywhere}
+.previous-order-id{display:block;font-weight:700}
+.previous-order-date{display:block;margin-top:4px;font-size:12px;opacity:.8}
+.previous-order-total{white-space:nowrap}
+.previous-order-arrow{font-size:18px}
+[dir=ltr] .previous-order-arrow{transform:scaleX(-1)}
+#previousOrderDetailPage .previous-orders-back{width:auto;min-width:36px;padding-inline:10px;white-space:nowrap;font-size:12px}
+#previousOrderDetailContent .person-order-line strong{white-space:nowrap}
+#previousOrderDetailContent .previous-order-unit-price{display:block;font-size:11px;opacity:.8;margin-top:4px}
+body.dark-mode .previous-order-row{background:#1b2230;border-color:#43506b;color:#ecf1ff}
+body.dark-mode .previous-order-row.recent-order{border-color:#ffb64b}
+
 .cust-item-info h4{font-size:13px;margin-bottom:2px}
 .cust-item-info p{font-size:11px;color:#777}
 .cust-qty-controls{display:flex;align-items:center;gap:2px}
@@ -843,14 +856,24 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
   </div>
 </div>
 
-<div class="modal-overlay" id="customerPreviousOrders" data-customer-only>
-  <div class="modal" style="max-width:640px;width:96%;max-height:88vh;overflow:auto">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-      <h2 style="font-size:18px;margin:0">🧾 الطلبات السابقة</h2>
-      <button type="button" class="previous-orders-close" onclick="closeCustomerPreviousOrders()">إغلاق</button>
-    </div>
-    <div id="customerPreviousOrdersContent" aria-live="polite" style="margin-top:12px"></div>
-  </div>
+<div id="previousOrdersPage" class="page" data-customer-only>
+  <header>
+    <div class="header-brand"><div class="brand-icon">🧾</div><div class="brand-text"><h1>الطلبات السابقة</h1></div></div>
+    <div class="header-actions"><button type="button" class="header-btn" onclick="backFromPreviousOrders()" aria-label="رجوع">←</button></div>
+  </header>
+  <main class="container previous-orders-container">
+    <div id="previousOrdersList" class="previous-order-list" aria-live="polite"></div>
+  </main>
+</div>
+
+<div id="previousOrderDetailPage" class="page" data-customer-only>
+  <header>
+    <div class="header-brand"><div class="brand-icon">🧾</div><div class="brand-text"><h1>تفاصيل الطلب</h1></div></div>
+    <div class="header-actions"><button type="button" class="header-btn previous-orders-back" onclick="backToPreviousOrders()">← الطلبات السابقة</button></div>
+  </header>
+  <main class="container previous-orders-container">
+    <div id="previousOrderDetailContent"></div>
+  </main>
 </div>
 
 <div class="overlay" id="overlay" onclick="toggleCart()"></div>
@@ -1383,7 +1406,7 @@ function showPage(id){
 }
 /* ====== الرجوع بزر الفون (history) ====== */
 let pageHistoryReady=false, pageHistorySilent=false;
-const MODAL_CLOSERS={importModal:'closeImportModal',itemModal:'closeItemModal',cellEditModal:'closeCellEdit',customerModal:'closeCustomerModal',deliveryModal:'closeDeliveryModal',customersSummaryModal:'closeCustomersSummary',aggregatedItemsModal:'closeAggregatedItems',addProductToCustomerModal:'closeAddProductToCustomerModal',peopleOrderModal:'closePeopleOrderModal',customerProfileModal:'closeCustomerProfile',registeredOrderEditorModal:'closeRegisteredOrderEditor',customerPeopleSummary:'closeCustomerPeopleSummary',customerPreviousOrders:'closeCustomerPreviousOrders'};
+const MODAL_CLOSERS={importModal:'closeImportModal',itemModal:'closeItemModal',cellEditModal:'closeCellEdit',customerModal:'closeCustomerModal',deliveryModal:'closeDeliveryModal',customersSummaryModal:'closeCustomersSummary',aggregatedItemsModal:'closeAggregatedItems',addProductToCustomerModal:'closeAddProductToCustomerModal',peopleOrderModal:'closePeopleOrderModal',customerProfileModal:'closeCustomerProfile',registeredOrderEditorModal:'closeRegisteredOrderEditor',customerPeopleSummary:'closeCustomerPeopleSummary'};
 function currentPageId(){
   try{const el=document.querySelector('.page.active');return (el&&el.id)?el.id:'storePage'}catch(e){return 'storePage'}
 }
@@ -1420,7 +1443,15 @@ window.addEventListener('popstate',function(e){
     const id=st&&st.page;
     if(!id)return;
     pageHistorySilent=true;
+    if(isPreviousOrdersPage(id)&&(!previousOrdersUser()||st.historyOwner!==cloudUid)){
+      showPage('storePage');pageHistorySilent=false;return;
+    }
+    if((id==='previousOrderDetailPage'&&!renderPreviousOrderDetail(st.orderKey))||
+       (id==='previousOrdersPage'&&previousOrdersOwner!==cloudUid)){
+      openCustomerPreviousOrders();pageHistorySilent=false;return;
+    }
     showPage(id);
+    if(id==='previousOrdersPage'&&st.orderListScroll)window.scrollTo(0,st.orderListScroll);
     if(st.catalogReturn&&st.catalogReturn.uid===(cloudAuth&&cloudAuth.currentUser&&cloudAuth.currentUser.uid)){
       const back=st.catalogReturn;
       if(back.modal&&catalogSourceModals.has(back.modal))document.getElementById(back.modal)?.classList.add('active');
@@ -1437,7 +1468,7 @@ window.addEventListener('popstate',function(e){
 function showStore(){renderHomeSummary();showPage('storePage')}
 function showItems(){renderItems();showPage('itemsPage')}
 function backFromItems(){if(history.state&&history.state.catalogJump)history.back();else showStore();}
-const catalogSourceModals=new Set(['registeredOrderEditorModal','peopleOrderModal','customerPeopleSummary','customerPreviousOrders']);
+const catalogSourceModals=new Set(['registeredOrderEditorModal','peopleOrderModal','customerPeopleSummary']);
 let catalogRevealTimer=null;
 function orderEmoji(productId,emoji,large=false){
   return `<button type="button" class="order-item-emoji${large?' item-emoji':''}" data-order-product-id="${esc(productId??'')}" aria-label="عرض البند في الكتالوج" title="عرض البند في الكتالوج" onclick="openCatalogFromEmoji(event,this)">${esc(emoji||'📦')}</button>`;
@@ -4379,41 +4410,84 @@ async function loadCustomerPeopleSummary(){
   }
 }
 function closeCustomerPeopleSummary(){const el=document.getElementById('customerPeopleSummary');if(el)el.classList.remove('active');}
-function closeCustomerPreviousOrders(){document.getElementById('customerPreviousOrders').classList.remove('active');}
-function savedOrderMoney(amount){
-  return amount!==undefined&&amount!==null&&amount!==''&&Number.isFinite(Number(amount))?Number(amount).toFixed(2)+' '+CURRENCY:'غير متاح';
+let previousOrdersByKey=new Map(),previousOrdersOwner=null,previousOrdersRequest=0;
+function isPreviousOrdersPage(id){return id==='previousOrdersPage'||id==='previousOrderDetailPage';}
+function previousOrdersUser(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  return user&&cloudDb&&cloudReady&&user.uid===cloudUid&&!isAdminAccount(user)?user:null;
+}
+function clearPreviousOrders(){
+  previousOrdersRequest++;
+  previousOrdersByKey.clear();previousOrdersOwner=null;
+  document.getElementById('previousOrdersList').textContent='';
+  document.getElementById('previousOrderDetailContent').textContent='';
+}
+function savedOrderNumber(value){return value!==undefined&&value!==null&&value!==''&&Number.isFinite(Number(value));}
+function savedOrderMoney(amount){return savedOrderNumber(amount)?Number(amount).toFixed(2)+' '+CURRENCY:'غير متاح';}
+function replacePreviousOrdersHistory(state){
+  try{history.replaceState({...history.state,...state},'');}catch(e){}
+}
+function backFromPreviousOrders(){
+  if(history.state&&history.state.historyOwner===cloudUid&&history.state.previousOrdersFromPage)history.back();else showStore();
+}
+function backToPreviousOrders(){
+  const st=history.state;
+  if(st&&st.historyOwner===cloudUid&&st.fromPreviousOrdersList)history.back();else openCustomerPreviousOrders();
 }
 async function openCustomerPreviousOrders(highlightKey){
-  const user=cloudAuth&&cloudAuth.currentUser;
-  if(!user||!cloudDb||!cloudReady||user.uid!==cloudUid||isAdminAccount(user))return toast('سجّل الدخول لعرض طلباتك السابقة.',true);
-  const section=document.getElementById('customerPreviousOrders'),host=document.getElementById('customerPreviousOrdersContent');
-  section.classList.add('active');
+  const user=previousOrdersUser();
+  if(!user)return toast('سجّل الدخول لعرض طلباتك السابقة.',true);
+  const fromPage=currentPageId(),host=document.getElementById('previousOrdersList');
+  const returnable=fromPage!=='previousOrdersPage'&&fromPage!=='previousOrderDetailPage'||!!history.state?.previousOrdersFromPage;
+  showPage('previousOrdersPage');
+  replacePreviousOrdersHistory({page:'previousOrdersPage',historyOwner:user.uid,previousOrdersFromPage:returnable,orderListScroll:0});
+  if(previousOrdersOwner!==user.uid)clearPreviousOrders();
+  const request=++previousOrdersRequest;
   host.innerHTML='<p class="empty">جارٍ تحميل الطلبات السابقة...</p>';
   try{
     const snap=await cloudDb.ref('orders/'+user.uid).once('value');
-    if((cloudAuth.currentUser&&cloudAuth.currentUser.uid)!==user.uid)return;
+    if(previousOrdersUser()?.uid!==user.uid||request!==previousOrdersRequest)return;
     const entries=Object.entries(snap.val()||{}).filter(([,order])=>order&&typeof order==='object');
     entries.sort((a,b)=>(Number(b[1].createdAt)||0)-(Number(a[1].createdAt)||0)||b[0].localeCompare(a[0]));
+    previousOrdersByKey=new Map(entries);previousOrdersOwner=user.uid;
     if(!entries.length){host.innerHTML='<p class="empty">لسه ما فيش طلبات سابقة.</p>';return;}
-    host.innerHTML=entries.map(([key,order])=>{
-      const lines=registeredOrderItems(order).filter(it=>it&&typeof it==='object').map(it=>{
-        const quantity=Number(it.quantity??it.qty);
-        const label=Number.isFinite(quantity)?' × '+formatQty(quantity):'';
-        return `<div class="person-order-line"><span>${orderEmoji(it.productId,it.emoji)} ${esc(it.name||'بند غير معروف')}${label}${it.unit?' '+esc(it.unit):''}</span><strong>${savedOrderMoney(it.lineTotal)}</strong></div>`;
-      }).join('');
-      return `<section class="summary-card${key===highlightKey?' previous-order-focus':''}" data-saved-order-key="${esc(key)}">
-        <h3>طلب رقم: ${esc(order.orderId||key)}</h3><p class="previous-order-date">${esc(formatRegisteredOrderDate(order.createdAt))}</p>
-        ${lines||'<p class="empty">لا توجد بنود في الطلب.</p>'}
-        <div class="breakdown-row"><b>الإجمالي</b><strong>${savedOrderMoney(order.total)}</strong></div></section>`;
-    }).join('');
-    if(highlightKey&&section.classList.contains('active')){
-      const card=Array.from(host.querySelectorAll('[data-saved-order-key]')).find(el=>el.dataset.savedOrderKey===highlightKey);
-      if(card)card.scrollIntoView({block:'nearest'});
+    host.innerHTML=entries.map(([key,order])=>`<button type="button" class="previous-order-row${key===highlightKey?' recent-order':''}" data-saved-order-key="${esc(key)}" onclick="openPreviousOrderDetail(this.dataset.savedOrderKey)">
+      <span><span class="previous-order-id">طلب رقم: <bdi>${esc(order.orderId||key)}</bdi></span><span class="previous-order-date">${esc(formatRegisteredOrderDate(order.createdAt))}</span></span>
+      <strong class="previous-order-total">${savedOrderMoney(order.total)}</strong><span class="previous-order-arrow" aria-hidden="true">‹</span></button>`).join('');
+    if(highlightKey&&currentPageId()==='previousOrdersPage'){
+      const row=Array.from(host.querySelectorAll('[data-saved-order-key]')).find(el=>el.dataset.savedOrderKey===highlightKey);
+      if(row)row.scrollIntoView({block:'nearest'});
     }
   }catch(e){
-    if((cloudAuth.currentUser&&cloudAuth.currentUser.uid)!==user.uid)return;
+    if(previousOrdersUser()?.uid!==user.uid||request!==previousOrdersRequest)return;
     host.innerHTML='<p class="empty">تعذر تحميل الطلبات السابقة. راجع الاتصال وجرب تاني.</p><button class="btn-secondary" type="button" onclick="openCustomerPreviousOrders()">إعادة تحميل البيانات</button>';
   }
+}
+function renderPreviousOrderDetail(key){
+  const user=previousOrdersUser(),order=previousOrdersByKey.get(key);
+  if(!user||user.uid!==previousOrdersOwner||!order)return false;
+  const lines=registeredOrderItems(order).filter(it=>it&&typeof it==='object').map(it=>{
+    const rawQty=it.quantity??it.qty;
+    const label=savedOrderNumber(rawQty)?' × '+formatQty(rawQty):'';
+    const unitPrice=it.effectivePrice??it.unitPrice??it.price;
+    return `<div class="person-order-line"><span>${orderEmoji(it.productId,it.emoji)} ${esc(it.name||'بند غير معروف')}${label}${it.unit?' '+esc(it.unit):''}${savedOrderNumber(unitPrice)?`<small class="previous-order-unit-price">سعر الوحدة: ${savedOrderMoney(unitPrice)}</small>`:''}</span><strong>${savedOrderMoney(it.lineTotal)}</strong></div>`;
+  }).join('');
+  const paid=order.paymentStatus==='paid'?'مدفوع':order.paymentStatus==='unpaid'?'غير مدفوع':'';
+  document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
+    <h3 id="previousOrderHeading">طلب رقم: <bdi>${esc(order.orderId||key)}</bdi></h3>
+    <p class="previous-order-date">${esc(formatRegisteredOrderDate(order.createdAt))}</p>
+    ${lines||'<p class="empty">لا توجد بنود في الطلب.</p>'}
+    <div class="breakdown-row"><b>الإجمالي</b><strong>${savedOrderMoney(order.total)}</strong></div>
+    ${paid?`<div class="breakdown-row"><span>حالة الدفع:</span><strong>${paid}</strong></div>`:''}</section>`;
+  return true;
+}
+function openPreviousOrderDetail(key){
+  const user=previousOrdersUser();
+  if(!user||!renderPreviousOrderDetail(key))return toast('تعذر فتح الطلب. حدّث قائمة الطلبات وجرب تاني.',true);
+  const fromList=currentPageId()==='previousOrdersPage';
+  if(fromList)replacePreviousOrdersHistory({orderListScroll:window.scrollY});
+  showPage('previousOrderDetailPage');
+  replacePreviousOrdersHistory({page:'previousOrderDetailPage',historyOwner:user.uid,orderKey:key,fromPreviousOrdersList:fromList});
 }
 
 async function checkout(){
@@ -4812,6 +4886,11 @@ if(cloudAuth){
       cloudReady=false;cloudUid=null;accountBlocked=false;
       applyBlockedState();
       showCloudGate('login');
+      clearPreviousOrders();
+      if(isPreviousOrdersPage(currentPageId())){
+        pageHistorySilent=true;showPage('storePage');pageHistorySilent=false;
+        replacePreviousOrdersHistory({page:'storePage',historyOwner:null});
+      }
       document.getElementById('cloudAccountBtn').style.display='none';
       document.getElementById('customerProfileBtn').style.display='none';
       document.getElementById('adminOpenBtn').style.display='none';
@@ -4861,6 +4940,8 @@ Object.assign(DICT,{
   'البند ده مش موجود في الكتالوج حاليًا.':'This item is no longer in the catalog.',
   'البند ده ملوش رقم يربطه بالكتالوج.':'This order line has no catalog item ID.',
   'الطلبات السابقة':'Previous orders',
+  'تفاصيل الطلب':'Order details',
+  'تعذر فتح الطلب. حدّث قائمة الطلبات وجرب تاني.':'Could not open the order. Refresh the list and try again.',
   'سجّل الدخول لعرض طلباتك السابقة.':'Sign in to see your previous orders.',
   'جارٍ تحميل الطلبات السابقة...':'Loading your previous orders…',
   'لسه ما فيش طلبات سابقة.':'No previous orders yet.',
