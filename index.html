@@ -1344,6 +1344,16 @@ function effPrice(p){const d=parseFloat(p.discount)||0;return +(parseFloat(p.pri
 function getCurrentCartProduct(item){return products.find(p=>String(p.id)===String(item&&item.id))||item||{};}
 function getDeliveryAmount(){return parseFloat(localStorage.getItem(LS_DELIVERY))||0}
 function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(v)||0));scheduleCloudSave()}
+var MIN_CUSTOMER_DELIVERY=5;
+function customerDeliverySplit(rawShare,sub,delivery){
+  var share=Number(rawShare)||0,items=Number(sub)||0,del=Number(delivery)||0;
+  if(del>0&&items>0&&share<MIN_CUSTOMER_DELIVERY)return{share:MIN_CUSTOMER_DELIVERY,original:share,floored:true};
+  return{share:share,original:share,floored:false};
+}
+function deliveryShareText(split){
+  if(!split)return moneyText(0);
+  return split.floored?moneyText(split.share)+' ('+moneyText(split.original)+')':moneyText(split.share);
+}
 
 function getCurrentProductForCustomerItem(item){
   if(!item)return null;
@@ -1438,17 +1448,19 @@ function getAllDeposits(){return customers.reduce((s,c)=>s+(parseFloat(c.deposit
 function getCustomerTotals(customer,grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
   const sub=customerSubtotal(customer),delivery=getDeliveryAmount();
-  const deliveryShare=grandSubtotal>0?delivery*(sub/grandSubtotal):0;
+  const deliverySplit=customerDeliverySplit(grandSubtotal>0?delivery*(sub/grandSubtotal):0,sub,delivery);
+  const deliveryShare=deliverySplit.share,deliveryShareRaw=deliverySplit.original,deliveryFloored=deliverySplit.floored,deliveryLabel=deliveryShareText(deliverySplit);
   const total=sub+deliveryShare,deposit=parseFloat(customer.deposit)||0,net=total-deposit;
   let totalQty=0;(customer.items||[]).forEach(i=>{totalQty+=Number(i.qty)||0});
-  return{sub,deliveryShare,total,deposit,net,itemsCount:(customer.items||[]).length,totalQty};
+  return{sub,deliveryShare,deliveryShareRaw,deliveryFloored,deliveryLabel,total,deposit,net,itemsCount:(customer.items||[]).length,totalQty};
 }
 function getRegisteredTotals(customer,grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
   const sub=registeredCustomerSubtotal(customer),delivery=getDeliveryAmount();
-  const deliveryShare=grandSubtotal>0?delivery*(sub/grandSubtotal):0;
+  const deliverySplit=customerDeliverySplit(grandSubtotal>0?delivery*(sub/grandSubtotal):0,sub,delivery);
+  const deliveryShare=deliverySplit.share,deliveryShareRaw=deliverySplit.original,deliveryFloored=deliverySplit.floored,deliveryLabel=deliveryShareText(deliverySplit);
   const total=sub+deliveryShare,deposit=parseFloat(registeredDeposits[customer.uid])||0;
-  let totalQty=0;(customer.orders||[]).forEach(o=>registeredOrderItems(o).forEach(i=>{totalQty+=Number(i.quantity??i.qty)||0}));return{sub,deliveryShare,total,deposit,net:total-deposit,totalQty,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
+  let totalQty=0;(customer.orders||[]).forEach(o=>registeredOrderItems(o).forEach(i=>{totalQty+=Number(i.quantity??i.qty)||0}));return{sub,deliveryShare,deliveryShareRaw,deliveryFloored,deliveryLabel,total,deposit,net:total-deposit,totalQty,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
 }
 
 function showPage(id){
@@ -1661,8 +1673,8 @@ function renderCustomersSummary(){
   const registeredWithOrders=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0);
   const count=customers.length+registeredWithOrders.length;
   if(count){html+=`<div style="font-size:13px;color:#555;font-weight:bold;margin-bottom:4px">👥 تفاصيل العملاء (${count})</div><div class="cust-calc-wrap"><table class="cust-calc-table"><thead><tr><th>العميل</th><th>البنود</th><th>التوصيل</th><th>الإجمالي</th><th>المقدم</th><th>الصافي</th></tr></thead><tbody>`;
-    customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr onclick="closeCustomersSummary();openCustomerSummary(${c.id})"><td class="name-cell">👤 ${esc(c.name)}</td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${moneyText(t.deliveryShare)}</td><td>${moneyText(t.total)}</td><td class="deposit-cell">${moneyText(t.deposit)}</td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
-    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small>${esc(c.email)}</small></td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${moneyText(t.deliveryShare)}</td><td>${moneyText(t.total)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.deposit}" style="width:78px" onchange="saveRegisteredDeposit('${c.uid}',this.value)"></td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
+    customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr onclick="closeCustomersSummary();openCustomerSummary(${c.id})"><td class="name-cell">👤 ${esc(c.name)}</td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell">${moneyText(t.deposit)}</td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
+    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small>${esc(c.email)}</small></td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.deposit}" style="width:78px" onchange="saveRegisteredDeposit('${c.uid}',this.value)"></td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
     html+='</tbody></table></div>';
   }else html+='<p style="text-align:center;color:#999;padding:20px">لا يوجد عملاء</p>';
   document.getElementById('customersSummaryContent').innerHTML=html;
@@ -3085,7 +3097,7 @@ function exportRegisteredCustomerPDF(uid){
   </table>
   <div class="totals">
     <div class="total-row"><span>إجمالي البنود:</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>حصة التوصيل:</span><span>${moneyText(t.deliveryShare)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>حصة التوصيل:</span><span>${t.deliveryLabel} ${CURRENCY}</span></div>
     <div class="total-row"><span>الإجمالي:</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
     <div class="total-row"><span>المقدم:</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
     <div class="total-row final"><span>الصافي (${netStatus.label}):</span><span>${moneyText(netStatus.abs)} ${CURRENCY}</span></div>
@@ -4287,7 +4299,7 @@ function renderCustomerSummary(){
     <div class="summary-card">
       <h3>💰 تفاصيل الحساب</h3>
       <div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
-      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${moneyText(t.deliveryShare)} ${CURRENCY}</span></div>
+      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${t.deliveryLabel} ${CURRENCY}</span></div>
       <div class="breakdown-row"><span>الإجمالي</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
       <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
       <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}">
@@ -4335,7 +4347,7 @@ function renderRegisteredCustomerSummary(){
     <div class="summary-card">
       <h3>💰 تفاصيل الحساب</h3>
       <div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
-      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${moneyText(t.deliveryShare)} ${CURRENCY}</span></div>
+      <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${t.deliveryLabel} ${CURRENCY}</span></div>
       <div class="breakdown-row"><span>الإجمالي</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
       <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
       <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}">
@@ -4409,7 +4421,7 @@ function exportCustomerPDF(){
   </table>
   <div class="totals">
     <div class="total-row"><span>إجمالي البنود:</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>حصة التوصيل:</span><span>${moneyText(t.deliveryShare)} ${CURRENCY}</span></div>
+    <div class="total-row"><span>حصة التوصيل:</span><span>${t.deliveryLabel} ${CURRENCY}</span></div>
     <div class="total-row"><span>الإجمالي:</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
     <div class="total-row"><span>المقدم:</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
     <div class="total-row final"><span>الصافي (${netStatus.label}):</span><span>${moneyText(netStatus.abs)} ${CURRENCY}</span></div>
@@ -5507,7 +5519,7 @@ function applyNode(n){
   if(n.nodeType!==1)return;
   var tag=n.tagName;
   if(tag==='SCRIPT'||tag==='STYLE')return;
-  if(tag==='INPUT')localizeInput(n);
+  if(tag==='INPUT'&&n.matches&&n.matches(QTY_INPUTS))localizeInput(n);
   if(LANG==='en'){trAttrs(n);flipAlign(n,true);}
   else{restoreAttrs(n);flipAlign(n,false);}
 }
