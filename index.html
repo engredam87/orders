@@ -4158,7 +4158,7 @@ function showPDFPreview(html, customerName){
   };
 }
 
-function addProductToCart(productId,value){
+function addProductToCart(productId,value=1){
   const user=cloudAuth&&cloudAuth.currentUser;
   if(!user||!cloudReady||user.uid!==cloudUid)return toast('سجّل الدخول أولاً لإضافة البنود للسلة',true);
   const p=products.find(x=>Number(x.id)===Number(productId));
