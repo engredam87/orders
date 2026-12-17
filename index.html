@@ -4841,11 +4841,11 @@ function renderResetArchiveDetail(cache){
     <h3 id="previousOrderHeading">🧾 ${archiveTitleHtml(doc.createdAt,doc.label||doc.archiveId||'')}</h3>
     <p class="previous-order-date">${siteDateHtml(doc.createdAt)}</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:10px 0">
-      <div class="person-order-group"><small>عدد الطلبات</small><strong>${Number(totals.orders)||0}</strong></div>
-      <div class="person-order-group"><small>إجمالي الطلبات</small><strong>${savedOrderMoney(money)}</strong></div>
-      <div class="person-order-group"><small>المقدم</small><strong>${savedOrderMoney(deposit)}</strong></div>
-      <div class="person-order-group"><small>المدفوع</small><strong>${savedOrderMoney(Number(totals.paid))}</strong></div>
-      <div class="person-order-group"><small>غير المدفوع</small><strong>${savedOrderMoney(Number(totals.unpaid))}</strong></div>
+      <div class="person-order-group"><small style="display:block;margin-bottom:2px">عدد الطلبات</small><strong>${Number(totals.orders)||0}</strong></div>
+      <div class="person-order-group"><small style="display:block;margin-bottom:2px">إجمالي الطلبات</small><strong>${savedOrderMoney(money)}</strong></div>
+      <div class="person-order-group"><small style="display:block;margin-bottom:2px">المقدم</small><strong>${savedOrderMoney(deposit)}</strong></div>
+      <div class="person-order-group"><small style="display:block;margin-bottom:2px">المدفوع</small><strong>${savedOrderMoney(Number(totals.paid))}</strong></div>
+      <div class="person-order-group"><small style="display:block;margin-bottom:2px">غير المدفوع</small><strong>${savedOrderMoney(Number(totals.unpaid))}</strong></div>
     </div>
     <h4 style="margin:12px 0 6px">الجدول المجمع</h4>
     <table class="reset-table"><thead><tr><th>العميل</th><th>الهاتف</th><th>طلبات</th><th>إجمالي الطلبات</th><th>المقدم</th></tr></thead><tbody>${tableRows}</tbody></table>
