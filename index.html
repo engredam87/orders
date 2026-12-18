@@ -5463,6 +5463,20 @@ function localizeDigits(n){
   var out=mapDigits(cur,LANG!=='en');
   if(out!==cur)n.nodeValue=out;
 }
+function localizeStatementDigits(html){
+  try{
+    var doc=new DOMParser().parseFromString(html,'text/html');
+    if(!doc||!doc.body)return html;
+    var walker=doc.createTreeWalker(doc.body,NodeFilter.SHOW_TEXT,{acceptNode:function(node){
+      var tag=node.parentNode&&node.parentNode.nodeName?String(node.parentNode.nodeName).toUpperCase():'';
+      return (tag==='STYLE'||tag==='SCRIPT')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT;
+    }});
+    var nodes=[],n;
+    while((n=walker.nextNode()))nodes.push(n);
+    for(var i=0;i<nodes.length;i++)localizeDigits(nodes[i]);
+    return '<!DOCTYPE html>'+doc.documentElement.outerHTML;
+  }catch(e){console.error('statement digit mapping failed:',e);return html;}
+}
 var LANG='ar';
 var keys=Object.keys(DICT).filter(function(k){return k.length>1;}).sort(function(a,b){return b.length-a.length;});
 
@@ -5652,11 +5666,15 @@ try{
   var spp=window.showPDFPreview;
   if(typeof spp==='function'){
     window.showPDFPreview=function(html,name){
-      if(LANG==='en'&&typeof html==='string'){
-        html=tr(html)
-          .replace('lang="ar" dir="rtl"','lang="en" dir="ltr"')
-          .replace('td:first-child{text-align:right','td:first-child{text-align:left')
-          .replace('border-right:4px solid','border-left:4px solid');
+      if(typeof html==='string'){
+        if(LANG==='en'){
+          html=tr(html)
+            .replace('lang="ar" dir="rtl"','lang="en" dir="ltr"')
+            .replace('td:first-child{text-align:right','td:first-child{text-align:left')
+            .replace('tr.cat-row td{background:#eef1f8;color:#243b63;font-weight:bold;font-size:12px;text-align:right','tr.cat-row td{background:#eef1f8;color:#243b63;font-weight:bold;font-size:12px;text-align:left')
+            .replace('border-right:4px solid','border-left:4px solid');
+        }
+        html=localizeStatementDigits(html);
       }
       return spp.call(window,html,name);
     };
