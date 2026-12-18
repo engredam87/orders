@@ -3059,8 +3059,9 @@ function exportRegisteredCustomerPDF(uid){
     const quantity=values.quantity,effective=values.effectivePrice,discount=values.discount;
     const price=values.unitPrice,unit=(values.product&&values.product.unit)||item.unit||'';
     const lineTotal=values.lineTotal;
+    const catLabel=String((values.product&&values.product.cat)||item.category||item.cat||'').trim()||'بدون تصنيف';
     const orderLabel=`طلب رقم ${esc(o.orderId||o._firebaseKey||'')}`;
-    return `<tr><td>${esc((values.product&&values.product.name)||item.name||'بند')}<div style="font-size:10px;color:#999;font-weight:normal">${orderLabel}</div></td><td>${unit?esc(unit):'-'}</td><td>${moneyText(price)}</td><td>${discount}%</td><td>${moneyText(effective)}</td><td>${formatQty(quantity)}</td><td>${moneyText(lineTotal)}</td></tr>`;
+    return `<tr><td>${esc((values.product&&values.product.name)||item.name||'بند')}<div style="font-size:10px;color:#999;font-weight:normal">${orderLabel}</div></td><td class="cat-cell">${esc(catLabel)}</td><td>${unit?esc(unit):'-'}</td><td>${moneyText(price)}</td><td>${discount}%</td><td>${moneyText(effective)}</td><td>${formatQty(quantity)}</td><td>${moneyText(lineTotal)}</td></tr>`;
   })).join('');
   const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -3075,8 +3076,9 @@ function exportRegisteredCustomerPDF(uid){
     .info-row span:first-child{color:#777}
     .info-row strong{color:#333}
     table{width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px}
-    th{background:#667eea;color:white;padding:9px 6px;text-align:center;font-size:11px}
-    td{padding:8px 6px;text-align:center;border-bottom:1px solid #eee}
+    th{background:#667eea;color:white;padding:8px 4px;text-align:center;font-size:10px}
+    td{padding:7px 4px;text-align:center;border-bottom:1px solid #eee}
+    td.cat-cell{font-size:10px;color:#555;white-space:nowrap}
     td:first-child{text-align:right;font-weight:600}
     tr:nth-child(even) td{background:#fafafa}
     .totals{background:#f0fff4;padding:12px;border-radius:8px;border-right:4px solid #27ae60;margin-top:8px}
@@ -3095,8 +3097,8 @@ function exportRegisteredCustomerPDF(uid){
     <div class="info-row"><span>عدد البنود:</span><strong>${t.itemsCount}</strong></div>
   </div>
   <table>
-    <thead><tr><th>المنتج</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>السعر الفعلي</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
-    <tbody>${itemsRows||'<tr><td colspan="7" style="text-align:center;color:#999;padding:15px">لا توجد بنود</td></tr>'}</tbody>
+    <thead><tr><th>المنتج</th><th>التصنيف</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>السعر الفعلي</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
+    <tbody>${itemsRows||'<tr><td colspan="8" style="text-align:center;color:#999;padding:15px">لا توجد بنود</td></tr>'}</tbody>
   </table>
   <div class="totals">
     <div class="total-row"><span>إجمالي البنود:</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
@@ -4395,8 +4397,10 @@ function exportCustomerPDF(){
     const discount=product?(product.discount||0):(item.discountSnapshot||0);
     const unit=product?(product.unit||''):(item.unitSnapshot||'');
     const {effectivePrice:effective,lineTotal}=getCustomerItemCurrentValues(item);
+    const catLabel=String((product&&product.cat)||item.catSnapshot||'').trim()||'بدون تصنيف';
     return `<tr>
       <td>${esc(name)}</td>
+      <td class="cat-cell">${esc(catLabel)}</td>
       <td>${unit?esc(unit):'-'}</td>
       <td>${moneyText(price)}</td>
       <td>${discount}%</td>
@@ -4418,8 +4422,9 @@ function exportCustomerPDF(){
     .info-row span:first-child{color:#777}
     .info-row strong{color:#333}
     table{width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px}
-    th{background:#667eea;color:white;padding:9px 6px;text-align:center;font-size:11px}
-    td{padding:8px 6px;text-align:center;border-bottom:1px solid #eee}
+    th{background:#667eea;color:white;padding:8px 4px;text-align:center;font-size:10px}
+    td{padding:7px 4px;text-align:center;border-bottom:1px solid #eee}
+    td.cat-cell{font-size:10px;color:#555;white-space:nowrap}
     td:first-child{text-align:right;font-weight:600}
     tr:nth-child(even) td{background:#fafafa}
     .totals{background:#f0fff4;padding:12px;border-radius:8px;border-right:4px solid #27ae60;margin-top:8px}
@@ -4435,8 +4440,8 @@ function exportCustomerPDF(){
     <div class="info-row"><span>عدد البنود:</span><strong>${t.itemsCount}</strong></div>
   </div>
   <table>
-    <thead><tr><th>المنتج</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>السعر الفعلي</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
-    <tbody>${itemsRows||'<tr><td colspan="7" style="text-align:center;color:#999;padding:15px">لا توجد بنود</td></tr>'}</tbody>
+    <thead><tr><th>المنتج</th><th>التصنيف</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>السعر الفعلي</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
+    <tbody>${itemsRows||'<tr><td colspan="8" style="text-align:center;color:#999;padding:15px">لا توجد بنود</td></tr>'}</tbody>
   </table>
   <div class="totals">
     <div class="total-row"><span>إجمالي البنود:</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
