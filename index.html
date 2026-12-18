@@ -3049,25 +3049,63 @@ async function deleteRegisteredCustomer(){
   else toast('تم حذف طلبات العميل، لكن لم يكتمل: '+failed.join(' • ')+'. راجع صلاحيات Firebase.',true);
 }
 
+const STATEMENT_GROUPS_CSS=`
+    .st-group{margin-bottom:12px}
+    .st-cat{display:flex;align-items:center;gap:6px;margin:12px 0 2px;padding:7px 12px;border-radius:8px;background:#eef1f8;color:#243b63;font-size:13px;font-weight:bold;break-after:avoid;page-break-after:avoid}
+    .st-item{display:grid;grid-template-columns:34px 1fr auto;gap:8px;align-items:center;padding:9px 4px;border-bottom:1px solid #eee;break-inside:avoid;page-break-inside:avoid}
+    .st-item:last-child{border-bottom:none}
+    .st-emoji{font-size:20px;text-align:center;line-height:1}
+    .st-info h4{font-size:13px;margin:0 0 3px;font-weight:bold;color:#222}
+    .st-info p{font-size:11px;color:#777;margin:0}
+    .st-chip{background:#f3e5f5;color:#8e44ad;padding:1px 7px;border-radius:10px;font-size:10px;display:inline-block}
+    .st-total{color:#27ae60;font-weight:bold}
+    .st-qty{font-size:13px;font-weight:bold;color:#333;min-width:26px;text-align:center}
+    .st-order{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0 2px;padding:8px 12px;border-radius:8px;background:#f8f9ff;border-right:4px solid #667eea;font-size:12px;break-after:avoid;page-break-after:avoid}
+    .st-order b{color:#333}
+    .st-order .st-date{color:#777;font-size:10px}
+    .st-empty{text-align:center;color:#999;padding:15px;font-size:12px}
+`;
+function statementGroupsHtml(groups,lineFn){
+  return (groups||[]).map(g=>`<div class="st-group"><div class="st-cat"><span>🏷️ ${esc(g.cat==='__NONE__'?'بدون تصنيف':g.cat)}</span></div>${g.items.map(lineFn).join('')}</div>`).join('');
+}
+function statementItemHtml(o){
+  const unit=o.unit?'<span class="st-chip">'+esc(o.unit)+'</span> ':'';
+  const old=o.discount>0?'<s style="color:#bbb">'+numText(o.price)+'</s> ':'';
+  const total=moneyText(o.lineTotal)+' '+CURRENCY;
+  return `<div class="st-item"><span class="st-emoji">${esc(o.emoji||'📦')}</span><div class="st-info"><h4>${esc(o.name||'بند')}${o.deleted?' <span style="color:#e74c3c;font-size:10px;font-weight:normal">(محذوف)</span>':''}</h4><p>${unit}${old}${moneyText(o.effective)} × ${formatQty(o.qty)} = <span class="st-total">${total}</span></p></div><span class="st-qty">${formatQty(o.qty)}</span></div>`;
+}
 function exportRegisteredCustomerPDF(uid){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('تصدير كشف الحساب متاح للمدير فقط',true);
   const c=(registeredCustomers||[]).find(customer=>String(customer.uid)===String(uid));
   if(!c||!Array.isArray(c.orders)||!c.orders.length)return toast('لا توجد طلبات لهذا العميل لإنشاء كشف الحساب',true);
   const t=getRegisteredTotals(c),netStatus=getNetStatus(t.net);
-  const itemsRows=(c.orders||[]).flatMap(o=>registeredOrderItems(o).map(item=>{
+  const itemLineHtml=item=>{
     const values=getRegisteredItemCurrentValues(item);
-    const quantity=values.quantity,effective=values.effectivePrice,discount=values.discount;
-    const price=values.unitPrice,unit=(values.product&&values.product.unit)||item.unit||'';
-    const lineTotal=values.lineTotal;
-    const catLabel=String((values.product&&values.product.cat)||item.category||item.cat||'').trim()||'بدون تصنيف';
-    const orderLabel=`طلب رقم ${esc(o.orderId||o._firebaseKey||'')}`;
-    return `<tr><td>${esc((values.product&&values.product.name)||item.name||'بند')}<div style="font-size:10px;color:#999;font-weight:normal">${orderLabel}</div></td><td class="cat-cell">${esc(catLabel)}</td><td>${unit?esc(unit):'-'}</td><td>${moneyText(price)}</td><td>${discount}%</td><td>${moneyText(effective)}</td><td>${formatQty(quantity)}</td><td>${moneyText(lineTotal)}</td></tr>`;
-  })).join('');
+    const product=values.product;
+    return statementItemHtml({
+      name:(product&&product.name)||item.name||'بند',
+      emoji:(product&&product.emoji)||item.emoji||'',
+      unit:(product&&product.unit)||item.unit||'',
+      price:values.unitPrice,
+      discount:0,
+      effective:values.effectivePrice,
+      qty:values.quantity,
+      lineTotal:values.lineTotal
+    });
+  };
+  const itemsRows=(c.orders||[]).map(o=>{
+    const lines=statementGroupsHtml(
+      groupItemsByCategory(registeredOrderItems(o),it=>{const v=getRegisteredItemCurrentValues(it),product=v.product;return (product&&product.cat)||it.category||it.cat||'';}),
+      itemLineHtml
+    );
+    return `<div class="st-order"><b>🧾 طلب رقم ${esc(o.orderId||o._firebaseKey||'')}</b><span class="st-date">${siteDateHtml(o.createdAt)}</span><b>${moneyText(registeredOrderSubtotal(o))} ${CURRENCY}</b></div>${lines||'<div class="st-empty">لا توجد بنود</div>'}`;
+  }).join('');
   const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>كشف حساب - ${esc(c.name)}</title>
   <style>
     *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Tahoma,sans-serif}
+    @page{size:A4;margin:10mm}
     body{padding:20px;color:#333;max-width:850px;margin:0 auto;line-height:1.5;background:white}
     h1{text-align:center;color:#667eea;margin-bottom:6px;font-size:22px}
     .subtitle{text-align:center;color:#888;font-size:12px;margin-bottom:18px}
@@ -3075,17 +3113,12 @@ function exportRegisteredCustomerPDF(uid){
     .info-row{display:flex;justify-content:space-between;padding:5px 0;font-size:13px}
     .info-row span:first-child{color:#777}
     .info-row strong{color:#333}
-    table{width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px}
-    th{background:#667eea;color:white;padding:8px 4px;text-align:center;font-size:10px}
-    td{padding:7px 4px;text-align:center;border-bottom:1px solid #eee}
-    td.cat-cell{font-size:10px;color:#555;white-space:nowrap}
-    td:first-child{text-align:right;font-weight:600}
-    tr:nth-child(even) td{background:#fafafa}
-    .totals{background:#f0fff4;padding:12px;border-radius:8px;border-right:4px solid #27ae60;margin-top:8px}
+    ${STATEMENT_GROUPS_CSS}
+    .totals{background:#f0fff4;padding:12px;border-radius:8px;border-right:4px solid #27ae60;margin-top:8px;break-inside:avoid;page-break-inside:avoid}
     .total-row{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
     .total-row.final{border-top:2px solid ${netStatus.color};padding-top:9px;margin-top:4px;font-size:16px;font-weight:bold;color:${netStatus.color}}
-    .footer{text-align:center;color:#aaa;font-size:10px;margin-top:22px;padding-top:12px;border-top:1px dashed #ddd}
-    @media print{body{padding:12px}}
+    .footer{text-align:center;color:#aaa;font-size:10px;margin-top:14px;padding-top:10px;border-top:1px dashed #ddd}
+    @media print{body{padding:8px}}
   </style></head><body>
   <h1>🛍️ كشف حساب عميل</h1>
   <div class="subtitle">التاريخ: ${new Date().toLocaleDateString('ar-EG')}</div>
@@ -3096,10 +3129,7 @@ function exportRegisteredCustomerPDF(uid){
     <div class="info-row"><span>عدد الطلبات:</span><strong>${(c.orders||[]).length}</strong></div>
     <div class="info-row"><span>عدد البنود:</span><strong>${t.itemsCount}</strong></div>
   </div>
-  <table>
-    <thead><tr><th>المنتج</th><th>التصنيف</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>السعر الفعلي</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
-    <tbody>${itemsRows||'<tr><td colspan="8" style="text-align:center;color:#999;padding:15px">لا توجد بنود</td></tr>'}</tbody>
-  </table>
+  ${itemsRows||'<div class="st-empty">لا توجد بنود</div>'}
   <div class="totals">
     <div class="total-row"><span>إجمالي البنود:</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
     <div class="total-row"><span>حصة التوصيل:</span><span>${t.deliveryLabel} ${CURRENCY}</span></div>
@@ -4390,30 +4420,30 @@ function exportCustomerPDF(){
   const grandSubtotal=getGrandSubtotal();
   const t=getCustomerTotals(c,grandSubtotal);
   const netStatus = getNetStatus(t.net);
-  const itemsRows=c.items.map(item=>{
-    const product=getCurrentProductForCustomerItem(item);
-    const name=product?product.name:item.nameSnapshot;
-    const price=product?product.price:item.priceSnapshot;
-    const discount=product?(product.discount||0):(item.discountSnapshot||0);
-    const unit=product?(product.unit||''):(item.unitSnapshot||'');
-    const {effectivePrice:effective,lineTotal}=getCustomerItemCurrentValues(item);
-    const catLabel=String((product&&product.cat)||item.catSnapshot||'').trim()||'بدون تصنيف';
-    return `<tr>
-      <td>${esc(name)}</td>
-      <td class="cat-cell">${esc(catLabel)}</td>
-      <td>${unit?esc(unit):'-'}</td>
-      <td>${moneyText(price)}</td>
-      <td>${discount}%</td>
-      <td>${moneyText(effective)}</td>
-      <td>${formatQty(item.qty)}</td>
-      <td>${moneyText(lineTotal)}</td>
-    </tr>`;
-  }).join('');
+  const itemsRows=statementGroupsHtml(
+    groupItemsByCategory(c.items,item=>{const product=getCurrentProductForCustomerItem(item);return (product&&product.cat)||item.catSnapshot||'';}),
+    item=>{
+      const product=getCurrentProductForCustomerItem(item);
+      const {effectivePrice:effective,lineTotal}=getCustomerItemCurrentValues(item);
+      return statementItemHtml({
+        name:product?product.name:item.nameSnapshot,
+        emoji:product?product.emoji:item.emojiSnapshot,
+        unit:product?(product.unit||''):(item.unitSnapshot||''),
+        price:product?product.price:item.priceSnapshot,
+        discount:product?(product.discount||0):(item.discountSnapshot||0),
+        effective:effective,
+        qty:item.qty,
+        lineTotal:lineTotal,
+        deleted:!product
+      });
+    }
+  );
   const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>كشف حساب - ${esc(c.name)}</title>
   <style>
     *{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',Tahoma,sans-serif}
+    @page{size:A4;margin:10mm}
     body{padding:20px;color:#333;max-width:850px;margin:0 auto;line-height:1.5;background:white}
     h1{text-align:center;color:#667eea;margin-bottom:6px;font-size:22px}
     .subtitle{text-align:center;color:#888;font-size:12px;margin-bottom:18px}
@@ -4421,16 +4451,11 @@ function exportCustomerPDF(){
     .info-row{display:flex;justify-content:space-between;padding:5px 0;font-size:13px}
     .info-row span:first-child{color:#777}
     .info-row strong{color:#333}
-    table{width:100%;border-collapse:collapse;margin-bottom:16px;font-size:12px}
-    th{background:#667eea;color:white;padding:8px 4px;text-align:center;font-size:10px}
-    td{padding:7px 4px;text-align:center;border-bottom:1px solid #eee}
-    td.cat-cell{font-size:10px;color:#555;white-space:nowrap}
-    td:first-child{text-align:right;font-weight:600}
-    tr:nth-child(even) td{background:#fafafa}
-    .totals{background:#f0fff4;padding:12px;border-radius:8px;border-right:4px solid #27ae60;margin-top:8px}
+    ${STATEMENT_GROUPS_CSS}
+    .totals{background:#f0fff4;padding:12px;border-radius:8px;border-right:4px solid #27ae60;margin-top:8px;break-inside:avoid;page-break-inside:avoid}
     .total-row{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
     .total-row.final{border-top:2px solid ${netStatus.color};padding-top:9px;margin-top:4px;font-size:16px;font-weight:bold;color:${netStatus.color}}
-    .footer{text-align:center;color:#aaa;font-size:10px;margin-top:22px;padding-top:12px;border-top:1px dashed #ddd}
+    .footer{text-align:center;color:#aaa;font-size:10px;margin-top:14px;padding-top:10px;border-top:1px dashed #ddd}
   </style></head><body>
   <h1>🛍️ كشف حساب عميل</h1>
   <div class="subtitle">التاريخ: ${new Date().toLocaleDateString('ar-EG')}</div>
@@ -4439,10 +4464,7 @@ function exportCustomerPDF(){
     ${c.phone?`<div class="info-row"><span>الجوال:</span><strong>${esc(c.phone)}</strong></div>`:''}
     <div class="info-row"><span>عدد البنود:</span><strong>${t.itemsCount}</strong></div>
   </div>
-  <table>
-    <thead><tr><th>المنتج</th><th>التصنيف</th><th>الوحدة</th><th>السعر</th><th>الخصم</th><th>السعر الفعلي</th><th>الكمية</th><th>الإجمالي</th></tr></thead>
-    <tbody>${itemsRows||'<tr><td colspan="8" style="text-align:center;color:#999;padding:15px">لا توجد بنود</td></tr>'}</tbody>
-  </table>
+  ${itemsRows||'<div class="st-empty">لا توجد بنود</div>'}
   <div class="totals">
     <div class="total-row"><span>إجمالي البنود:</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
     <div class="total-row"><span>حصة التوصيل:</span><span>${t.deliveryLabel} ${CURRENCY}</span></div>
