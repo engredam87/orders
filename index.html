@@ -3598,6 +3598,27 @@ async function saveResetBackup(backupId,json,counts){
 }
 
 /* ===== أرشيف التصفير: طلب واحد لكل تصفير، وفيه تفاصيل كل عميل وجدول مجمع ===== */
+/* أي رقم في الأرشيف: لو ناقص أو مش صالح يبقى صفر، عشان بند واحد بايظ ما يسمّمش المجموع بـ NaN. */
+function resetNumOr0(value){
+  const n=Number(value);
+  return Number.isFinite(n)?n:0;
+}
+/* قيمة بند محفوظ: الإجمالي المحفوظ، وإلا السعر × الكمية بالخصم، وإلا صفر. دايماً رقم. */
+function archiveItemLineTotal(item){
+  const it=item||{};
+  const saved=it.lineTotal;
+  if(saved!==undefined&&saved!==null&&saved!==''&&Number.isFinite(Number(saved)))return Number(saved);
+  const rawQty=(it.quantity!==undefined&&it.quantity!==null)?it.quantity:it.qty;
+  const quantity=resetNumOr0(rawQty);
+  const rawPrice=(it.unitPrice!==undefined&&it.unitPrice!==null)?it.unitPrice:((it.price!==undefined&&it.price!==null)?it.price:it.priceSnapshot);
+  const unitPrice=resetNumOr0(rawPrice);
+  const rawDiscount=(it.discount!==undefined&&it.discount!==null)?it.discount:it.discountSnapshot;
+  const discount=resetNumOr0(rawDiscount);
+  const eff=Number(it.effectivePrice);
+  const effective=Number.isFinite(eff)?eff:+(unitPrice*(1-discount/100)).toFixed(2);
+  const cents=linePiastres(effective,quantity);
+  return Number.isFinite(cents)?cents/100:0;
+}
 function resetArchiveLabel(at){
   let when='';
   try{when=new Date(Number(at)).toLocaleString('ar-EG');}catch(e){when=String(at);}
@@ -3654,7 +3675,7 @@ function buildResetArchive(snap,archiveId){
     const depAmount=parseFloat(c.deposit)||0;
     if(!items.length&&!depAmount)return;
     itemsCount+=items.length;
-    localItemsCents+=sumPiastres(items,function(it){return toPiastres(it&&it.lineTotal);});
+    localItemsCents+=sumPiastres(items,function(it){return toPiastres(archiveItemLineTotal(it));});
     depositCents+=toPiastres(depAmount);
     customers.push({
       kind:'local',
@@ -3678,20 +3699,20 @@ function buildResetArchive(snap,archiveId){
     backupId:archiveId,
     createdAt:at,
     createdAtISO:new Date(at).toISOString(),
-    delivery:Number(getDeliveryAmount())||0,
+    delivery:resetNumOr0(getDeliveryAmount()),
     label:resetArchiveLabel(at),
     adminUid:cloudUid||null,
     counts:snap.counts,
     totals:{
-      orders:ordersCount,
-      customers:customers.length,
-      items:itemsCount,
-      money:moneyCents/100,
-      localItems:localItemsCents/100,
-      deposit:depositCents/100,
-      paid:paidCents/100,
-      unpaid:unpaidCents/100,
-      missingTotals:missingTotals
+      orders:resetNumOr0(ordersCount),
+      customers:resetNumOr0(customers.length),
+      items:resetNumOr0(itemsCount),
+      money:resetNumOr0(moneyCents/100),
+      localItems:resetNumOr0(localItemsCents/100),
+      deposit:resetNumOr0(depositCents/100),
+      paid:resetNumOr0(paidCents/100),
+      unpaid:resetNumOr0(unpaidCents/100),
+      missingTotals:resetNumOr0(missingTotals)
     },
     customers:customers,
     raw:{
@@ -3722,7 +3743,7 @@ async function saveResetArchive(archiveId,json,archive){
     kind:'reset-archive',
     status:'pending',
     label:archive.label,
-    delivery:Number(archive.delivery)||0,
+    delivery:resetNumOr0(archive.delivery),
     sha256:sha,
     size:json.length,
     chunkCount:chunks.length,
@@ -4492,8 +4513,7 @@ function archiveStatementLine(entry){
   const discount=Number(item.discount!==undefined?item.discount:item.discountSnapshot)||0;
   let effective=item.effectivePrice;
   effective=(effective!==undefined&&effective!==null&&Number.isFinite(Number(effective)))?Number(effective):+(unitPrice*(1-discount/100)).toFixed(2);
-  const savedTotal=item.lineTotal;
-  const lineTotal=savedOrderNumber(savedTotal)?Number(savedTotal):linePiastres(effective,quantity)/100;
+  const lineTotal=archiveItemLineTotal(item);
   return {
     name:String(item.name||item.nameSnapshot||'بند غير معروف'),
     unit:String(item.unit||item.unitSnapshot||''),
@@ -4513,7 +4533,7 @@ function archiveStatementDateText(ts){
   return d.toLocaleDateString(lang==='en'?'en-GB':'ar-EG');
 }
 function archiveCustomerSubtotal(customer){
-  return sumPiastres(archiveCustomerStatementEntries(customer).map(archiveStatementLine),function(line){return toPiastres(line.lineTotal);});
+  return resetNumOr0(sumPiastres(archiveCustomerStatementEntries(customer).map(archiveStatementLine),function(line){return toPiastres(line.lineTotal);})/100);
 }
 function archiveGrandSubtotal(archive){
   const list=Array.isArray(archive&&archive.customers)?archive.customers:[];
@@ -4950,7 +4970,7 @@ function resetArchiveCustomerMoney(customer){
 }
 function resetArchiveCustomerItemsMoney(customer){
   const items=Array.isArray(customer&&customer.items)?customer.items:[];
-  return sumPiastres(items,function(it){return toPiastres(it&&it.lineTotal);})/100;
+  return resetNumOr0(sumPiastres(items,function(it){return toPiastres(archiveItemLineTotal(it));})/100);
 }
 /* العميل العادي (مش مسجل) ملهوش طلبات، فإجمالي بنوده هو إجمالي طلباته: رقم واحد، مش صفر. */
 function resetArchiveCustomerFigure(customer){
@@ -5000,17 +5020,17 @@ function renderResetArchiveDetail(cache){
       ${orderBlocks}${localItems}
     </section>`;
   }).join('');
-  const money=Number(totals.money),deposit=Number(totals.deposit);
+  const money=resetNumOr0(totals.money),deposit=resetNumOr0(totals.deposit);
   let localItemsCents=0;
   customers.forEach(function(c){const f=resetArchiveCustomerFigure(c);if(!f.isOrders)localItemsCents+=toPiastres(f.money);});
-  const localItemsMoney=(totals.localItems!==undefined&&totals.localItems!==null)?Number(totals.localItems):localItemsCents/100;
+  const localItemsMoney=(totals.localItems!==undefined&&totals.localItems!==null&&Number.isFinite(Number(totals.localItems)))?Number(totals.localItems):resetNumOr0(localItemsCents/100);
   let localTabsCount=0,registeredOrdersCount=0;
   customers.forEach(function(c){
     const f=resetArchiveCustomerFigure(c);
     if(f.isOrders)registeredOrdersCount+=f.count;else localTabsCount++;
   });
   const ordersCountAll=registeredOrdersCount+localTabsCount;
-  const ordersMoneyAll=(Number.isFinite(money)?money:0)+localItemsMoney;
+  const ordersMoneyAll=resetNumOr0(money)+resetNumOr0(localItemsMoney);
   const savedDelivery=(doc.delivery!==undefined&&doc.delivery!==null)?Number(doc.delivery):((cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?Number(cache.meta.delivery):null);
   const deliveryTile=Number.isFinite(savedDelivery)
     ?`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>${savedOrderMoney(savedDelivery)}</strong></div>`
