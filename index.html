@@ -3603,22 +3603,30 @@ function resetNumOr0(value){
   const n=Number(value);
   return Number.isFinite(n)?n:0;
 }
-/* قيمة بند محفوظ: الإجمالي المحفوظ، وإلا السعر × الكمية بالخصم، وإلا صفر. دايماً رقم. */
-function archiveItemLineTotal(item){
+/* قيم بند محفوظ في الأرشيف: القيم المحفوظة وقت التصفير الأولوية دايماً (السعر اللي اتحاسب عليه العميل)،
+   ولو الأرشيف قديم وما حفظش القيم دي، بنجيبها من الكتالوج، وآخر حل اللقطة. كل رقم دايماً رقم. */
+function archiveItemValues(item){
   const it=item||{};
-  const saved=it.lineTotal;
-  if(saved!==undefined&&saved!==null&&saved!==''&&Number.isFinite(Number(saved)))return Number(saved);
-  const rawQty=(it.quantity!==undefined&&it.quantity!==null)?it.quantity:it.qty;
-  const quantity=resetNumOr0(rawQty);
-  const rawPrice=(it.unitPrice!==undefined&&it.unitPrice!==null)?it.unitPrice:((it.price!==undefined&&it.price!==null)?it.price:it.priceSnapshot);
+  const quantity=resetNumOr0(it.quantity!==undefined&&it.quantity!==null?it.quantity:it.qty);
+  const storedUnit=(it.unitPrice!==undefined&&it.unitPrice!==null&&Number.isFinite(Number(it.unitPrice)));
+  const storedEffective=(it.effectivePrice!==undefined&&it.effectivePrice!==null&&Number.isFinite(Number(it.effectivePrice)));
+  const storedTotal=(it.lineTotal!==undefined&&it.lineTotal!==null&&it.lineTotal!==''&&Number.isFinite(Number(it.lineTotal)));
+  let product=null;
+  if(!storedUnit&&!storedEffective&&!storedTotal)product=getCurrentProductForRegisteredItem(it);
+  const rawPrice=storedUnit?it.unitPrice:(product?product.price:((it.price!==undefined&&it.price!==null)?it.price:it.priceSnapshot));
   const unitPrice=resetNumOr0(rawPrice);
-  const rawDiscount=(it.discount!==undefined&&it.discount!==null)?it.discount:it.discountSnapshot;
+  const rawDiscount=storedUnit?(it.discount!==undefined&&it.discount!==null?it.discount:it.discountSnapshot)
+    :(product?product.discount:(it.discount!==undefined&&it.discount!==null?it.discount:it.discountSnapshot));
   const discount=resetNumOr0(rawDiscount);
-  const eff=Number(it.effectivePrice);
-  const effective=Number.isFinite(eff)?eff:+(unitPrice*(1-discount/100)).toFixed(2);
-  const cents=linePiastres(effective,quantity);
-  return Number.isFinite(cents)?cents/100:0;
+  const effectivePrice=storedEffective?Number(it.effectivePrice):+(unitPrice*(1-discount/100)).toFixed(2);
+  const cents=storedTotal?toPiastres(it.lineTotal):linePiastres(effectivePrice,quantity);
+  const hasMoney=storedTotal||storedUnit||storedEffective||!!product
+    ||(it.price!==undefined&&it.price!==null)||(it.priceSnapshot!==undefined&&it.priceSnapshot!==null)
+    ||(it.unitPrice!==undefined&&it.unitPrice!==null);
+  return {product:product,quantity:quantity,unitPrice:unitPrice,discount:discount,effectivePrice:effectivePrice,
+    lineTotal:Number.isFinite(cents)?cents/100:0,hasMoney:hasMoney};
 }
+function archiveItemLineTotal(item){return archiveItemValues(item).lineTotal;}
 function resetArchiveLabel(at){
   let when='';
   try{when=new Date(Number(at)).toLocaleString('ar-EG');}catch(e){when=String(at);}
@@ -3672,10 +3680,23 @@ function buildResetArchive(snap,archiveId){
   });
   (Array.isArray(snap.localCustomers)?snap.localCustomers:[]).forEach(function(c,index){
     const items=Array.isArray(c.items)?c.items:[];
+    /* بنثبّت على كل بند القيم اللي كانت بتتحاسب بيها ساعة التصفير، عشان السعر ما يتغيرش بعد كده. */
+    const frozenItems=items.map(function(it){
+      const copy=resetArchiveCopy(it)||{};
+      const values=getCustomerItemCurrentValues(it);
+      const product=values.product;
+      copy.quantity=values.quantity;
+      copy.unitPrice=values.unitPrice;
+      copy.discount=values.discount;
+      copy.effectivePrice=values.effectivePrice;
+      copy.lineTotal=values.lineTotal;
+      if(product){if(!copy.name)copy.name=product.name;if(!copy.unit)copy.unit=product.unit||'';if(!copy.cat)copy.cat=product.cat||'';}
+      return copy;
+    });
     const depAmount=parseFloat(c.deposit)||0;
     if(!items.length&&!depAmount)return;
     itemsCount+=items.length;
-    localItemsCents+=sumPiastres(items,function(it){return toPiastres(archiveItemLineTotal(it));});
+    localItemsCents+=sumPiastres(frozenItems,function(it){return toPiastres(archiveItemLineTotal(it));});
     depositCents+=toPiastres(depAmount);
     customers.push({
       kind:'local',
@@ -3687,7 +3708,7 @@ function buildResetArchive(snap,archiveId){
       depositAmount:depAmount,
       depositRaw:resetArchiveCopy(c.deposit),
       orders:[],
-      items:resetArchiveCopy(items)||[]
+      items:frozenItems
     });
   });
   customers.sort(function(a,b){return String(a.name).localeCompare(String(b.name),'ar');});
@@ -4508,21 +4529,17 @@ function archiveCustomerStatementEntries(customer){
 }
 function archiveStatementLine(entry){
   const item=(entry&&entry.item)||{};
-  const quantity=Number(item.quantity!==undefined?item.quantity:item.qty)||0;
-  const unitPrice=Number(item.unitPrice!==undefined?item.unitPrice:(item.price!==undefined?item.price:item.priceSnapshot))||0;
-  const discount=Number(item.discount!==undefined?item.discount:item.discountSnapshot)||0;
-  let effective=item.effectivePrice;
-  effective=(effective!==undefined&&effective!==null&&Number.isFinite(Number(effective)))?Number(effective):+(unitPrice*(1-discount/100)).toFixed(2);
-  const lineTotal=archiveItemLineTotal(item);
+  const values=archiveItemValues(item);
+  const product=values.product;
   return {
-    name:String(item.name||item.nameSnapshot||'بند غير معروف'),
-    unit:String(item.unit||item.unitSnapshot||''),
-    quantity:quantity,
-    unitPrice:unitPrice,
-    discount:discount,
-    effectivePrice:effective,
-    lineTotal:lineTotal,
-    cat:archiveStatementCategory(item),
+    name:String(item.name||(product&&product.name)||item.nameSnapshot||'بند غير معروف'),
+    unit:String(item.unit||(product&&product.unit)||item.unitSnapshot||''),
+    quantity:values.quantity,
+    unitPrice:values.unitPrice,
+    discount:values.discount,
+    effectivePrice:values.effectivePrice,
+    lineTotal:values.lineTotal,
+    cat:archiveStatementCategory(item)||(product&&product.cat)||'',
     orderId:String((entry&&entry.orderId)||'')
   };
 }
@@ -4537,7 +4554,8 @@ function archiveCustomerSubtotal(customer){
 }
 function archiveGrandSubtotal(archive){
   const list=Array.isArray(archive&&archive.customers)?archive.customers:[];
-  return sumPiastres(list,function(c){return archiveCustomerSubtotal(c);})/100;
+  /* archiveCustomerSubtotal بيرجّع جنيه مش قروش، فبنجمع قروشه ونقسم مرة واحدة بس. */
+  return resetNumOr0(sumPiastres(list,function(c){return toPiastres(archiveCustomerSubtotal(c));})/100);
 }
 /* نفس كشف حساب إدارة العملاء بالحرف: نفس البنّاء، ونفس حصة التوصيل (توصيل × بنود العميل ÷ إجمالي البنود، مع الحد الأدنى)،
    بس بالأرقام المحفوظة في الأرشيف بدل أسعار البنود النهاردة. */
@@ -4954,9 +4972,10 @@ async function loadResetArchiveDocument(archiveId){
 function resetArchiveOrderLines(order){
   const items=Array.isArray(order&&order.items)?order.items:Object.values((order&&order.items)||{});
   return items.filter(function(it){return it&&typeof it==='object';}).map(function(it){
-    const qty=it.quantity!==undefined?it.quantity:it.qty;
-    const unitPrice=it.effectivePrice!==undefined?it.effectivePrice:(it.unitPrice!==undefined?it.unitPrice:it.price);
-    return `<div class="person-order-line"><span>${orderEmoji(it.productId,it.emoji)} ${esc(it.name||'بند غير معروف')}${savedOrderNumber(qty)?' × '+formatQty(qty):''}${it.unit?' '+esc(it.unit):''}${savedOrderNumber(unitPrice)?`<small class="previous-order-unit-price">سعر الوحدة: ${savedOrderMoney(unitPrice)}</small>`:''}</span><strong>${savedOrderMoney(it.lineTotal)}</strong></div>`;
+    const values=archiveItemValues(it);
+    const name=(values.product&&values.product.name)||it.name||it.nameSnapshot||'بند غير معروف';
+    const unit=(values.product&&values.product.unit)||it.unit||it.unitSnapshot||'';
+    return `<div class="person-order-line"><span>${orderEmoji(it.productId,it.emoji)} ${esc(name)} × ${formatQty(values.quantity)}${unit?' '+esc(unit):''}<small class="previous-order-unit-price">سعر الوحدة: ${values.hasMoney?savedOrderMoney(values.unitPrice):'غير متاح'}</small></span><strong>${values.hasMoney?savedOrderMoney(values.lineTotal):'غير متاح'}</strong></div>`;
   }).join('');
 }
 function resetArchiveCustomerMoney(customer){
@@ -4975,12 +4994,10 @@ function resetArchiveCustomerItemsMoney(customer){
 /* العميل العادي (مش مسجل) ملهوش طلبات، فإجمالي بنوده هو إجمالي طلباته: رقم واحد، مش صفر. */
 function resetArchiveCustomerFigure(customer){
   const orders=Array.isArray(customer&&customer.orders)?customer.orders:[];
-  if(orders.length){
-    const money=resetArchiveCustomerMoney(customer);
-    return {isOrders:true,count:orders.length,money:money.cents/100,missing:money.missing};
-  }
+  const money=archiveCustomerSubtotal(customer);
+  if(orders.length)return {isOrders:true,count:orders.length,money:money,missing:0};
   const items=Array.isArray(customer&&customer.items)?customer.items:[];
-  return {isOrders:false,count:items.length,money:resetArchiveCustomerItemsMoney(customer),missing:0};
+  return {isOrders:false,count:items.length,money:money,missing:0};
 }
 function renderResetArchiveDetail(cache){
   const doc=(cache&&cache.doc)||{},totals=doc.totals||{};
@@ -4989,10 +5006,19 @@ function renderResetArchiveDetail(cache){
     const figure=resetArchiveCustomerFigure(c);
     return `<tr><td>${esc(c.name||'بدون اسم')}</td><td>${esc(c.phone||'—')}</td><td>${figure.isOrders?figure.count:1}</td><td>${savedOrderMoney(figure.money)}</td><td>${savedOrderMoney(Number(c.depositAmount)||0)}</td></tr>`;
   }).join('');
+  const archiveDelivery=(doc.delivery!==undefined&&doc.delivery!==null)?resetNumOr0(doc.delivery):((cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?resetNumOr0(cache.meta.delivery):0);
+  const archiveGrand=archiveGrandSubtotal(doc);
   const sections=customers.map(function(c,ci){
     const orders=Array.isArray(c.orders)?c.orders:[];
     const figure=resetArchiveCustomerFigure(c);
-    const figureHtml=`<span>طلبات: <b>${figure.isOrders?figure.count:1}</b></span><span>بنود: <b>${figure.count}</b></span><span>إجمالي الطلبات: <b>${savedOrderMoney(figure.money)}</b></span>`;
+    const split=customerDeliverySplit(archiveGrand>0?archiveDelivery*(figure.money/archiveGrand):0,figure.money,archiveDelivery);
+    const customerTotal=figure.money+split.share;
+    const customerNet=customerTotal-(resetNumOr0(c.depositAmount));
+    const customerNetStatus=getNetStatus(customerNet);
+    const figureHtml=`<span>طلبات: <b>${figure.isOrders?figure.count:1}</b></span><span>بنود: <b>${figure.count}</b></span><span>إجمالي الطلبات: <b>${savedOrderMoney(figure.money)}</b></span>`
+      +`<span>حصة التوصيل: <b>${deliveryShareText(split)}</b></span>`
+      +`<span>الإجمالي: <b>${savedOrderMoney(customerTotal)}</b></span>`
+      +`<span>الصافي: <b style="color:${customerNetStatus.color}">${savedOrderMoney(customerNetStatus.abs)} (${customerNetStatus.label})</b></span>`;
     const orderBlocks=orders.map(function(entry){
       const order=(entry&&entry.order)||{};
       const status=String(order.paymentStatus||'').toLowerCase();
@@ -5006,9 +5032,10 @@ function renderResetArchiveDetail(cache){
       </div>`;
     }).join('');
     const localItems=(Array.isArray(c.items)?c.items:[]).map(function(it){
-      const qty=it.qty!==undefined?it.qty:it.quantity;
-      const price=it.priceSnapshot!==undefined?it.priceSnapshot:(it.price!==undefined?it.price:it.unitPrice);
-      return `<div class="person-order-line"><span>${orderEmoji(it.productId,it.emojiSnapshot||it.emoji)} ${esc(it.nameSnapshot||it.name||'بند غير معروف')}${savedOrderNumber(qty)?' × '+formatQty(qty):''}${(it.unitSnapshot||it.unit)?' '+esc(it.unitSnapshot||it.unit):''}${savedOrderNumber(price)?`<small class="previous-order-unit-price">سعر الوحدة: ${savedOrderMoney(price)}</small>`:''}</span><strong>${savedOrderMoney(it.lineTotal)}</strong></div>`;
+      const values=archiveItemValues(it);
+      const name=(values.product&&values.product.name)||it.name||it.nameSnapshot||'بند غير معروف';
+      const unit=(values.product&&values.product.unit)||it.unit||it.unitSnapshot||'';
+      return `<div class="person-order-line"><span>${orderEmoji(it.productId,it.emojiSnapshot||it.emoji)} ${esc(name)} × ${formatQty(values.quantity)}${unit?' '+esc(unit):''}<small class="previous-order-unit-price">سعر الوحدة: ${values.hasMoney?savedOrderMoney(values.unitPrice):'غير متاح'}</small></span><strong>${values.hasMoney?savedOrderMoney(values.lineTotal):'غير متاح'}</strong></div>`;
     }).join('');
     return `<section class="summary-card" style="margin:12px 0">
       <div class="archive-customer-head">
@@ -5021,17 +5048,15 @@ function renderResetArchiveDetail(cache){
     </section>`;
   }).join('');
   const money=resetNumOr0(totals.money),deposit=resetNumOr0(totals.deposit);
-  let localItemsCents=0;
-  customers.forEach(function(c){const f=resetArchiveCustomerFigure(c);if(!f.isOrders)localItemsCents+=toPiastres(f.money);});
-  const localItemsMoney=(totals.localItems!==undefined&&totals.localItems!==null&&Number.isFinite(Number(totals.localItems)))?Number(totals.localItems):resetNumOr0(localItemsCents/100);
-  let localTabsCount=0,registeredOrdersCount=0;
+  let localTabsCount=0,registeredOrdersCount=0,allSubCents=0;
   customers.forEach(function(c){
     const f=resetArchiveCustomerFigure(c);
+    allSubCents+=toPiastres(f.money);
     if(f.isOrders)registeredOrdersCount+=f.count;else localTabsCount++;
   });
   const ordersCountAll=registeredOrdersCount+localTabsCount;
-  const ordersMoneyAll=resetNumOr0(money)+resetNumOr0(localItemsMoney);
-  const savedDelivery=(doc.delivery!==undefined&&doc.delivery!==null)?Number(doc.delivery):((cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?Number(cache.meta.delivery):null);
+  const ordersMoneyAll=resetNumOr0(allSubCents/100);
+  const savedDelivery=(doc.delivery!==undefined&&doc.delivery!==null)||(cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?archiveDelivery:null;
   const deliveryTile=Number.isFinite(savedDelivery)
     ?`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>${savedOrderMoney(savedDelivery)}</strong></div>`
     :`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>—</strong></div>`;
