@@ -3363,7 +3363,7 @@ function resetSwipeReset(){
   if(track)track.classList.remove('done','dragging');
   if(handle)handle.style.transform='translateX(0px)';
   if(fill)fill.style.width='0px';
-  if(label)label.textContent='اسحب للتصفير';
+  if(label){label.textContent='اسحب للتصفير';label.style.opacity='1';}
   updateResetConfirmState();
 }
 function resetSwipeMax(track,handle){return Math.max(1,track.clientWidth-handle.offsetWidth-8);}
@@ -3374,7 +3374,7 @@ function resetSwipeComplete(){
   resetSwipeDone=true;
   if(track)track.classList.add('done');
   if(handle&&track&&fill)fill.style.width=track.clientWidth+'px';
-  if(label)label.textContent='تم التأكيد';
+  if(label){label.textContent='تم التأكيد';label.style.opacity='1';}
   updateResetConfirmState();
   runReset();
 }
@@ -3404,6 +3404,9 @@ function resetSwipeInit(){
     handle.style.transform='translateX('+(travel*resetSwipeDrag.sign)+'px)';
     const fill=document.getElementById('resetSwipeFill');
     if(fill)fill.style.width=(travel+handle.offsetWidth)+'px';
+    /* الكلمة بتخف كل ما المقبض يتقدّم، عشان المقبض ما يغطيهاش */
+    const label=document.getElementById('resetSwipeLabel');
+    if(label)label.style.opacity=String(Math.max(0,1-(travel/max)*1.6));
     if(e.cancelable)e.preventDefault();
   };
   const onEnd=function(){
