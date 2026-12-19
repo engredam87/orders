@@ -1013,7 +1013,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="rc-summary" id="resetReviewSummary"></div>
     <div class="reset-counts" id="resetReviewCounts"></div>
     <div id="resetReviewList"></div>
-    <div class="rc-danger-box">اللي هيتم مسحه نهائي: البنود وطلبات العملاء والمقدمات. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.<br>🚚 <b>مبلغ التوصيل مش هيتغير:</b> هيفضل زي ما هو، ومحفوظ كمان في أرشيف الطلبات السابقة.</div>
+    <div class="rc-danger-box">اللي هيتم مسحه نهائي: البنود وطلبات العملاء والمقدمات. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.<br>🚚 <b>مبلغ التوصيل هيتصفّر هو كمان</b>، وقيمته وقت التصفير بتتحفظ في أرشيف الطلبات السابقة.</div>
     <div id="resetReviewMessage" style="font-size:12px;margin:8px 0;min-height:16px"></div>
     <div class="modal-btns">
       <button type="button" class="cancel-btn" onclick="closeResetModals()">إلغاء</button>
@@ -3558,6 +3558,8 @@ function buildResetPayload(snap,backupId){
   Object.keys(orders).forEach(function(uid){clearedUids[uid]=true;});
   Object.keys(deposits).forEach(function(uid){clearedUids[uid]=true;});
   if(snap.localCustomers.length)payload['mystore/'+(cloudUid||'unknown')+'/customers']=cleared;
+  /* مبلغ التوصيل بيتصفّر هو كمان مع البنود والمقدمات. القيمة القديمة محفوظة في الأرشيف والنسخة الاحتياطية. */
+  payload['mystore/'+(cloudUid||'unknown')+'/delivery']=0;
   payload['mystore/'+(cloudUid||'unknown')+'/lastReset']={
     at:Date.now(),
     by:cloudUid||null,
@@ -3835,8 +3837,10 @@ function applyResetLocally(snap,backupId,check){
     copy.orders=[];copy.cleared=true;return copy;
   });
   currentCustomerId=null;currentRegisteredUid=null;
-  /* مبلغ التوصيل مقصود إنه ما يتلمسش هنا: التصفير بيصفّر البنود والمقدمات بس. */
-  lastResetInfo={at:Date.now(),backupId:backupId,counts:snap.counts,delivery:getDeliveryAmount()};
+  /* بنحفظ القيمة القديمة للتوصيل في سطر «آخر تصفير»، وبعدين بنصفّر التوصيل زي البنود والمقدمات. */
+  const keptDelivery=resetNumOr0(getDeliveryAmount());
+  try{localStorage.setItem(LS_DELIVERY,JSON.stringify(0));}catch(e){}
+  lastResetInfo={at:Date.now(),backupId:backupId,counts:snap.counts,delivery:keptDelivery};
   resetSnapshot=null;
   renderResetZone();
   renderCustomers();
@@ -3852,9 +3856,9 @@ async function openResetReview(){
   try{
     resetSnapshot=await collectResetSnapshot();
     const c=resetSnapshot.counts;
-    if(!c.itemsTotal&&!c.ordersTotal&&!c.depositTotal){
+    if(!c.itemsTotal&&!c.ordersTotal&&!c.depositTotal&&resetNumOr0(getDeliveryAmount())<=0){
       resetSnapshot=null;
-      return toast('مفيش بنود ولا مقدمات عشان تتصفّر',true);
+      return toast('مفيش بنود ولا مقدمات ولا مبلغ توصيل عشان يتصفّر',true);
     }
     renderResetReview();
     document.getElementById('resetReviewModal').classList.add('active');
@@ -3884,7 +3888,7 @@ function renderResetReview(){
       '<div><b>'+resetOrdersDisplayCount(c)+'</b><span>طلب</span></div>'+
       '<div><b>'+c.customersAffected+'</b><span>عميل متأثر</span></div>'+
       '<div><b>'+moneyText(c.depositTotal)+'</b><span>مقدم هيتصفّر ('+CURRENCY+')</span></div>'+
-      '<div><b>'+moneyText(getDeliveryAmount())+'</b><span>توصيل هيفضل زي ما هو ('+CURRENCY+')</span></div>';
+      '<div><b>'+moneyText(getDeliveryAmount())+'</b><span>توصيل هيتصفّر ('+CURRENCY+')</span></div>';
   }
   const listBox=document.getElementById('resetReviewList');
   if(listBox){
@@ -4023,7 +4027,7 @@ function showResetDone(snap,saved,check,downloaded,archive){
       '<div><span>طلبات اتمسحت:</span> <b>'+resetOrdersDisplayCount(c)+'</b></div>'+
       '<div><span>عملاء اتأثروا:</span> <b>'+c.customersAffected+'</b></div>'+
       '<div><span>مقدم اتصفّر:</span> <b>'+moneyText(c.depositTotal)+' '+CURRENCY+'</b></div>'+
-      '<div><span>مبلغ التوصيل اتحفظ:</span> <b>'+moneyText(getDeliveryAmount())+' '+CURRENCY+'</b></div>'+
+      '<div><span>مبلغ التوصيل اتصفّر (محفوظ في الأرشيف):</span> <b>'+moneyText(resetNumOr0(lastResetInfo&&lastResetInfo.delivery))+' '+CURRENCY+'</b></div>'+
       '<div><span>النسخة الاحتياطية:</span> <b>'+esc(String(saved&&saved.id||''))+'</b></div>'+
       '<div><span>أرشيف الطلبات:</span> <b>'+(archive&&archive.createdAt?archiveTitleHtml(archive.createdAt,archive.label):esc(String(archive&&archive.label||'')))+'</b></div>';
   }
@@ -4195,6 +4199,9 @@ async function runRestore(){
     Object.keys(deposits).forEach(function(uid){payload['deposits/'+uid]=deposits[uid];});
     const localCustomers=Array.isArray(data.localCustomers)?data.localCustomers:[];
     if(localCustomers.length)payload['mystore/'+(cloudUid||'unknown')+'/customers']=localCustomers;
+    /* التصفير بيصفّر التوصيل، فالاستعادة بترجّع قيمة التوصيل اللي كانت في نفس النسخة. */
+    const restoredDelivery=(data.delivery!==undefined&&data.delivery!==null)?resetNumOr0(data.delivery):null;
+    if(restoredDelivery!==null)payload['mystore/'+(cloudUid||'unknown')+'/delivery']=restoredDelivery;
     payload['mystore/'+(cloudUid||'unknown')+'/lastRestore']={at:Date.now(),by:cloudUid||null,backupId:r.id};
     if(!Object.keys(payload).length)throw new Error('nothing-to-restore');
     msg('١/٢ — استعادة البيانات...');
@@ -4206,6 +4213,7 @@ async function runRestore(){
     try{localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));}catch(e){}
     registeredDeposits={};
     Object.keys(deposits).forEach(function(uid){const v=deposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;});
+    if(restoredDelivery!==null){try{localStorage.setItem(LS_DELIVERY,JSON.stringify(restoredDelivery));}catch(e){}}
     renderCustomers();
     renderHomeSummary();
     renderAggregatedItems();
