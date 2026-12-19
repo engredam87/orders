@@ -5065,7 +5065,7 @@ function renderResetArchiveDetail(cache){
   document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
     <h3 id="previousOrderHeading">🧾 ${archiveTitleHtml(doc.createdAt,doc.label||doc.archiveId||'')}</h3>
     <p class="previous-order-date">${siteDateHtml(doc.createdAt)}</p>
-    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin:10px 0">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:10px 0">
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">عدد الطلبات</small><strong>${Number(totals.orders)||0}</strong></div>
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">إجمالي الطلبات</small><strong>${savedOrderMoney(money)}</strong></div>
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">المقدم</small><strong>${savedOrderMoney(deposit)}</strong></div>
