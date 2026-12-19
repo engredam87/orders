@@ -1013,7 +1013,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="rc-summary" id="resetReviewSummary"></div>
     <div class="reset-counts" id="resetReviewCounts"></div>
     <div id="resetReviewList"></div>
-    <div class="rc-danger-box">اللي هيتم مسحه نهائي: البنود وطلبات العملاء والمقدمات. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.</div>
+    <div class="rc-danger-box">اللي هيتم مسحه نهائي: البنود وطلبات العملاء والمقدمات. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.<br>🚚 <b>مبلغ التوصيل مش هيتغير:</b> هيفضل زي ما هو، ومحفوظ كمان في أرشيف الطلبات السابقة.</div>
     <div id="resetReviewMessage" style="font-size:12px;margin:8px 0;min-height:16px"></div>
     <div class="modal-btns">
       <button type="button" class="cancel-btn" onclick="closeResetModals()">إلغاء</button>
@@ -3459,7 +3459,8 @@ function renderResetZone(){
   const c=lastResetInfo.counts||{};
   let when='';
   when=siteDateHtml(lastResetInfo.at);
-  box.innerHTML='آخر تصفير: '+when+' — عملاء: '+Number(c.customersAffected||0)+'، بنود: '+Number(c.itemsTotal||0)+'، طلبات: '+Number(c.ordersTotal||0)+'، مقدم: '+moneyText(Number(c.depositTotal||0))+' '+CURRENCY+'.';
+  const keptDelivery=(lastResetInfo.delivery!==undefined&&lastResetInfo.delivery!==null)?'، توصيل محفوظ: '+moneyText(Number(lastResetInfo.delivery))+' '+CURRENCY:'';
+  box.innerHTML='آخر تصفير: '+when+' — عملاء: '+Number(c.customersAffected||0)+'، بنود: '+Number(c.itemsTotal||0)+'، طلبات: '+Number(c.ordersTotal||0)+'، مقدم: '+moneyText(Number(c.depositTotal||0))+' '+CURRENCY+keptDelivery+'.';
   renderRestoreZoneButton();
 }
 try{document.addEventListener('sitelangchange',function(){renderResetZone();});}catch(e){}
@@ -3705,11 +3706,12 @@ function buildResetArchive(snap,archiveId){
   return {
     app:'mystore',
     kind:'reset-archive',
-    version:1,
+    version:2,
     archiveId:archiveId,
     backupId:archiveId,
     createdAt:at,
     createdAtISO:new Date(at).toISOString(),
+    delivery:Number(getDeliveryAmount())||0,
     label:resetArchiveLabel(at),
     adminUid:cloudUid||null,
     counts:snap.counts,
@@ -3752,6 +3754,7 @@ async function saveResetArchive(archiveId,json,archive){
     kind:'reset-archive',
     status:'pending',
     label:archive.label,
+    delivery:Number(archive.delivery)||0,
     sha256:sha,
     size:json.length,
     chunkCount:chunks.length,
@@ -3822,7 +3825,8 @@ function applyResetLocally(snap,backupId,check){
     copy.orders=[];copy.cleared=true;return copy;
   });
   currentCustomerId=null;currentRegisteredUid=null;
-  lastResetInfo={at:Date.now(),backupId:backupId,counts:snap.counts};
+  /* مبلغ التوصيل مقصود إنه ما يتلمسش هنا: التصفير بيصفّر البنود والمقدمات بس. */
+  lastResetInfo={at:Date.now(),backupId:backupId,counts:snap.counts,delivery:getDeliveryAmount()};
   resetSnapshot=null;
   renderResetZone();
   renderCustomers();
@@ -3869,7 +3873,8 @@ function renderResetReview(){
     grid.innerHTML='<div><b>'+c.itemsTotal+'</b><span>بند هيتمسح</span></div>'+
       '<div><b>'+c.ordersTotal+'</b><span>طلب مسجل</span></div>'+
       '<div><b>'+c.customersAffected+'</b><span>عميل متأثر</span></div>'+
-      '<div><b>'+moneyText(c.depositTotal)+'</b><span>مقدم هيتصفّر ('+CURRENCY+')</span></div>';
+      '<div><b>'+moneyText(c.depositTotal)+'</b><span>مقدم هيتصفّر ('+CURRENCY+')</span></div>'+
+      '<div><b>'+moneyText(getDeliveryAmount())+'</b><span>توصيل هيفضل زي ما هو ('+CURRENCY+')</span></div>';
   }
   const listBox=document.getElementById('resetReviewList');
   if(listBox){
@@ -4008,6 +4013,7 @@ function showResetDone(snap,saved,check,downloaded,archive){
       '<div><span>طلبات اتمسحت:</span> <b>'+c.ordersTotal+'</b></div>'+
       '<div><span>عملاء اتأثروا:</span> <b>'+c.customersAffected+'</b></div>'+
       '<div><span>مقدم اتصفّر:</span> <b>'+moneyText(c.depositTotal)+' '+CURRENCY+'</b></div>'+
+      '<div><span>مبلغ التوصيل اتحفظ:</span> <b>'+moneyText(getDeliveryAmount())+' '+CURRENCY+'</b></div>'+
       '<div><span>النسخة الاحتياطية:</span> <b>'+esc(String(saved&&saved.id||''))+'</b></div>'+
       '<div><span>أرشيف الطلبات:</span> <b>'+(archive&&archive.createdAt?archiveTitleHtml(archive.createdAt,archive.label):esc(String(archive&&archive.label||'')))+'</b></div>';
   }
@@ -4560,8 +4566,10 @@ function archiveCustomerStatementHtml(archive, customer){
   const depositCents=toPiastres(Number(customer&&customer.depositAmount)||0);
   const netCents=totalCents-depositCents;
   const netStatus=getNetStatus(netCents/100);
+  const archiveDelivery=(archive&&archive.delivery!==undefined&&archive.delivery!==null&&Number.isFinite(Number(archive.delivery)))?Number(archive.delivery):null;
   const infoRows=[
     `<div class="info-row"><span>العميل:</span><strong>${esc((customer&&customer.name)||'بدون اسم')}</strong></div>`,
+    (archiveDelivery!==null)?`<div class="info-row"><span>مبلغ التوصيل وقت التصفير:</span><strong>${moneyText(archiveDelivery)} ${CURRENCY}</strong></div>`:'',
     (customer&&customer.phone)?`<div class="info-row"><span>الجوال:</span><strong>${esc(customer.phone)}</strong></div>`:'',
     hasOrders?`<div class="info-row"><span>عدد الطلبات:</span><strong>${orders.length}</strong></div>`:'',
     `<div class="info-row"><span>عدد البنود:</span><strong>${lines.length}</strong></div>`
@@ -5047,6 +5055,13 @@ function renderResetArchiveDetail(cache){
     </section>`;
   }).join('');
   const money=Number(totals.money),deposit=Number(totals.deposit);
+  const savedDelivery=(doc.delivery!==undefined&&doc.delivery!==null)?Number(doc.delivery):((cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?Number(cache.meta.delivery):null);
+  const deliveryTile=Number.isFinite(savedDelivery)
+    ?`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>${savedOrderMoney(savedDelivery)}</strong></div>`
+    :`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>—</strong></div>`;
+  const deliveryNote=Number.isFinite(savedDelivery)
+    ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير، وإجمالي الطلبات فوق من غير التوصيل.</p>'
+    :'';
   document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
     <h3 id="previousOrderHeading">🧾 ${archiveTitleHtml(doc.createdAt,doc.label||doc.archiveId||'')}</h3>
     <p class="previous-order-date">${siteDateHtml(doc.createdAt)}</p>
@@ -5056,7 +5071,9 @@ function renderResetArchiveDetail(cache){
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">المقدم</small><strong>${savedOrderMoney(deposit)}</strong></div>
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">المدفوع</small><strong>${savedOrderMoney(Number(totals.paid))}</strong></div>
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">غير المدفوع</small><strong>${savedOrderMoney(Number(totals.unpaid))}</strong></div>
+      ${deliveryTile}
     </div>
+    ${deliveryNote}
     <h4 style="margin:12px 0 6px">الجدول المجمع</h4>
     <table class="reset-table"><thead><tr><th>العميل</th><th>الهاتف</th><th>طلبات</th><th>إجمالي الطلبات</th><th>المقدم</th></tr></thead><tbody>${tableRows}</tbody></table>
     ${Number(totals.missingTotals)?'<p class="empty">فيه '+Number(totals.missingTotals)+' طلب من غير إجمالي محفوظ، فاتساب بره المجاميع.</p>':''}
