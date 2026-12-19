@@ -5056,12 +5056,14 @@ function renderResetArchiveDetail(cache){
   });
   const ordersCountAll=registeredOrdersCount+localTabsCount;
   const ordersMoneyAll=resetNumOr0(allSubCents/100);
+  /* قاعدته: في الأرشيف كله متحسب مدفوع، والمبلغ = إجمالي الطلبات + مبلغ التوصيل، وغير المدفوع صفر. */
+  const paidAll=resetNumOr0(ordersMoneyAll+archiveDelivery);
   const savedDelivery=(doc.delivery!==undefined&&doc.delivery!==null)||(cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?archiveDelivery:null;
   const deliveryTile=Number.isFinite(savedDelivery)
     ?`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>${savedOrderMoney(savedDelivery)}</strong></div>`
     :`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>—</strong></div>`;
   const deliveryNote=Number.isFinite(savedDelivery)
-    ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير، والإجمالي فوق من غير التوصيل.</p>'
+    ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير. المدفوع = إجمالي الطلبات + مبلغ التوصيل، وغير المدفوع صفر.</p>'
     :'';
   document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
     <h3 id="previousOrderHeading">🧾 ${archiveTitleHtml(doc.createdAt,doc.label||doc.archiveId||'')}</h3>
@@ -5070,8 +5072,8 @@ function renderResetArchiveDetail(cache){
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">عدد الطلبات</small><strong>${ordersCountAll}</strong></div>
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">إجمالي الطلبات</small><strong>${savedOrderMoney(ordersMoneyAll)}</strong></div>
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">المقدم</small><strong>${savedOrderMoney(deposit)}</strong></div>
-      <div class="person-order-group"><small style="display:block;margin-bottom:2px">المدفوع</small><strong>${savedOrderMoney(Number(totals.paid))}</strong></div>
-      <div class="person-order-group"><small style="display:block;margin-bottom:2px">غير المدفوع</small><strong>${savedOrderMoney(Number(totals.unpaid))}</strong></div>
+      <div class="person-order-group"><small style="display:block;margin-bottom:2px">المدفوع</small><strong>${savedOrderMoney(paidAll)}</strong></div>
+      <div class="person-order-group"><small style="display:block;margin-bottom:2px">غير المدفوع</small><strong>${savedOrderMoney(0)}</strong></div>
       ${deliveryTile}
     </div>
     ${deliveryNote}
