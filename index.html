@@ -5021,14 +5021,15 @@ function renderResetArchiveDetail(cache){
       +`<span>الصافي: <b style="color:${customerNetStatus.color}">${savedOrderMoney(customerNetStatus.abs)} (${customerNetStatus.label})</b></span>`;
     const orderBlocks=orders.map(function(entry){
       const order=(entry&&entry.order)||{};
-      const status=String(order.paymentStatus||'').toLowerCase();
-      const paid=status==='paid'?'مدفوع':(status==='unpaid'?'غير مدفوع':'');
+      const orderItems=Array.isArray(order.items)?order.items:Object.values(order.items||{});
+      const orderCents=sumPiastres(orderItems.filter(function(it){return it&&typeof it==='object';}),function(it){return toPiastres(archiveItemValues(it).lineTotal);});
+      /* في الأرشيف الحساب اتقفل: مفيش «غير مدفوع» على طلب، والحالة مسدد في التصفير. */
       return `<div class="person-order-group" style="margin:8px 0">
         <strong>طلب رقم: <bdi>${esc(order.orderId||(entry&&entry.key)||'')}</bdi></strong>
         <small style="display:block;color:#888">${siteDateHtml(order.createdAt)}</small>
         ${resetArchiveOrderLines(order)||'<p class="empty">لا توجد بنود في الطلب.</p>'}
-        <div class="breakdown-row"><b>الإجمالي</b><strong>${savedOrderMoney(order.total)}</strong></div>
-        ${paid?`<div class="breakdown-row"><span>حالة الدفع:</span><strong>${paid}</strong></div>`:''}
+        <div class="breakdown-row"><b>الإجمالي</b><strong>${savedOrderMoney(resetNumOr0(orderCents/100))}</strong></div>
+        <div class="breakdown-row"><span>حالة الدفع:</span><strong>مسدد في التصفير</strong></div>
       </div>`;
     }).join('');
     const localItems=(Array.isArray(c.items)?c.items:[]).map(function(it){
