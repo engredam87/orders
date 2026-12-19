@@ -3608,7 +3608,7 @@ function buildResetArchive(snap,archiveId){
   Object.keys(orders).forEach(function(uid){if(orders[uid]&&typeof orders[uid]==='object')uids[uid]=true;});
   Object.keys(deposits).forEach(function(uid){uids[uid]=true;});
   let ordersCount=0,itemsCount=0,missingTotals=0;
-  let moneyCents=0,paidCents=0,unpaidCents=0,depositCents=0;
+  let moneyCents=0,paidCents=0,unpaidCents=0,depositCents=0,localItemsCents=0;
   Object.keys(uids).forEach(function(uid){
     const node=orders[uid]&&typeof orders[uid]==='object'?orders[uid]:{};
     const list=[];
@@ -3647,6 +3647,7 @@ function buildResetArchive(snap,archiveId){
     const depAmount=parseFloat(c.deposit)||0;
     if(!items.length&&!depAmount)return;
     itemsCount+=items.length;
+    localItemsCents+=sumPiastres(items,function(it){return toPiastres(it&&it.lineTotal);});
     depositCents+=toPiastres(depAmount);
     customers.push({
       kind:'local',
@@ -3679,6 +3680,7 @@ function buildResetArchive(snap,archiveId){
       customers:customers.length,
       items:itemsCount,
       money:moneyCents/100,
+      localItems:localItemsCents/100,
       deposit:depositCents/100,
       paid:paidCents/100,
       unpaid:unpaidCents/100,
@@ -4893,9 +4895,10 @@ async function openResetArchives(){
     if(!list.length){host.innerHTML='<p class="empty">لسه ما فيش تصفير محفوظ.</p>';return;}
     host.innerHTML=list.map(function(meta){
       const totals=meta.totals||{},counts=meta.counts||{};
+      const rowTotal=(Number(totals.money)||0)+(Number(totals.localItems)||0);
       return `<button type="button" class="previous-order-row" data-archive-id="${esc(meta.archiveId)}" onclick="openResetArchiveDetail(this.dataset.archiveId)">
         <span><span class="previous-order-id">${archiveTitleHtml(meta.createdAt,meta.label)}</span><span class="previous-order-date">طلبات: ${Number(counts.ordersTotal)||0} • عملاء: ${Number(counts.customersAffected)||0} • مقدم: ${savedOrderMoney(totals.deposit)}</span></span>
-        <strong class="previous-order-total">${savedOrderMoney(totals.money)}</strong><span class="previous-order-arrow" aria-hidden="true">‹</span></button>`;
+        <strong class="previous-order-total">${savedOrderMoney(rowTotal)}</strong><span class="previous-order-arrow" aria-hidden="true">‹</span></button>`;
     }).join('');
   }catch(e){
     if(resetArchiveAdmin()?.uid!==admin.uid||request!==resetArchivesRequest)return;
@@ -4995,7 +4998,7 @@ function renderResetArchiveDetail(cache){
   const money=Number(totals.money),deposit=Number(totals.deposit);
   let localItemsCents=0;
   customers.forEach(function(c){const f=resetArchiveCustomerFigure(c);if(!f.isOrders)localItemsCents+=toPiastres(f.money);});
-  const localItemsMoney=localItemsCents/100;
+  const localItemsMoney=(totals.localItems!==undefined&&totals.localItems!==null)?Number(totals.localItems):localItemsCents/100;
   const localItemsTile=localItemsMoney>0
     ?`<div class="person-order-group"><small style="display:block;margin-bottom:2px">إجمالي البنود</small><strong>${savedOrderMoney(localItemsMoney)}</strong></div>`
     :'';
