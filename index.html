@@ -4938,17 +4938,33 @@ function resetArchiveCustomerMoney(customer){
   });
   return {cents:cents,missing:missing};
 }
+function resetArchiveCustomerItemsMoney(customer){
+  const items=Array.isArray(customer&&customer.items)?customer.items:[];
+  return sumPiastres(items,function(it){return toPiastres(it&&it.lineTotal);})/100;
+}
+/* العميل العادي (مش مسجل) ملهوش طلبات، فإجمالي بنوده هو إجمالي طلباته: رقم واحد، مش صفر. */
+function resetArchiveCustomerFigure(customer){
+  const orders=Array.isArray(customer&&customer.orders)?customer.orders:[];
+  if(orders.length){
+    const money=resetArchiveCustomerMoney(customer);
+    return {isOrders:true,count:orders.length,money:money.cents/100,missing:money.missing};
+  }
+  const items=Array.isArray(customer&&customer.items)?customer.items:[];
+  return {isOrders:false,count:items.length,money:resetArchiveCustomerItemsMoney(customer),missing:0};
+}
 function renderResetArchiveDetail(cache){
   const doc=(cache&&cache.doc)||{},totals=doc.totals||{};
   const customers=Array.isArray(doc.customers)?doc.customers:[];
   const tableRows=customers.map(function(c){
-    const orders=Array.isArray(c.orders)?c.orders:[];
-    const money=resetArchiveCustomerMoney(c);
-    return `<tr><td>${esc(c.name||'بدون اسم')}</td><td>${esc(c.phone||'—')}</td><td>${orders.length}</td><td>${savedOrderMoney(money.cents/100)}</td><td>${savedOrderMoney(Number(c.depositAmount)||0)}</td></tr>`;
+    const figure=resetArchiveCustomerFigure(c);
+    return `<tr><td>${esc(c.name||'بدون اسم')}</td><td>${esc(c.phone||'—')}</td><td>${figure.isOrders?figure.count:'—'}</td><td>${savedOrderMoney(figure.money)}</td><td>${savedOrderMoney(Number(c.depositAmount)||0)}</td></tr>`;
   }).join('');
   const sections=customers.map(function(c,ci){
     const orders=Array.isArray(c.orders)?c.orders:[];
-    const money=resetArchiveCustomerMoney(c);
+    const figure=resetArchiveCustomerFigure(c);
+    const figureHtml=figure.isOrders
+      ?`<span>طلبات: <b>${figure.count}</b></span><span>إجمالي الطلبات: <b>${savedOrderMoney(figure.money)}</b></span>`
+      :`<span>بنود: <b>${figure.count}</b></span><span>إجمالي البنود: <b>${savedOrderMoney(figure.money)}</b></span>`;
     const orderBlocks=orders.map(function(entry){
       const order=(entry&&entry.order)||{};
       const status=String(order.paymentStatus||'').toLowerCase();
@@ -4972,17 +4988,23 @@ function renderResetArchiveDetail(cache){
         <button type="button" class="archive-statement-btn" data-archive-id="${esc(String((cache.meta&&cache.meta.archiveId)||''))}" data-customer-index="${ci}" onclick="printArchiveCustomerStatement(this.dataset.archiveId,this.dataset.customerIndex)">🖨️ كشف حساب العميل</button>
       </div>
       ${c.phone?`<div style="font-size:12px;color:#666">📱 ${esc(c.phone)}</div>`:''}
-      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>طلبات: <b>${orders.length}</b></span><span>إجمالي الطلبات: <b>${savedOrderMoney(money.cents/100)}</b></span><span>مقدم: <b>${savedOrderMoney(Number(c.depositAmount)||0)}</b></span></div>
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px">${figureHtml}<span>مقدم: <b>${savedOrderMoney(Number(c.depositAmount)||0)}</b></span></div>
       ${orderBlocks}${localItems}
     </section>`;
   }).join('');
   const money=Number(totals.money),deposit=Number(totals.deposit);
+  let localItemsCents=0;
+  customers.forEach(function(c){const f=resetArchiveCustomerFigure(c);if(!f.isOrders)localItemsCents+=toPiastres(f.money);});
+  const localItemsMoney=localItemsCents/100;
+  const localItemsTile=localItemsMoney>0
+    ?`<div class="person-order-group"><small style="display:block;margin-bottom:2px">إجمالي البنود</small><strong>${savedOrderMoney(localItemsMoney)}</strong></div>`
+    :'';
   const savedDelivery=(doc.delivery!==undefined&&doc.delivery!==null)?Number(doc.delivery):((cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?Number(cache.meta.delivery):null);
   const deliveryTile=Number.isFinite(savedDelivery)
     ?`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>${savedOrderMoney(savedDelivery)}</strong></div>`
     :`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>—</strong></div>`;
   const deliveryNote=Number.isFinite(savedDelivery)
-    ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير، وإجمالي الطلبات فوق من غير التوصيل.</p>'
+    ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير، والإجمالي فوق من غير التوصيل.</p>'
     :'';
   document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
     <h3 id="previousOrderHeading">🧾 ${archiveTitleHtml(doc.createdAt,doc.label||doc.archiveId||'')}</h3>
@@ -4990,6 +5012,7 @@ function renderResetArchiveDetail(cache){
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:8px;margin:10px 0">
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">عدد الطلبات</small><strong>${Number(totals.orders)||0}</strong></div>
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">إجمالي الطلبات</small><strong>${savedOrderMoney(money)}</strong></div>
+      ${localItemsTile}
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">المقدم</small><strong>${savedOrderMoney(deposit)}</strong></div>
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">المدفوع</small><strong>${savedOrderMoney(Number(totals.paid))}</strong></div>
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">غير المدفوع</small><strong>${savedOrderMoney(Number(totals.unpaid))}</strong></div>
@@ -4997,7 +5020,7 @@ function renderResetArchiveDetail(cache){
     </div>
     ${deliveryNote}
     <h4 style="margin:12px 0 6px">الجدول المجمع</h4>
-    <table class="reset-table"><thead><tr><th>العميل</th><th>الهاتف</th><th>طلبات</th><th>إجمالي الطلبات</th><th>المقدم</th></tr></thead><tbody>${tableRows}</tbody></table>
+    <table class="reset-table"><thead><tr><th>العميل</th><th>الهاتف</th><th>طلبات</th><th>الإجمالي</th><th>المقدم</th></tr></thead><tbody>${tableRows}</tbody></table>
     ${Number(totals.missingTotals)?'<p class="empty">فيه '+Number(totals.missingTotals)+' طلب من غير إجمالي محفوظ، فاتساب بره المجاميع.</p>':''}
   </section>${sections}`;
 }
