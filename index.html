@@ -211,6 +211,12 @@ body.dark-mode .items-table tr.catalog-reveal td,body.dark-mode .item-card-mobil
 .previous-orders-container{max-width:720px;margin-inline:auto}
 .previous-order-list{display:grid;gap:10px}
 .previous-order-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;width:100%;text-align:start;font:inherit;padding:13px;border:1px solid #dce3f0;border-radius:12px;background:#fff;color:#263864;cursor:pointer}
+.previous-order-item{display:flex;align-items:stretch;gap:8px;margin-bottom:10px}
+.previous-order-item .previous-order-row{flex:1;margin:0}
+.archive-del-btn{flex:0 0 auto;width:46px;border:1px solid #f0c3bd;border-radius:12px;background:#fdecea;color:#c0392b;font-size:17px;cursor:pointer}
+.archive-del-btn:active{background:#f9d6d2}
+.archive-delete-ok{background:#c0392b!important;color:#fff!important}
+body.dark-mode .archive-del-btn{background:#3a2020;border-color:#7a3a33;color:#ff9a8f}
 .archive-customer-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .archive-statement-btn{margin:0;border:0;background:#667eea;color:#fff;font:inherit;font-size:12px;font-weight:700;padding:7px 12px;border-radius:9px;cursor:pointer}
 .previous-order-row:focus-visible{outline:2px solid #bd7210;outline-offset:2px}
@@ -1065,6 +1071,18 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div id="resetDoneMessage" style="font-size:13px;margin:8px 0;line-height:1.9"></div>
     <div class="modal-btns">
       <button type="button" class="cancel-btn" onclick="closeResetModals()">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="archiveDeleteModal">
+  <div class="modal" style="max-width:420px">
+    <h2>🗑️ حذف أرشيف تصفير</h2>
+    <div id="archiveDeleteInfo" style="font-size:13px;line-height:1.9"></div>
+    <div class="reset-progress" id="archiveDeleteProgress"></div>
+    <div class="modal-btns">
+      <button type="button" class="cancel-btn" onclick="closeArchiveDelete()">إلغاء</button>
+      <button type="button" class="save-btn archive-delete-ok" id="archiveDeleteOk" onclick="confirmDeleteResetArchive()">حذف الأرشيف</button>
     </div>
   </div>
 </div>
@@ -5021,15 +5039,69 @@ async function openResetArchives(){
     host.innerHTML=list.map(function(meta){
       const totals=meta.totals||{},counts=meta.counts||{};
       const rowTotal=(Number(totals.money)||0)+(Number(totals.localItems)||0);
-      return `<button type="button" class="previous-order-row" data-archive-id="${esc(meta.archiveId)}" onclick="openResetArchiveDetail(this.dataset.archiveId)">
+      return `<div class="previous-order-item"><button type="button" class="previous-order-row" data-archive-id="${esc(meta.archiveId)}" onclick="openResetArchiveDetail(this.dataset.archiveId)">
         <span><span class="previous-order-id">${archiveTitleHtml(meta.createdAt,meta.label)}</span><span class="previous-order-date">طلبات: ${resetOrdersDisplayCount(counts)} • عملاء: ${Number(counts.customersAffected)||0} • مقدم: ${savedOrderMoney(totals.deposit)}</span></span>
-        <strong class="previous-order-total">${savedOrderMoney(rowTotal)}</strong><span class="previous-order-arrow" aria-hidden="true">‹</span></button>`;
+        <strong class="previous-order-total">${savedOrderMoney(rowTotal)}</strong><span class="previous-order-arrow" aria-hidden="true">‹</span></button><button type="button" class="archive-del-btn" title="حذف الأرشيف" aria-label="حذف الأرشيف" data-archive-id="${esc(meta.archiveId)}" data-created-at="${Number(meta.createdAt)||0}" onclick="askDeleteResetArchive(this)">🗑️</button></div>`;
     }).join('');
   }catch(e){
     if(resetArchiveAdmin()?.uid!==admin.uid||request!==resetArchivesRequest)return;
     host.innerHTML='<p class="empty">تعذر تحميل أرشيف التصفير. راجع الاتصال وجرب تاني.</p><button class="btn-secondary" type="button" onclick="openResetArchives()">إعادة تحميل البيانات</button>';
   }
 }
+let archiveDeleteTarget=null,archiveDeleting=false;
+/* حذف أرشيف التصفير من القائمة بس. النسخة الاحتياطية بتفضل في الحساب زي ما هي. */
+function askDeleteResetArchive(btn){
+  const admin=resetArchiveAdmin();
+  if(!admin)return toast('حذف الأرشيف متاح للمدير فقط',true);
+  const id=btn&&btn.dataset?String(btn.dataset.archiveId||''):'';
+  if(!id)return;
+  archiveDeleteTarget={archiveId:id,createdAt:Number(btn.dataset.createdAt)||0};
+  const info=document.getElementById('archiveDeleteInfo');
+  if(info){
+    info.innerHTML='<div>هيتم حذف أرشيف التصفير ده من «الطلبات السابقة»:</div>'
+      +'<div style="margin:6px 0;padding:8px 10px;background:#f6f8fc;border-radius:8px">'
+      +'<div>وقت التصفير: <b>'+siteDateHtml(archiveDeleteTarget.createdAt)+'</b></div>'
+      +'<div>رقم التصفير: <b><bdi>'+esc(id)+'</bdi></b></div>'
+      +'</div>'
+      +'<div>النسخة الاحتياطية بتاعته <b>هتفضل محفوظة في حسابك زي ما هي</b>، ومفيش حاجة هتتمسح منها.</div>'
+      +'<div style="color:#c0392b;margin-top:6px"><b>الأرشيف اللي هيتمسح مش هيرجع تاني.</b></div>';
+  }
+  resetSetMsg('archiveDeleteProgress','');
+  const ok=document.getElementById('archiveDeleteOk');
+  if(ok){ok.disabled=false;ok.textContent='حذف الأرشيف';}
+  document.getElementById('archiveDeleteModal').classList.add('active');
+}
+function closeArchiveDelete(){
+  if(archiveDeleting)return;
+  archiveDeleteTarget=null;
+  const m=document.getElementById('archiveDeleteModal');
+  if(m)m.classList.remove('active');
+  resetSetMsg('archiveDeleteProgress','');
+}
+async function confirmDeleteResetArchive(){
+  if(archiveDeleting||!archiveDeleteTarget)return;
+  const admin=resetArchiveAdmin();
+  if(!admin)return toast('حذف الأرشيف متاح للمدير فقط',true);
+  const target=archiveDeleteTarget;
+  archiveDeleting=true;
+  const btn=document.getElementById('archiveDeleteOk');
+  if(btn){btn.disabled=true;btn.textContent='⏳ جاري الحذف...';}
+  resetSetMsg('archiveDeleteProgress','جاري حذف الأرشيف...');
+  try{
+    await cloudDb.ref(resetArchiveBase(target.archiveId)).remove();
+    delete resetArchiveCache[target.archiveId];
+    archiveDeleting=false;
+    closeArchiveDelete();
+    await openResetArchives();
+    toast('اتحذف الأرشيف من الطلبات السابقة، والنسخة الاحتياطية زي ما هي');
+  }catch(e){
+    resetSetMsg('archiveDeleteProgress','تعذر حذف الأرشيف. راجع الاتصال وجرب تاني.',true);
+  }finally{
+    archiveDeleting=false;
+    if(btn){btn.disabled=false;btn.textContent='حذف الأرشيف';}
+  }
+}
+
 async function loadResetArchiveDocument(archiveId){
   if(resetArchiveCache[archiveId])return resetArchiveCache[archiveId];
   const base=resetArchiveBase(archiveId);
@@ -5138,7 +5210,7 @@ function renderResetArchiveDetail(cache){
     }).join('');
     const localList=(Array.isArray(c.items)?c.items:[]);
     const localItems=localList.length?groupItemsByCategory(localList,archiveCatOf).map(function(g){return categoryHeadingHtml(g.cat)+g.items.map(archiveLineHtml).join('');}).join(''):'';
-    return `<section class="summary-card" style="margin:12px 0">
+    return `<section class="summary-card" id="archiveCust-${ci}" style="margin:12px 0">
       <div class="archive-customer-head">
         <h3 style="margin:0 0 4px">👤 ${esc(c.name||'بدون اسم')}</h3>
         <button type="button" class="archive-statement-btn" data-archive-id="${esc(String((cache.meta&&cache.meta.archiveId)||''))}" data-customer-index="${ci}" onclick="printArchiveCustomerStatement(this.dataset.archiveId,this.dataset.customerIndex)">🖨️ كشف حساب العميل</button>
