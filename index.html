@@ -5116,25 +5116,28 @@ function renderResetArchiveDetail(cache){
       +`<span>حصة التوصيل: <b>${deliveryShareText(split)}</b></span>`
       +`<span>الإجمالي: <b>${savedOrderMoney(customerTotal)}</b></span>`
       +`<span>الصافي: <b style="color:${customerNetStatus.color}">${savedOrderMoney(customerNetStatus.abs)} (${customerNetStatus.label})</b></span>`;
+    /* نفس قالب إدارة العملاء: كارت لكل طلب، بنود بأعمدة الفئة، والكمية على الشمال */
+    const archiveLineHtml=function(it){
+      const values=archiveItemValues(it);
+      const name=(values.product&&values.product.name)||it.name||it.nameSnapshot||'بند';
+      const unit=(values.product&&values.product.unit)||it.unit||it.unitSnapshot||'';
+      const priceText=values.hasMoney?moneyText(values.unitPrice):'غير متاح';
+      const totalText=values.hasMoney?moneyText(values.lineTotal)+' '+CURRENCY:'غير متاح';
+      return `<div class="cust-item">${orderEmoji(it.productId,it.emojiSnapshot||it.emoji,true)}<div class="cust-item-info"><h4>${esc(name)}</h4><p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${priceText} × ${formatQty(values.quantity)} = <strong style="color:#27ae60">${totalText}</strong></p></div><div class="cust-qty-controls"><span>${formatQty(values.quantity)}</span></div></div>`;
+    };
+    const archiveCatOf=function(it){
+      const v=archiveItemValues(it);
+      return (v.product&&v.product.cat)||it.category||it.cat||it.catSnapshot||'';
+    };
     const orderBlocks=orders.map(function(entry){
       const order=(entry&&entry.order)||{};
-      const orderItems=Array.isArray(order.items)?order.items:Object.values(order.items||{});
-      const orderCents=sumPiastres(orderItems.filter(function(it){return it&&typeof it==='object';}),function(it){return toPiastres(archiveItemValues(it).lineTotal);});
-      /* في الأرشيف الحساب اتقفل: مفيش «غير مدفوع» على طلب، والحالة مسدد في التصفير. */
-      return `<div class="person-order-group" style="margin:8px 0">
-        <strong>طلب رقم: <bdi>${esc(order.orderId||(entry&&entry.key)||'')}</bdi></strong>
-        <small style="display:block;color:#888">${siteDateHtml(order.createdAt)}</small>
-        ${resetArchiveOrderLines(order)||'<p class="empty">لا توجد بنود في الطلب.</p>'}
-        <div class="breakdown-row"><b>الإجمالي</b><strong>${savedOrderMoney(resetNumOr0(orderCents/100))}</strong></div>
-        <div class="breakdown-row"><span>حالة الدفع:</span><strong>مسدد في التصفير</strong></div>
-      </div>`;
+      const orderItems=(Array.isArray(order.items)?order.items:Object.values(order.items||{})).filter(function(it){return it&&typeof it==='object';});
+      const orderCents=sumPiastres(orderItems,function(it){return toPiastres(archiveItemValues(it).lineTotal);});
+      const lines=groupItemsByCategory(orderItems,archiveCatOf).map(function(g){return categoryHeadingHtml(g.cat)+g.items.map(archiveLineHtml).join('');}).join('');
+      return `<div class="summary-card" style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><h3 style="margin:0;border:0;padding:0">🧾 طلب رقم: ${esc(order.orderId||(entry&&entry.key)||'')}</h3><b>${savedOrderMoney(resetNumOr0(orderCents/100))}</b></div><div style="font-size:11px;color:#777;margin:5px 0 10px">${siteDateHtml(order.createdAt)}</div>${lines||'<p class="empty">لا توجد بنود</p>'}<div style="font-size:11px;color:#777;margin-top:10px">حالة الدفع: مسدد في التصفير</div></div>`;
     }).join('');
-    const localItems=(Array.isArray(c.items)?c.items:[]).map(function(it){
-      const values=archiveItemValues(it);
-      const name=(values.product&&values.product.name)||it.name||it.nameSnapshot||'بند غير معروف';
-      const unit=(values.product&&values.product.unit)||it.unit||it.unitSnapshot||'';
-      return `<div class="person-order-line"><span>${orderEmoji(it.productId,it.emojiSnapshot||it.emoji)} ${esc(name)} × ${formatQty(values.quantity)}${unit?' '+esc(unit):''}<small class="previous-order-unit-price">سعر الوحدة: ${values.hasMoney?savedOrderMoney(values.unitPrice):'غير متاح'}</small></span><strong>${values.hasMoney?savedOrderMoney(values.lineTotal):'غير متاح'}</strong></div>`;
-    }).join('');
+    const localList=(Array.isArray(c.items)?c.items:[]);
+    const localItems=localList.length?groupItemsByCategory(localList,archiveCatOf).map(function(g){return categoryHeadingHtml(g.cat)+g.items.map(archiveLineHtml).join('');}).join(''):'';
     return `<section class="summary-card" style="margin:12px 0">
       <div class="archive-customer-head">
         <h3 style="margin:0 0 4px">👤 ${esc(c.name||'بدون اسم')}</h3>
