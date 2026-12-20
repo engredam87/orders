@@ -3409,13 +3409,22 @@ function resetSwipeInit(){
     if(label)label.style.opacity=String(Math.max(0,1-(travel/max)*1.6));
     if(e.cancelable)e.preventDefault();
   };
-  const onEnd=function(){
+  /* التأكيد ما بيحصلش غير لما المقبض يتساب وهو في آخر الشريط بالظبط.
+     أي إلغاء (سحب ناقص، إلغاء اللمس، فقدان السحب، خروج الصفحة) بيرجّع المقبض ويلغي. */
+  const onEnd=function(e){
     if(!resetSwipeDrag)return;
+    const type=(e&&e.type)||'';
+    if(type.indexOf('cancel')>-1){resetSwipeReset();return;}
     const max=resetSwipeMax(track,handle);
-    const reached=resetSwipeDrag.travel>=max*0.9;
+    const reached=resetSwipeDrag.travel>=max-0.5;
     resetSwipeDrag=null;
     track.classList.remove('dragging');
     if(reached)resetSwipeComplete();else resetSwipeReset();
+  };
+  const onCancel=function(){
+    if(resetSwipeDone)return;
+    if(!resetSwipeDrag)return;
+    resetSwipeReset();
   };
   handle.addEventListener('pointerdown',onStart,{passive:false});
   handle.addEventListener('touchstart',onStart,{passive:false});
@@ -3425,6 +3434,9 @@ function resetSwipeInit(){
   window.addEventListener('pointercancel',onEnd);
   window.addEventListener('touchend',onEnd);
   window.addEventListener('touchcancel',onEnd);
+  handle.addEventListener('lostpointercapture',onCancel);
+  window.addEventListener('blur',onCancel);
+  document.addEventListener('visibilitychange',function(){if(document.hidden)onCancel();});
 }
 try{resetSwipeInit();}catch(e){}
 /* كل عميل عادي (مش مسجل) تَبَانه بيتحسب طلب واحد، زي طلبات العميل المسجل. */
