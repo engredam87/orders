@@ -1055,9 +1055,8 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <h2>✅ تم التصفير</h2>
     <div class="rc-summary" id="resetDoneSummary"></div>
     <div id="resetDoneMessage" style="font-size:13px;margin:8px 0;line-height:1.9"></div>
-    <div class="modal-btns" style="flex-wrap:wrap">
+    <div class="modal-btns">
       <button type="button" class="cancel-btn" onclick="closeResetModals()">إغلاق</button>
-      <button type="button" class="btn-primary" id="resetSavePhoneBtn" onclick="saveLastResetBackupToPhone()">📲 حفظ نسخة على الموبايل</button>
     </div>
   </div>
 </div>
@@ -3451,38 +3450,6 @@ function resetNameForUid(uid,users){
   const p=(users&&users[uid])||{};
   return p.name||p.displayName||p.email||('حساب '+String(uid).slice(0,6));
 }
-/* هل إحنا جوه تطبيق (WebView) ولا في متصفح حقيقي؟ جوه التطبيق التحميل عادةً مش بيشتغل. */
-function isWebViewApp(){
-  try{
-    const ua=String((navigator&&navigator.userAgent)||'');
-    if(/;\s*wv\)/i.test(ua))return true;
-    if(/Android/i.test(ua)&&!/Chrome\/\d+/i.test(ua))return true;
-    if(typeof window!=='undefined'&&(window.Android||window.ReactNativeWebView))return true;
-    if(typeof window!=='undefined'&&window.webkit&&window.webkit.messageHandlers)return true;
-  }catch(e){}
-  return false;
-}
-/* نسخ نص للكليب بورد، وبيرجّع نجاح/فشل حقيقي عشان ما نقولش حاجة حصلت وهي ما حصلتش */
-async function copyTextToClipboard(text){
-  try{
-    if(navigator.clipboard&&navigator.clipboard.writeText){
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  }catch(e){}
-  try{
-    const ta=document.createElement('textarea');
-    ta.value=text;
-    ta.setAttribute('readonly','');
-    ta.style.cssText='position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
-    document.body.appendChild(ta);
-    ta.focus();ta.select();
-    let ok=false;
-    try{ok=document.execCommand('copy');}catch(e2){ok=false;}
-    document.body.removeChild(ta);
-    return !!ok;
-  }catch(e3){return false;}
-}
 function downloadJSONString(json,filename){
   const blob=new Blob([json],{type:'application/json;charset=utf-8'});
   const url=URL.createObjectURL(blob);
@@ -4080,13 +4047,7 @@ async function runReset(){
     progress('٢/٥ — حفظ النسخة الاحتياطية والتحقق منها...');
     const saved=await saveResetBackup(backupId,json,s.counts);
     resetBackupJson=json;
-    /* بنجرّب التحميل بس لو إحنا في متصفح حقيقي. جوه التطبيق التحميل مش بيشتغل،
-       فمش هنقول له إن الملف نزل وهو ما نزلش. */
-    let downloadState='inapp';
-    if(!isWebViewApp()){
-      try{downloadJSONString(json,'نسخة_قبل_التصفير_'+backupId+'.json');downloadState='browser';}
-      catch(e){downloadState='failed';}
-    }
+
     progress('٣/٥ — حفظ أرشيف الطلبات والتحقق منه...');
     const archive=buildResetArchive(s,backupId);
     const archiveJson=JSON.stringify(archive);
@@ -4109,7 +4070,7 @@ async function runReset(){
     }
     applyResetLocally(s,backupId,check);
     try{await loadRegisteredCustomersInManage();}catch(e){}
-    showResetDone(s,saved,check,downloadState,{id:savedArchive.id,label:archive.label,createdAt:archive.createdAt,marked:archiveMarked});
+    showResetDone(s,saved,check,{id:savedArchive.id,label:archive.label,createdAt:archive.createdAt,marked:archiveMarked});
   }catch(err){
     const code=(err&&err.code)?String(err.code):(err&&err.message?String(err.message):'unknown');
     if(code==='data-changed'){
@@ -4138,7 +4099,7 @@ async function runReset(){
       if(check&&check.readOk&&!check.ordersLeft&&!check.depositsLeft&&!check.localWithItems&&!check.localWithDeposit){
         msg='التصفير تم، والتأكد من القراءة وافق. النسخة الاحتياطية: '+backupId+'.';
         applyResetLocally(s,backupId,check);
-        showResetDone(s,{id:backupId},check,'inapp');
+        showResetDone(s,{id:backupId},check);
       }
       resetSetMsg('resetProgress',msg+' ('+code+')',true);
     }
@@ -4149,7 +4110,7 @@ async function runReset(){
   }
 }
 
-function showResetDone(snap,saved,check,downloadState,archive){
+function showResetDone(snap,saved,check,archive){
   const c=snap.counts;
   const sum=document.getElementById('resetDoneSummary');
   if(sum){
@@ -4171,119 +4132,11 @@ function showResetDone(snap,saved,check,downloadState,archive){
       html+='<b>التأكد من القراءة ما اكتملش، راجع القائمة بنفسك.</b> ';
     }
     if(archive&&archive.marked===false)html+='الأرشيف محفوظ باسم '+esc(String(archive.id||''))+'، وعلامة التنفيذ ما اتسجلتش، بس هيظهر في الطلبات السابقة. ';
-    const backupIdShown=String((saved&&saved.id)||'');
-    if(downloadState==='browser'){
-      html+='ملف النسخة الاحتياطية اتنزّل في مجلد التنزيلات على الجهاز.';
-    }else{
-      html+='النسخة الاحتياطية محفوظة في حسابك على فايربيز باسم <b>'+esc(backupIdShown)+'</b>، مش على الموبايل. جوه التطبيق التحميل مش بيشتغل، فاضغط <b>«📲 حفظ نسخة على الموبايل»</b> تحت عشان تاخد نسخة على الجهاز.';
-    }
+    html+='النسخة الاحتياطية محفوظة في حسابك على فايربيز باسم <b>'+esc(String((saved&&saved.id)||''))+'</b>.';
     msg.innerHTML=html;
   }
   document.getElementById('resetConfirmModal').classList.remove('active');
   document.getElementById('resetDoneModal').classList.add('active');
-}
-
-/* بترجّع نص آخر نسخة احتياطية (من الذاكرة أو من فايربيز) مع التأكد من البصمة */
-async function lastResetBackupJson(){
-  const id=(lastResetInfo&&lastResetInfo.backupId)||'';
-  if(resetBackupJson)return {id:id,json:resetBackupJson};
-  if(!id)throw new Error('no-backup');
-  const base='mystore/'+(cloudUid||'unknown')+'/backups/'+id;
-  const metaSnap=await cloudDb.ref(base+'/meta').once('value');
-  const meta=metaSnap.val()||{};
-  const n=Number(meta.chunkCount)||0;
-  let json='';
-  for(let i=0;i<n;i++){
-    const partSnap=await cloudDb.ref(base+'/parts/'+i).once('value');
-    const v=partSnap.val();
-    if(typeof v!=='string')throw new Error('part-'+i);
-    json+=v;
-  }
-  if(!json)throw new Error('empty');
-  if(meta.sha256&&resetSha256(json)!==String(meta.sha256))throw new Error('sha');
-  return {id:id,json:json};
-}
-
-/* الحفظ على الموبايل: مشاركة الملف لو مدعومة، وإلا كليب بورد، وإلا نقول الحقيقة */
-async function saveLastResetBackupToPhone(){
-  let got;
-  try{got=await lastResetBackupJson();}
-  catch(err){return toast('تعذر قراءة النسخة الاحتياطية من قاعدة البيانات',true);}
-  const filename='نسخة_قبل_التصفير_'+(got.id||'backup')+'.json';
-  /* ١) مشاركة الملف: بتفتح قائمة المشاركة في أندرويد فتحفظها في الملفات أو درايف */
-  try{
-    if(navigator.canShare&&navigator.share&&typeof File==='function'){
-      const file=new File([got.json],filename,{type:'application/json'});
-      if(navigator.canShare({files:[file]})){
-        await navigator.share({files:[file],title:filename});
-        return toast('اختار مكان الحفظ من قائمة المشاركة');
-      }
-    }
-  }catch(err){
-    if(err&&err.name==='AbortError')return;
-  }
-  /* ٢) في المتصفح: تنزيل عادي */
-  if(!isWebViewApp()){
-    try{
-      downloadJSONString(got.json,filename);
-      return toast('الملف اتنزّل في مجلد التنزيلات');
-    }catch(err){}
-  }
-  /* ٣) في التطبيق: نسخ النص */
-  const copied=await copyTextToClipboard(got.json);
-  if(copied){
-    return toast('النسخة اتنسخت. الصقها في ملاحظة أو رسالة لنفسك عشان تبقى معاك على الموبايل');
-  }
-  /* ٤) آخر حل: نعرض النسخة كنص يحددها وينسخها بإيده */
-  showBackupTextView(got.json,got.id);
-  toast('النسخة معروضة كنص تحت. اضغط «تحديد الكل» وانسخ');
-}
-
-/* عرض النسخة كنص عشان يحددها وينسخها لو الكليب بورد مش شغال */
-function showBackupTextView(json,id){
-  let ov=document.getElementById('backupTextOverlay');
-  if(!ov){
-    ov=document.createElement('div');
-    ov.id='backupTextOverlay';
-    ov.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px';
-    ov.innerHTML='<div style="background:#fff;border-radius:12px;padding:12px;width:100%;max-width:520px;max-height:85vh;display:flex;flex-direction:column;gap:8px">'
-      +'<div style="font-weight:bold;font-size:14px">نسخة ما قبل التصفير</div>'
-      +'<div style="font-size:12px;color:#666">اضغط «تحديد الكل» بعدين انسخ، والصقها في ملاحظة أو رسالة لنفسك.</div>'
-      +'<textarea id="backupTextArea" readonly style="flex:1;min-height:220px;font-size:11px;direction:ltr;padding:8px;border:1px solid #ddd;border-radius:8px"></textarea>'
-      +'<div style="display:flex;gap:8px"><button type="button" class="btn-primary" onclick="backupTextSelectAll()">تحديد الكل</button>'
-      +'<button type="button" class="cancel-btn" onclick="closeBackupTextView()">إغلاق</button></div></div>';
-    document.body.appendChild(ov);
-  }
-  const ta=document.getElementById('backupTextArea');
-  if(ta)ta.value=String(json||'');
-  ov.style.display='flex';
-}
-function backupTextSelectAll(){
-  const ta=document.getElementById('backupTextArea');
-  if(!ta)return;
-  ta.focus();
-  try{ta.setSelectionRange(0,ta.value.length);}catch(e){}
-  try{ta.select();}catch(e){}
-}
-function closeBackupTextView(){
-  const ov=document.getElementById('backupTextOverlay');
-  if(ov)ov.style.display='none';
-}
-
-/* التحميل المباشر (للمتصفح) */
-async function downloadLastResetBackup(){
-  let got;
-  try{got=await lastResetBackupJson();}
-  catch(err){return toast('تعذر تحميل النسخة الاحتياطية من قاعدة البيانات',true);}
-  if(isWebViewApp()){
-    return saveLastResetBackupToPhone();
-  }
-  try{
-    downloadJSONString(got.json,'نسخة_قبل_التصفير_'+(got.id||'backup')+'.json');
-    toast('الملف اتنزّل في مجلد التنزيلات');
-  }catch(err){
-    toast('تعذر تحميل النسخة الاحتياطية',true);
-  }
 }
 
 /* ===== استعادة نسخة ما قبل التصفير ===== */
