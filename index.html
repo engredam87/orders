@@ -128,6 +128,14 @@ header .header-btn span{font-size:10px;font-weight:700;line-height:1}
   .items-cards-mobile{display:block}
   .items-total{flex-direction:column}
 }
+.archive-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.reset-table.archive-cols{table-layout:fixed;width:100%;font-size:10px;margin:6px 0}
+table.reset-table.archive-cols th,table.reset-table.archive-cols td{padding:5px 2px;white-space:nowrap;box-sizing:border-box;text-align:center;border-bottom:1px solid #eee}
+table.reset-table.archive-cols th{font-size:9px;line-height:1.3;font-weight:600;white-space:normal;color:#777}
+table.reset-table.archive-cols th small{display:block;font-size:8px;opacity:.7;font-weight:normal}
+table.reset-table.archive-cols td.ac-name{white-space:normal;word-break:break-word;font-size:10px;line-height:1.3;text-align:right}
+table.reset-table.archive-cols td.ac-net small{display:block;font-size:8px;font-weight:normal;opacity:.9}
+.archive-table-note{font-size:10px;color:#888;margin:4px 0 0}
 .customer-card{background:white;border-radius:12px;padding:15px;margin-bottom:12px;box-shadow:0 3px 10px rgba(0,0,0,0.08);display:flex;justify-content:space-between;align-items:center;gap:10px}
 .customer-info{flex:1;cursor:pointer}
 .customer-info h3{font-size:16px;margin-bottom:4px}
@@ -5071,15 +5079,32 @@ function resetArchiveCustomerFigure(customer){
   const items=Array.isArray(customer&&customer.items)?customer.items:[];
   return {isOrders:false,count:items.length,money:money,missing:0};
 }
+/* رقم خلية الجدول من غير «ج.م» عشان الأعمدة السبعة تدخل في عرض الموبايل */
+/* لافتة قصيرة تحت الصافي عشان العمود يوسع الرقم */
+function archiveNetShortLabel(label){
+  const t=String(label||'');
+  if(t.indexOf('مسدد')>-1)return 'مسدد';
+  if(t.indexOf('عليه')>-1)return 'عليه';
+  if(t.indexOf('له')>-1)return 'له';
+  return t;
+}
+function archiveCellMoney(amount){return savedOrderNumber(amount)?moneyText(Number(amount)):'—';}
 function renderResetArchiveDetail(cache){
   const doc=(cache&&cache.doc)||{},totals=doc.totals||{};
   const customers=Array.isArray(doc.customers)?doc.customers:[];
-  const tableRows=customers.map(function(c){
-    const figure=resetArchiveCustomerFigure(c);
-    return `<tr><td>${esc(c.name||'بدون اسم')}</td><td>${esc(c.phone||'—')}</td><td>${figure.isOrders?figure.count:1}</td><td>${savedOrderMoney(figure.money)}</td><td>${savedOrderMoney(Number(c.depositAmount)||0)}</td></tr>`;
-  }).join('');
   const archiveDelivery=(doc.delivery!==undefined&&doc.delivery!==null)?resetNumOr0(doc.delivery):((cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?resetNumOr0(cache.meta.delivery):0);
   const archiveGrand=archiveGrandSubtotal(doc);
+  /* جدول الأرشيف بالأعمدة اللي طلبها: العميل، عدد الطلبات، قيمة الطلبات، حصة التوصيل، الإجمالي، المقدم، الصافي */
+  let anyFloored=false;
+  const tableRows=customers.map(function(c){
+    const figure=resetArchiveCustomerFigure(c);
+    const split=customerDeliverySplit(archiveGrand>0?archiveDelivery*(figure.money/archiveGrand):0,figure.money,archiveDelivery);
+    if(split&&split.floored)anyFloored=true;
+    const rowTotal=figure.money+(split?split.share:0);
+    const rowNet=rowTotal-(resetNumOr0(c.depositAmount));
+    const rowStatus=getNetStatus(rowNet);
+    return `<tr><td class="ac-name">${esc(c.name||'بدون اسم')}</td><td class="ac-num">${figure.isOrders?figure.count:1}</td><td class="ac-num">${archiveCellMoney(figure.money)}</td><td class="ac-num">${archiveCellMoney(split?split.share:0)}${split&&split.floored?'*':''}</td><td class="ac-num">${archiveCellMoney(rowTotal)}</td><td class="ac-num">${archiveCellMoney(Number(c.depositAmount)||0)}</td><td class="ac-num ac-net" style="color:${rowStatus.color}">${archiveCellMoney(rowStatus.abs)}<small>${archiveNetShortLabel(rowStatus.label)}</small></td></tr>`;
+  }).join('');
   const sections=customers.map(function(c,ci){
     const orders=Array.isArray(c.orders)?c.orders:[];
     const figure=resetArchiveCustomerFigure(c);
@@ -5151,7 +5176,8 @@ function renderResetArchiveDetail(cache){
     </div>
     ${deliveryNote}
     <h4 style="margin:12px 0 6px">الجدول المجمع</h4>
-    <table class="reset-table"><thead><tr><th>العميل</th><th>الهاتف</th><th>طلبات</th><th>إجمالي الطلبات</th><th>المقدم</th></tr></thead><tbody>${tableRows}</tbody></table>
+    <div class="archive-table-wrap"><table class="reset-table archive-cols"><colgroup><col style="width:20%"><col style="width:9%"><col style="width:15%"><col style="width:13%"><col style="width:15%"><col style="width:13%"><col style="width:15%"></colgroup><thead><tr><th>العميل</th><th>عدد<br>الطلبات</th><th>قيمة<br>الطلبات<small>ج.م</small></th><th>حصة<br>التوصيل<small>ج.م</small></th><th>الإجمالي<small>ج.م</small></th><th>المقدم<small>ج.م</small></th><th>الصافي<small>ج.م</small></th></tr></thead><tbody>${tableRows}</tbody></table></div>
+    ${anyFloored?'<p class="archive-table-note">* الحصة اتحسبت بالحد الأدنى ٥ ج.م.</p>':''}
     ${Number(totals.missingTotals)?'<p class="empty">فيه '+Number(totals.missingTotals)+' طلب من غير إجمالي محفوظ، فاتساب بره المجاميع.</p>':''}
   </section>${sections}`;
 }
