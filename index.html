@@ -4229,12 +4229,45 @@ async function saveLastResetBackupToPhone(){
       return toast('الملف اتنزّل في مجلد التنزيلات');
     }catch(err){}
   }
-  /* ٣) في التطبيق: نسخ النص، ولو فشل نقول الحقيقة */
+  /* ٣) في التطبيق: نسخ النص */
   const copied=await copyTextToClipboard(got.json);
   if(copied){
     return toast('النسخة اتنسخت. الصقها في ملاحظة أو رسالة لنفسك عشان تبقى معاك على الموبايل');
   }
-  toast('التطبيق مش بيسمح بالتحميل ولا بالنسخ. النسخة محفوظة في حسابك باسم '+String(got.id||''),true);
+  /* ٤) آخر حل: نعرض النسخة كنص يحددها وينسخها بإيده */
+  showBackupTextView(got.json,got.id);
+  toast('النسخة معروضة كنص تحت. اضغط «تحديد الكل» وانسخ');
+}
+
+/* عرض النسخة كنص عشان يحددها وينسخها لو الكليب بورد مش شغال */
+function showBackupTextView(json,id){
+  let ov=document.getElementById('backupTextOverlay');
+  if(!ov){
+    ov=document.createElement('div');
+    ov.id='backupTextOverlay';
+    ov.style.cssText='position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center;padding:12px';
+    ov.innerHTML='<div style="background:#fff;border-radius:12px;padding:12px;width:100%;max-width:520px;max-height:85vh;display:flex;flex-direction:column;gap:8px">'
+      +'<div style="font-weight:bold;font-size:14px">نسخة ما قبل التصفير</div>'
+      +'<div style="font-size:12px;color:#666">اضغط «تحديد الكل» بعدين انسخ، والصقها في ملاحظة أو رسالة لنفسك.</div>'
+      +'<textarea id="backupTextArea" readonly style="flex:1;min-height:220px;font-size:11px;direction:ltr;padding:8px;border:1px solid #ddd;border-radius:8px"></textarea>'
+      +'<div style="display:flex;gap:8px"><button type="button" class="btn-primary" onclick="backupTextSelectAll()">تحديد الكل</button>'
+      +'<button type="button" class="cancel-btn" onclick="closeBackupTextView()">إغلاق</button></div></div>';
+    document.body.appendChild(ov);
+  }
+  const ta=document.getElementById('backupTextArea');
+  if(ta)ta.value=String(json||'');
+  ov.style.display='flex';
+}
+function backupTextSelectAll(){
+  const ta=document.getElementById('backupTextArea');
+  if(!ta)return;
+  ta.focus();
+  try{ta.setSelectionRange(0,ta.value.length);}catch(e){}
+  try{ta.select();}catch(e){}
+}
+function closeBackupTextView(){
+  const ov=document.getElementById('backupTextOverlay');
+  if(ov)ov.style.display='none';
 }
 
 /* التحميل المباشر (للمتصفح) */
