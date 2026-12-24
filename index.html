@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-closebtn-center -->
+<!-- app-version:2026-12-24-room5 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -145,6 +145,8 @@ table.reset-table.archive-cols td.ac-net small{display:block;font-size:8px;font-
 .customer-info h3{font-size:16px;margin-bottom:4px}
 .customer-info p{font-size:12px;color:#777}
 .customer-actions{display:flex;gap:6px}
+.room5-card{cursor:pointer}
+.room5-open-btn{background:#6c5ce7;color:#fff;border:none;border-radius:12px;padding:12px 22px;font-size:15px;font-weight:bold;cursor:pointer;font-family:inherit;flex-shrink:0}
 .icon-btn{width:36px;height:36px;border:none;border-radius:10px;cursor:pointer;font-size:14px;display:flex;align-items:center;justify-content:center}
 .btn-stats{background:#3498db;color:white}
 .btn-delete{background:#e74c3c;color:white}
@@ -850,6 +852,26 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
   </div>
 </div>
 
+<div id="room5Page" class="page">
+  <header>
+    <div class="header-brand">
+      <div class="brand-icon">🚪</div>
+      <div class="brand-text">
+        <h1>غرفة 5</h1>
+        <span class="brand-sub">العملاء العاديين</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="header-btn" data-admin-only onclick="openCustomerModal()">➕</button>
+      <button class="header-btn" onclick="backFromRoom5()" aria-label="رجوع لإدارة العملاء">←</button>
+    </div>
+  </header>
+  <div class="container">
+    <div id="room5CountLabel" style="font-weight:bold;color:#243b63;margin:10px 0">👥 العملاء العاديين: 0</div>
+    <div id="room5List"></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="registeredOrderEditorModal" style="z-index:100050">
   <div class="modal" style="max-width:820px;width:96%;max-height:90vh;overflow:auto">
     <div class="modal-topbar"><h2>✏️ تعديل طلب العميل المسجل</h2><button type="button" class="modal-close-btn" aria-label="إغلاق" onclick="closeRegisteredOrderEditor()">✕</button></div>
@@ -875,7 +897,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
       </div>
     </div>
     <div class="header-actions">
-      <button class="header-btn" onclick="showCustomers()">←</button>
+      <button class="header-btn" onclick="backFromCustomerSummary()">←</button>
     </div>
   </header>
   <div class="container">
@@ -1756,6 +1778,9 @@ function openCatalogFromEmoji(event,button){
   catalogRevealTimer=setTimeout(()=>targets.forEach(el=>el.classList.remove('catalog-reveal')),3200);
 }
 function showCustomers(){renderCustomers();showPage('customersPage');if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))loadRegisteredCustomersInManage();}
+function openRoom5(){renderRoom5();showPage('room5Page');}
+function backFromRoom5(){if(history.state&&history.state.page==='room5Page')history.back();else showCustomers();}
+function backFromCustomerSummary(){if(history.state&&history.state.page==='customerSummaryPage')history.back();else showCustomers();}
 function openCustomerSummary(id){const c=customers.find(x=>x.id===id);if(!c)return;currentCustomerId=id;currentRegisteredUid=null;document.getElementById('customerSummaryTitle').textContent=c.name;renderCustomerSummary();showPage('customerSummaryPage')}
 function openRegisteredCustomerSummary(uid){const c=(registeredCustomers||[]).find(x=>String(x.uid)===String(uid));if(!c)return;currentCustomerId=null;currentRegisteredUid=String(uid);document.getElementById('customerSummaryTitle').textContent=c.name||'اسم غير مسجل';renderCustomerSummary();showPage('customerSummaryPage')}
 function customerSummaryOpen(){return !!(currentCustomerId||currentRegisteredUid)}
@@ -2963,6 +2988,17 @@ function pasteItemsImport(){
 function visibleRegisteredCustomers(){
   return (registeredCustomers||[]).filter(c=>Array.isArray(c.orders)&&(c.orders.length>0||c.cleared));
 }
+function ordinaryCustomerCardHtml(c,grandSubtotal){
+  const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);
+  return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
+}
+function renderRoom5(){
+  const list=document.getElementById('room5List');if(!list)return;
+  const grandSubtotal=getGrandSubtotal();
+  const label=document.getElementById('room5CountLabel');
+  if(label)label.textContent=`👥 العملاء العاديين: ${customers.length}`;
+  list.innerHTML=customers.length?customers.map(c=>ordinaryCustomerCardHtml(c,grandSubtotal)).join(''):'<div style="text-align:center;padding:40px;color:#999">لا يوجد عملاء عاديين</div>';
+}
 function renderCustomers(){
   const list=document.getElementById('customersList');
   const grandSubtotal=getGrandSubtotal();
@@ -2972,26 +3008,22 @@ function renderCustomers(){
   const netTotal=grandTotal-totalDeposits;
   const netStatus = getNetStatus(netTotal);
   renderResetZone();
-  if(customers.length===0 && registeredCustomers.length===0){
-    list.innerHTML='<div style="text-align:center;padding:40px;color:#999">لا يوجد عملاء</div>';
-    const dd=document.getElementById('deliveryAmountDisplay');
-    if(dd)dd.textContent=`${moneyText(delivery)} ${CURRENCY}`;
-    return;
-  }
   const registeredVisible=visibleRegisteredCustomers();
   const registeredWithOrders=registeredVisible.filter(c=>c.orders.length>0);
   const clearedOnly=registeredVisible.length-registeredWithOrders.length;
   const countLabel=document.getElementById('customersCountLabel');
   if(countLabel)countLabel.textContent=`👥 إجمالي العملاء: ${customers.length+registeredVisible.length} (عادي: ${customers.length} • مسجل لديه طلبات: ${registeredWithOrders.length}${clearedOnly?' • متصفّر: '+clearedOnly:''})`;
-  const ordinaryHtml=customers.map(c=>{
-    const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);
-    return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
-  }).join('');
+  /* غرفة 5: العملاء العاديون كلهم جوه كارت واحد، وتحت اسمه مجموع بنودهم وصافيهم بنفس صيغة سطر العميل */
+  let roomItems=0,roomNet=0,roomDeposit=0;
+  customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal);roomItems+=t.itemsCount;roomNet+=t.net;roomDeposit+=t.deposit;});
+  const roomCs=getNetStatus(roomNet);
+  const room5Html=`<div class="customer-card room5-card" onclick="openRoom5()"><div class="customer-info"><h3>🚪 غرفة 5</h3><p>العملاء العاديين: ${customers.length} عميل</p><p>${roomItems} بند • إجمالي المقدم: ${moneyText(roomDeposit)} ${CURRENCY} • الصافي: <strong style="color:${roomCs.color}">${moneyText(roomCs.abs)} ${CURRENCY} (${roomCs.label})</strong></p></div><button type="button" class="room5-open-btn" onclick="event.stopPropagation();openRoom5()">افتح</button></div>`;
   const registeredHtml=registeredVisible.map(c=>{
     const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net),uid=String(c.uid);
     return `<div class="customer-card"><div class="customer-info" onclick="openRegisteredCustomerSummary('${uid}')"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${c.orders.length} طلب • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="openRegisteredCustomerSummary('${uid}')">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="openRegisteredCustomerEdit('${uid}')">✏️</button><button type="button" class="icon-btn btn-delete" onclick="confirmDeleteRegisteredCustomer('${uid}')">🗑️</button></div></div>`;
   }).join('');
-  list.innerHTML=ordinaryHtml+registeredHtml;
+  list.innerHTML=room5Html+registeredHtml;
+  renderRoom5();
   const dd=document.getElementById('deliveryAmountDisplay');
   if(dd)dd.textContent=`${moneyText(delivery)} ${CURRENCY}`;
 }
