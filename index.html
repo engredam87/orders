@@ -1510,16 +1510,45 @@ function getRegisteredTotals(customer,grandSubtotal){
   let totalQty=0;(customer.orders||[]).forEach(o=>registeredOrderItems(o).forEach(i=>{totalQty+=Number(i.quantity??i.qty)||0}));return{sub,deliveryShare,deliveryShareRaw,deliveryFloored,deliveryLabel,total,deposit,net:total-deposit,totalQty,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
 }
 
-let registeredCustomersLoaded=false,sharedDeliverySummary=null;
+let registeredCustomersLoaded=false,ownDeliveryShareInfo=null;
+let deliveryPublishTimer=null,lastPublishedDeliveryShares={};
+/* حصة التوصيل توصل للعميل داخل عقدته deposits/{uid}: العميل يقرأ عقدته فقط
+   والمدير وحده يكتب فيها (نفس صلاحيات المقدم). مسار catalog/deliverySummary
+   مرفوض بقواعد RTDB (401) فلا يُستخدم. */
 function publishDeliverySummary(){
   const user=cloudAuth&&cloudAuth.currentUser;
-  if(!isAdminAccount(user)||!cloudDb||!cloudReady||!registeredCustomersLoaded)return;
-  cloudDb.ref('catalog/deliverySummary').set({delivery:getDeliveryAmount(),grandSubtotal:getGrandSubtotal(),updatedAt:Date.now()}).catch(err=>console.warn('تعذر نشر ملخص التوصيل:',err));
+  if(!isAdminAccount(user)||!cloudDb||!cloudReady)return;
+  if(!registeredCustomersLoaded){loadRegisteredCustomersInManage();return;}
+  clearTimeout(deliveryPublishTimer);
+  deliveryPublishTimer=setTimeout(()=>{
+    const current=cloudAuth&&cloudAuth.currentUser;
+    if(!isAdminAccount(current)||!cloudDb||!cloudReady)return;
+    const grand=getGrandSubtotal(),delivery=getDeliveryAmount();
+    registeredCustomers.forEach(c=>{
+      if(!c||!c.uid)return;
+      const t=getRegisteredTotals(c,grand);
+      const info={share:t.deliveryShare,original:t.deliveryShareRaw,floored:!!t.deliveryFloored,delivery,grandSubtotal:grand,subtotal:t.sub,updatedAt:Date.now(),updatedBy:cloudUid||null};
+      const sig=JSON.stringify({...info,updatedAt:0});
+      if(lastPublishedDeliveryShares[c.uid]===sig)return;
+      lastPublishedDeliveryShares[c.uid]=sig;
+      cloudDb.ref('deposits/'+c.uid).update({deliveryShareInfo:info}).catch(err=>console.warn('تعذر نشر حصة التوصيل في deposits:',err));
+      /* نسخة احتياطية في أحدث طلب: كتابة المدير وقراءة العميل في orders مثبتتان أصلًا. */
+      const latest=(c.orders||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0))[0];
+      if(latest&&latest._firebaseKey)cloudDb.ref('orders/'+c.uid+'/'+latest._firebaseKey).update({deliveryShareInfo:info}).catch(err=>{delete lastPublishedDeliveryShares[c.uid];console.warn('تعذر نشر حصة التوصيل في الطلب:',err);});
+    });
+  },300);
 }
 function customerDeliveryShareFor(sub){
-  const delivery=sharedDeliverySummary?Number(sharedDeliverySummary.delivery)||0:getDeliveryAmount();
-  const grand=sharedDeliverySummary?Number(sharedDeliverySummary.grandSubtotal)||0:0;
-  const raw=grand>0&&sub>0?delivery*Math.min(sub/grand,1):0;
+  const info=ownDeliveryShareInfo;
+  if(!info||typeof info!=='object')return customerDeliverySplit(0,sub,0);
+  const delivery=Number(info.delivery)||0;
+  const storedSub=Number(info.subtotal)||0,storedGrand=Number(info.grandSubtotal)||0;
+  /* نفس رقم المدير بالحرف ما دامت طلبات العميل لم تتغير منذ النشر. */
+  if(Math.abs(sub-storedSub)<0.005&&Number.isFinite(Number(info.share)))
+    return{share:Number(info.share)||0,original:Number(info.original??info.share)||0,floored:!!info.floored};
+  /* طلب جديد من العميل قبل ما المدير يفتح: عدّل الإجمالي العام بفرق طلباته هو. */
+  const adjustedGrand=storedGrand-storedSub+sub;
+  const raw=adjustedGrand>0&&sub>0?delivery*Math.min(sub/adjustedGrand,1):0;
   return customerDeliverySplit(raw,sub,delivery);
 }
 function allocatePiastresByWeights(totalCents,weights){
@@ -1751,7 +1780,7 @@ function renderCustomersSummary(){
 async function saveRegisteredDeposit(uid,value){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('غير مصرح بحفظ المقدم',true);
   const amount=Math.max(0,Number(value)||0);
-  try{await cloudDb.ref('deposits/'+uid).set({amount,updatedAt:Date.now(),updatedBy:cloudUid});registeredDeposits[uid]=amount;renderCustomersSummary();renderHomeSummary();toast('تم حفظ مقدم العميل المسجل');}
+  try{await cloudDb.ref('deposits/'+uid).update({amount,updatedAt:Date.now(),updatedBy:cloudUid});registeredDeposits[uid]=amount;renderCustomersSummary();renderHomeSummary();toast('تم حفظ مقدم العميل المسجل');}
   catch(e){console.error(e);toast('تعذر حفظ المقدم. تحقق من صلاحية الكتابة في deposits.',true);}
 }
 
@@ -2890,9 +2919,12 @@ function formatRegisteredOrderDate(value){
   return Number.isNaN(d.getTime())?'التاريخ غير متاح':d.toLocaleString('ar-EG');
 }
 
+let loadRegisteredInFlight=false,loadRegisteredPending=false;
 async function loadRegisteredCustomersInManage(){
   const user=cloudAuth&&cloudAuth.currentUser;
   if(!isAdminAccount(user))return;if(!cloudDb){toast('قاعدة البيانات غير متصلة حالياً.',true);return;}
+  if(loadRegisteredInFlight){loadRegisteredPending=true;return;}
+  loadRegisteredInFlight=true;
   const refreshButtons=document.querySelectorAll('#customersList .customer-card button[data-registered-refresh]');
   refreshButtons.forEach(b=>{const label=b.textContent;b.disabled=true;b.textContent='⏳';b.dataset.oldLabel=label;});
   try{
@@ -2915,7 +2947,8 @@ async function loadRegisteredCustomersInManage(){
     renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
     publishDeliverySummary();
   }catch(error){console.error('loadRegisteredCustomersInManage failed:',error);const detail=error&&error.code?String(error.code):'';toast('تعذر تحديث طلبات العملاء المسجلين. تأكد من صلاحيات Firebase.'+(detail?' ('+detail+')':''),true);}
-  finally{document.querySelectorAll('#customersList .customer-card button[data-old-label]').forEach(b=>{b.disabled=false;b.textContent=b.dataset.oldLabel||'📋';delete b.dataset.oldLabel;});}
+  finally{loadRegisteredInFlight=false;document.querySelectorAll('#customersList .customer-card button[data-old-label]').forEach(b=>{b.disabled=false;b.textContent=b.dataset.oldLabel||'📋';delete b.dataset.oldLabel;});
+    if(loadRegisteredPending){loadRegisteredPending=false;loadRegisteredCustomersInManage();}}
 }
 async function deleteRegisteredCustomerOrder(uid,orderKey){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('حذف الطلب متاح للمدير فقط',true);
@@ -3033,7 +3066,7 @@ async function saveRegisteredCustomerEdit(){
   let depositSaved=true;
   if(Math.abs(oldDeposit-deposit)>0.0001){
     try{
-      await cloudDb.ref('deposits/'+uid).set({amount:deposit,updatedAt:Date.now(),updatedBy:cloudUid||null});
+      await cloudDb.ref('deposits/'+uid).update({amount:deposit,updatedAt:Date.now(),updatedBy:cloudUid||null});
       registeredDeposits[uid]=deposit;
     }catch(error){
       console.warn('saveRegisteredCustomerEdit: deposit write failed',error);
@@ -4927,10 +4960,11 @@ async function loadCustomerPeopleSummary(){
   if(!host.textContent.trim()||host.textContent.includes('جارٍ تحميل'))host.innerHTML='<div class="empty">جارٍ تحميل طلباتك...</div>';
   restorePeopleOrderDraft();
   try{
-    const [snap,deliverySnap]=await Promise.all([cloudDb.ref('orders/'+user.uid).once('value'),cloudDb.ref('catalog/deliverySummary').once('value').catch(()=>null)]);
-    if(deliverySnap)sharedDeliverySummary=deliverySnap.val()||null;
+    const [snap,deliverySnap]=await Promise.all([cloudDb.ref('orders/'+user.uid).once('value'),cloudDb.ref('deposits/'+user.uid).once('value').catch(()=>null)]);
+    if(deliverySnap)ownDeliveryShareInfo=(deliverySnap.val()||{}).deliveryShareInfo||null;
     const raw=snap.val()||{};
     const orders=Object.keys(raw).map(id=>({...raw[id],orderId:raw[id]?.orderId||id})).filter(o=>o&&typeof o==='object');
+    orders.forEach(o=>{const inf=o.deliveryShareInfo;if(inf&&typeof inf==='object'&&(Number(inf.updatedAt)||0)>=(Number(ownDeliveryShareInfo&&ownDeliveryShareInfo.updatedAt)||0))ownDeliveryShareInfo=inf;});
     orders.sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
     if(!orders.length){host.innerHTML='<div class="empty">لا توجد طلبات شراء مؤكدة حتى الآن.</div>';renderCustomerPeopleSummaryLocal();return;}
     const people={};
@@ -4985,7 +5019,22 @@ function clearPreviousOrders(){
 let customerLiveSyncRefs=[],customerLiveSyncUid=null;
 function stopCustomerLiveSync(){
   customerLiveSyncRefs.forEach(r=>{try{r.off('value');}catch(e){}});
-  customerLiveSyncRefs=[];customerLiveSyncUid=null;
+  customerLiveSyncRefs=[];customerLiveSyncUid=null;ownDeliveryShareInfo=null;
+  if(adminOrdersLiveRef){try{adminOrdersLiveRef.off('value');}catch(e){}adminOrdersLiveRef=null;}
+  clearTimeout(adminOrdersLiveTimer);
+}
+let adminOrdersLiveRef=null,adminOrdersLiveTimer=null;
+/* المدير يسمع تغييرات الطلبات فيعيد تحميل العملاء ونشر حصص التوصيل لحظيًا،
+   فلا يحتاج فتح صفحة العملاء يدويًا بعد كل طلب أو تعديل. */
+function startAdminOrdersLiveSync(user){
+  if(!user||!cloudDb||!isAdminAccount(user))return;
+  if(adminOrdersLiveRef){try{adminOrdersLiveRef.off('value');}catch(e){}}
+  adminOrdersLiveRef=cloudDb.ref('orders');
+  adminOrdersLiveRef.on('value',()=>{
+    if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
+    clearTimeout(adminOrdersLiveTimer);
+    adminOrdersLiveTimer=setTimeout(()=>{loadRegisteredCustomersInManage();},1200);
+  },err=>console.warn('تعذر متابعة طلبات العملاء لحظيًا عند المدير:',err));
 }
 function refreshCustomerOrderViews(){
   const page=currentPageId();
@@ -5021,12 +5070,12 @@ function startCustomerLiveSync(user){
     refreshStoreViews();refreshCustomerOrderViews();
   },err=>console.warn('تعذر متابعة قائمة البنود لحظيًا:',err));
   customerLiveSyncRefs.push(catalogRef);
-  const deliveryRef=cloudDb.ref('catalog/deliverySummary');
+  const deliveryRef=cloudDb.ref('deposits/'+user.uid);
   deliveryRef.on('value',snap=>{
     if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
-    const fresh=snap.val()||null;
-    if(JSON.stringify(fresh)===JSON.stringify(sharedDeliverySummary))return;
-    sharedDeliverySummary=fresh;
+    const fresh=(snap.val()||{}).deliveryShareInfo||null;
+    if(JSON.stringify(fresh)===JSON.stringify(ownDeliveryShareInfo))return;
+    ownDeliveryShareInfo=fresh;
     const section=document.getElementById('customerPeopleSummary');
     if(section&&section.classList.contains('active'))loadCustomerPeopleSummary();
   },err=>console.warn('تعذر متابعة حصة التوصيل لحظيًا:',err));
@@ -5656,7 +5705,7 @@ async function loadCloudForUser(user){
     cloudReady=true;
     startCustomerLiveSync(user);
     applyBlockedState();
-    if(isAdmin)syncRegisteredOrderPricesInCloud();
+    if(isAdmin){syncRegisteredOrderPricesInCloud();loadRegisteredCustomersInManage();startAdminOrdersLiveSync(user);}
     document.getElementById('authGate').style.display='none';
     document.getElementById('cloudAccountBtn').style.display='block';
     applyRoleUI(user);
