@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-room5 -->
+<!-- app-version:2026-12-24-add-registered -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1175,6 +1175,10 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
       <label>اختر المنتج * <span id="addProdResultCount" style="font-weight:normal;color:#888;font-size:11px"></span></label>
       <select id="addProdProductId" size="8" style="padding:6px;font-size:14px" onchange="updateAddProdQtyInput()"></select>
     </div>
+    <div class="form-group" id="addProdPersonGroup" style="display:none">
+      <label>اسم الشخص (اختياري)</label>
+      <input type="text" id="addProdPersonName" placeholder="مثال: أحمد — سيبه فاضي لطلب عام" autocomplete="off">
+    </div>
     <div class="form-group">
       <label>الكمية <span id="addProdUnitHint" style="font-weight:normal;color:#888;font-size:11px"></span></label>
       <input type="text" id="addProdQty" value="1" inputmode="decimal">
@@ -1296,7 +1300,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-24-closebtn-center';
+const APP_VERSION='2026-12-24-add-registered';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -3411,12 +3415,16 @@ function deleteCustomer(id){
 let addProdCurrentCat = '';
 
 function openAddProductToCustomer(){
-  if(!currentCustomerId)return;
+  if(!currentCustomerId&&!currentRegisteredUid)return;
+  if(currentRegisteredUid&&!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('إضافة البنود متاحة للمدير فقط',true);
   if(products.length===0){toast('لا توجد منتجات',true);return}
   addProdCurrentCat = '';
   const searchEl = document.getElementById('addProdSearch');
   if(searchEl) searchEl.value = '';
   document.getElementById('addProdQty').value = 1;
+  const personGroup=document.getElementById('addProdPersonGroup'),personInput=document.getElementById('addProdPersonName');
+  if(personGroup)personGroup.style.display=currentRegisteredUid?'':'none';
+  if(personInput)personInput.value='';
   renderAddProdCatBar();
   filterAddProdOptions();
   document.getElementById('addProductToCustomerModal').classList.add('active');
@@ -3490,14 +3498,45 @@ function updateAddProdQtyInput(){
   if(hint)hint.textContent=product&&product.unit?'('+product.unit+')':'';
 }
 function closeAddProductToCustomerModal(){document.getElementById('addProductToCustomerModal').classList.remove('active')}
-function confirmAddProductToCustomer(){
+async function confirmAddProductToCustomer(){
   const sel=document.getElementById('addProdProductId');
   const product=products.find(p=>String(p.id)===sel.value);
-  const customer=customers.find(c=>c.id===currentCustomerId);
   if(!product)return toast('اختر منتجاً من القائمة أولاً',true);
-  if(!customer)return toast('العميل غير موجود',true);
   const qty=parseQuantity(document.getElementById('addProdQty').value);
-  if(qty===null||!addItemToCustomer(customer,product,qty))return toast(invalidQuantityMessage,true);
+  if(qty===null)return toast(invalidQuantityMessage,true);
+  if(currentRegisteredUid){
+    /* المدير يضيف طلبًا جديدًا في orders/{uid} بنفس بنية طلب العميل،
+       فيظهر لحظيًا في حساب العميل وطلباته السابقة وملخصه. */
+    if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb||!cloudReady)return toast('إضافة البنود متاحة للمدير فقط',true);
+    const rc=(registeredCustomers||[]).find(c=>String(c.uid)===String(currentRegisteredUid));
+    if(!rc)return toast('العميل غير موجود',true);
+    const personInput=document.getElementById('addProdPersonName');
+    const personName=String((personInput&&personInput.value)||'').trim()||'طلب عام';
+    const effective=effPrice(product);
+    const lineTotal=linePiastres(effective,qty)/100;
+    const item={productId:product.id,personName,name:String(product.name||''),unit:String(product.unit||''),
+      cat:String(product.cat||''),emoji:String(product.emoji||'📦'),quantity:qty,qty,
+      unitPrice:Number(product.price)||0,discount:Number(product.discount)||0,
+      effectivePrice:Number(effective)||0,lineTotal};
+    try{
+      const orderRef=cloudDb.ref('orders/'+rc.uid).push();
+      const order={orderId:orderRef.key,userId:rc.uid,customerName:String(rc.name||''),
+        customerEmail:String(rc.email||''),items:[item],itemCount:qty,total:lineTotal,
+        currency:CURRENCY,status:'pending',paymentStatus:'unpaid',paymentMethod:'pay_later',
+        addedByAdmin:true,createdAt:firebase.database.ServerValue.TIMESTAMP};
+      await orderRef.set(order);
+      rc.orders=[{...order,createdAt:Date.now(),_firebaseKey:orderRef.key},...(rc.orders||[])];
+      closeAddProductToCustomerModal();
+      renderCustomers();renderCustomerSummary();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
+      publishDeliverySummary(true);
+      loadRegisteredCustomersInManage();
+      toast('✅ أضيف للحساب وهيظهر عند العميل في طلباته السابقة');
+    }catch(e){console.error(e);toast('تعذر الحفظ. تحقق من صلاحية المدير للكتابة في orders.',true);}
+    return;
+  }
+  const customer=customers.find(c=>c.id===currentCustomerId);
+  if(!customer)return toast('العميل غير موجود',true);
+  if(!addItemToCustomer(customer,product,qty))return toast(invalidQuantityMessage,true);
   saveCustomers();closeAddProductToCustomerModal();renderCustomerSummary();toast('✅ أضيف للحساب');
 }
 function addItemToCustomer(customer,product,qty){
@@ -4644,7 +4683,7 @@ function renderRegisteredCustomerSummary(){
   if(!c)return;
   document.getElementById('customerSummaryTitle').textContent=c.name||'اسم غير مسجل';
   const addBtn=document.getElementById('customerSummaryAddProductBtn');
-  if(addBtn)addBtn.style.display='none';
+  if(addBtn)addBtn.style.display='';
   const t=getRegisteredTotals(c,getGrandSubtotal());
   const netStatus=getNetStatus(t.net);
   const ordersHtml=c.orders.map(o=>{
