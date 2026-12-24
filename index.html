@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-phone-digits -->
+<!-- app-version:2026-12-24-offline -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1308,7 +1308,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-24-add-registered-multi';
+const APP_VERSION='2026-12-24-offline';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -5719,7 +5719,7 @@ async function checkout(){
     cart=[];saveCart();updateCart();
     document.getElementById('cartSidebar').classList.remove('open');
     document.getElementById('overlay').classList.remove('active');
-    toast('تم تسجيل طلبك بنجاح. لا يوجد دفع إلكتروني مطلوب.',false);
+    toast(navigator.onLine?'تم تسجيل طلبك بنجاح. لا يوجد دفع إلكتروني مطلوب.':'📴 اتسجل طلبك على التليفون وهيتزامن أول ما النت يرجع.',false);
     showOrderSuccess(orderRef.key,quantity,total);
   }catch(e){
     toast('تعذر حفظ الطلب. لم يتم تفريغ السلة؛ تحقق من قواعد Firebase والاتصال.',true);
@@ -5804,6 +5804,91 @@ try {
   clearTimeout(authStartupTimer);
   showAuthStartupRecovery();
 }
+/* ===== Offline mode: local write queue + read cache + status pill ===== */
+const LS_OFFLINE_QUEUE='orders-offline-queue-v1';
+const LS_READ_CACHE='orders-read-cache-v1';
+let offlineSyncing=false;
+function offlineQueue(){try{const q=JSON.parse(localStorage.getItem(LS_OFFLINE_QUEUE)||'[]');return Array.isArray(q)?q:[]}catch(e){return[]}}
+function saveOfflineQueue(q){try{localStorage.setItem(LS_OFFLINE_QUEUE,JSON.stringify(q))}catch(e){console.warn('offline queue save failed',e)}updateOfflinePill();}
+function queueOfflineOp(path,method,data){
+  const q=offlineQueue();
+  const op={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),path:String(path||''),method,data:data===undefined?null:JSON.parse(JSON.stringify(data)),uid:cloudUid||(cloudAuth&&cloudAuth.currentUser&&cloudAuth.currentUser.uid)||null,ts:Date.now()};
+  q.push(op);saveOfflineQueue(q);return op;
+}
+function updateOfflinePill(){
+  let pill=document.getElementById('offlinePill');
+  if(!pill){pill=document.createElement('div');pill.id='offlinePill';pill.style.cssText='position:fixed;bottom:14px;inset-inline-start:14px;z-index:100001;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);display:none';document.body.appendChild(pill);}
+  const pending=offlineQueue().length;
+  if(!navigator.onLine){pill.style.display='block';pill.style.background='#c0392b';pill.textContent='📴 مفيش نت — الشغل بيتسجل على التليفون'+(pending?' ('+pending+' في الانتظار)':'');}
+  else if(offlineSyncing){pill.style.display='block';pill.style.background='#e67e22';pill.textContent='🔄 النت رجع — جارٍ المزامنة ('+pending+')';}
+  else if(pending){pill.style.display='block';pill.style.background='#e67e22';pill.textContent='⏳ '+pending+' عملية في انتظار المزامنة';}
+  else{pill.style.display='none';}
+}
+async function replayOfflineQueue(){
+  if(offlineSyncing||!navigator.onLine||!cloudDb||!cloudAuth||!cloudAuth.currentUser)return;
+  let q=offlineQueue();if(!q.length){updateOfflinePill();return;}
+  offlineSyncing=true;updateOfflinePill();
+  try{
+    while(q.length&&navigator.onLine){
+      const op=q[0];
+      if(op.uid&&cloudAuth.currentUser.uid!==op.uid)break;
+      const ref=op.path?cloudDb.__rawRef(op.path):cloudDb.__rawRef();
+      if(op.method==='set')await ref.set(op.data);
+      else if(op.method==='update')await ref.update(op.data);
+      else if(op.method==='remove')await ref.remove();
+      q.shift();saveOfflineQueue(q);
+    }
+    if(!q.length&&typeof toast==='function')toast('✅ تمت مزامنة كل الشغل اللي اتسجل أوفلاين');
+  }catch(e){console.warn('offline replay stopped',e);}
+  finally{offlineSyncing=false;updateOfflinePill();}
+}
+function readCacheGet(path){try{const c=JSON.parse(localStorage.getItem(LS_READ_CACHE)||'{}');return c[path]}catch(e){return undefined}}
+function readCacheSet(path,val){try{const s=JSON.stringify(val);if(s&&s.length>1500000)return;const c=JSON.parse(localStorage.getItem(LS_READ_CACHE)||'{}');c[path]=val;localStorage.setItem(LS_READ_CACHE,JSON.stringify(c));}catch(e){}}
+function wrapOfflineRef(rawRef,path){
+  const wrap={
+    key:rawRef.key,
+    set(data){return offlineWrite(path,'set',data,()=>rawRef.set(data));},
+    update(data){return offlineWrite(path,'update',data,()=>rawRef.update(data));},
+    remove(){return offlineWrite(path,'remove',null,()=>rawRef.remove());},
+    push(data){
+      const child=rawRef.push();
+      const childPath=(path?path+'/':'')+child.key;
+      const w=wrapOfflineRef(child,childPath);
+      if(data!==undefined){w.set(data);return w;}
+      return w;
+    },
+    child(sub){return wrapOfflineRef(rawRef.child(sub),(path?path+'/':'')+sub);},
+    once(event){
+      const cached=()=>{const v=readCacheGet(path);return{val:()=>v===undefined?null:JSON.parse(JSON.stringify(v)),exists:()=>v!==undefined&&v!==null,key:rawRef.key};};
+      if(!navigator.onLine)return Promise.resolve(cached());
+      return Promise.race([
+        rawRef.once(event).then(snap=>{try{readCacheSet(path,snap.val())}catch(e){}return snap;}),
+        new Promise(res=>setTimeout(()=>res(cached()),8000))
+      ]);
+    },
+    on(event,cb,errCb){return rawRef.on(event,snap=>{try{readCacheSet(path,snap.val())}catch(e){}cb(snap);},errCb);},
+    off(){return rawRef.off.apply(rawRef,arguments);}
+  };
+  return wrap;
+}
+function offlineWrite(path,method,data,doWrite){
+  if(!navigator.onLine){queueOfflineOp(path,method,data);return Promise.resolve();}
+  return Promise.race([
+    doWrite(),
+    new Promise(res=>setTimeout(()=>{queueOfflineOp(path,method,data);res();},10000))
+  ]);
+}
+if(cloudDb){
+  const rawRefFn=cloudDb.ref.bind(cloudDb);
+  cloudDb.__rawRef=rawRefFn;
+  cloudDb.ref=function(path){return wrapOfflineRef(rawRefFn(path),path?String(path):'');};
+}
+window.addEventListener('online',()=>{updateOfflinePill();replayOfflineQueue();});
+window.addEventListener('offline',updateOfflinePill);
+setInterval(()=>{updateOfflinePill();if(navigator.onLine&&offlineQueue().length)replayOfflineQueue();},30000);
+if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}}
+document.addEventListener('DOMContentLoaded',updateOfflinePill);
+
 function toggleAuthMode(){
   authIsRegister=!authIsRegister;
   document.getElementById('authSubmit').textContent=authIsRegister?'إنشاء الحساب':'تسجيل الدخول';
@@ -5931,9 +6016,9 @@ async function loadCloudForUser(user){
       await cloudDb.ref('catalog/products').set(legacyProducts);
       sharedProducts=legacyProducts;
     }
-    products=sharedProducts;
-    cart=Array.isArray(ownData.cart)?ownData.cart:[];
-    customers=Array.isArray(ownData.customers)?ownData.customers:[];
+    if(sharedProducts.length||navigator.onLine)products=sharedProducts;
+    if(Array.isArray(ownData.cart)&&(ownData.cart.length||navigator.onLine))cart=ownData.cart;
+    if(Array.isArray(ownData.customers)&&(ownData.customers.length||navigator.onLine))customers=ownData.customers;
     localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
     localStorage.setItem(LS_CART,JSON.stringify(cart));
     localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
@@ -5950,6 +6035,7 @@ async function loadCloudForUser(user){
     }
     if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
     cloudReady=true;
+    replayOfflineQueue();
     startCustomerLiveSync(user);
     applyBlockedState();
     if(isAdmin){syncRegisteredOrderPricesInCloud();loadRegisteredCustomersInManage();startAdminOrdersLiveSync(user);}
@@ -5960,7 +6046,7 @@ async function loadCloudForUser(user){
     if(!products.length){
       toast(isAdmin?'لم يتم العثور على قائمة قديمة. أضف البنود من حساب المدير.':'قائمة البنود المشتركة لم تُجهز بعد. يرجى مراجعة المدير.',true);
     }else{
-      toast('☁️ تم تحميل قائمة البنود المشتركة وبيانات حسابك');
+      toast(navigator.onLine?'☁️ تم تحميل قائمة البنود المشتركة وبيانات حسابك':'📴 مفيش نت — شغال بالبيانات المحفوظة على التليفون');
     }
     if(accountBlocked)toast('⛔ حسابك موقوف من الشراء. تواصل مع المتجر.',true);
   }catch(e){
