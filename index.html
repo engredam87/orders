@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- app-version:2026-12-24-delivery2 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1262,6 +1263,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
+const APP_VERSION='2026-12-24-delivery2';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1511,11 +1513,35 @@ function getRegisteredTotals(customer,grandSubtotal){
 }
 
 let registeredCustomersLoaded=false,ownDeliveryShareInfo=null;
+/* قناة موثوقة لحصة التوصيل: مبلغ التوصيل والإجمالي العام يتنشران داخل
+   catalog/products (المدير يكتبها والعميل يقرأها فعليًا) كبند ميتا مخفي
+   يُستبعد من قائمة المنتجات عند التحميل، والعميل يحسب حصته بنفس معادلة
+   المدير. ده بديل يعمل حتى لو قواعد deposits/orders رفضت حقلًا جديدًا. */
+const DELIVERY_META_ID=999999999;
+let catalogDeliveryInfo=null,lastCatalogDeliverySig='';
+function extractDeliveryMeta(list){
+  return (list||[]).filter(item=>{
+    if(item&&(Number(item.id)===DELIVERY_META_ID||item.name==='__delivery_summary__')){
+      try{const info=JSON.parse(item.desc||'{}');
+        if(info&&typeof info==='object'&&(Number(info.updatedAt)||0)>=(Number(catalogDeliveryInfo&&catalogDeliveryInfo.updatedAt)||0))catalogDeliveryInfo=info;
+      }catch(e){}
+      return false;
+    }
+    return true;
+  });
+}
+function catalogPayload(){
+  const list=(products||[]).filter(item=>Number(item&&item.id)!==DELIVERY_META_ID);
+  if(catalogDeliveryInfo&&typeof catalogDeliveryInfo==='object'){
+    list.push({id:DELIVERY_META_ID,name:'__delivery_summary__',desc:JSON.stringify(catalogDeliveryInfo),price:0,discount:0,unit:'',cat:'',emoji:'🚚'});
+  }
+  return list;
+}
 let deliveryPublishTimer=null,lastPublishedDeliveryShares={};
 /* حصة التوصيل توصل للعميل داخل عقدته deposits/{uid}: العميل يقرأ عقدته فقط
    والمدير وحده يكتب فيها (نفس صلاحيات المقدم). مسار catalog/deliverySummary
    مرفوض بقواعد RTDB (401) فلا يُستخدم. */
-function publishDeliverySummary(){
+function publishDeliverySummary(force){
   const user=cloudAuth&&cloudAuth.currentUser;
   if(!isAdminAccount(user)||!cloudDb||!cloudReady)return;
   if(!registeredCustomersLoaded){loadRegisteredCustomersInManage();return;}
@@ -1524,14 +1550,20 @@ function publishDeliverySummary(){
     const current=cloudAuth&&cloudAuth.currentUser;
     if(!isAdminAccount(current)||!cloudDb||!cloudReady)return;
     const grand=getGrandSubtotal(),delivery=getDeliveryAmount();
+    const agg={delivery,grandSubtotal:grand,updatedAt:Date.now()};
+    const aggSig=JSON.stringify({...agg,updatedAt:0});
+    if(force||lastCatalogDeliverySig!==aggSig){
+      lastCatalogDeliverySig=aggSig;catalogDeliveryInfo=agg;
+      cloudDb.ref('catalog/products').set(catalogPayload()).catch(err=>{lastCatalogDeliverySig='';console.warn('تعذر نشر ملخص التوصيل في الكتالوج:',err);});
+    }
     registeredCustomers.forEach(c=>{
       if(!c||!c.uid)return;
       const t=getRegisteredTotals(c,grand);
       const info={share:t.deliveryShare,original:t.deliveryShareRaw,floored:!!t.deliveryFloored,delivery,grandSubtotal:grand,subtotal:t.sub,updatedAt:Date.now(),updatedBy:cloudUid||null};
       const sig=JSON.stringify({...info,updatedAt:0});
-      if(lastPublishedDeliveryShares[c.uid]===sig)return;
+      if(!force&&lastPublishedDeliveryShares[c.uid]===sig)return;
       lastPublishedDeliveryShares[c.uid]=sig;
-      cloudDb.ref('deposits/'+c.uid).update({deliveryShareInfo:info}).catch(err=>console.warn('تعذر نشر حصة التوصيل في deposits:',err));
+      cloudDb.ref('deposits/'+c.uid).update({deliveryShareInfo:info}).catch(err=>{delete lastPublishedDeliveryShares[c.uid];console.warn('تعذر نشر حصة التوصيل في deposits:',err);});
       /* نسخة احتياطية في أحدث طلب: كتابة المدير وقراءة العميل في orders مثبتتان أصلًا. */
       const latest=(c.orders||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0))[0];
       if(latest&&latest._firebaseKey)cloudDb.ref('orders/'+c.uid+'/'+latest._firebaseKey).update({deliveryShareInfo:info}).catch(err=>{delete lastPublishedDeliveryShares[c.uid];console.warn('تعذر نشر حصة التوصيل في الطلب:',err);});
@@ -1540,7 +1572,12 @@ function publishDeliverySummary(){
 }
 function customerDeliveryShareFor(sub){
   const info=ownDeliveryShareInfo;
-  if(!info||typeof info!=='object')return customerDeliverySplit(0,sub,0);
+  if(!info||typeof info!=='object'||!(Number(info.delivery)>0)){
+    const agg=catalogDeliveryInfo;
+    if(agg&&Number(agg.delivery)>0&&Number(agg.grandSubtotal)>0&&sub>0)
+      return customerDeliverySplit(Number(agg.delivery)*Math.min(sub/Number(agg.grandSubtotal),1),sub,Number(agg.delivery));
+    return customerDeliverySplit(0,sub,0);
+  }
   const delivery=Number(info.delivery)||0;
   const storedSub=Number(info.subtotal)||0,storedGrand=Number(info.grandSubtotal)||0;
   /* نفس رقم المدير بالحرف ما دامت طلبات العميل لم تتغير منذ النشر. */
@@ -5063,8 +5100,13 @@ function startCustomerLiveSync(user){
   const catalogRef=cloudDb.ref('catalog/products');
   catalogRef.on('value',snap=>{
     if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
+    const prevDelivery=JSON.stringify(catalogDeliveryInfo);
     const fresh=normalizeProductList(snap.val());
-    if(JSON.stringify(fresh)===JSON.stringify(products))return;
+    const deliveryChanged=JSON.stringify(catalogDeliveryInfo)!==prevDelivery;
+    if(JSON.stringify(fresh)===JSON.stringify(products)){
+      if(deliveryChanged)refreshCustomerOrderViews();
+      return;
+    }
     products=fresh;
     try{localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));}catch(e){}
     refreshStoreViews();refreshCustomerOrderViews();
@@ -5510,6 +5552,19 @@ window.addEventListener('storage',e=>{
   if(e.key===LS_CUSTOMERS){customers=JSON.parse(e.newValue)||[];renderHomeSummary();renderCustomers();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
   if(e.key===LS_DELIVERY){renderHomeSummary();renderCustomers();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
 });
+setInterval(()=>{const u=cloudAuth&&cloudAuth.currentUser;if(isAdminAccount(u)&&cloudReady)publishDeliverySummary(true);},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){const u=cloudAuth&&cloudAuth.currentUser;if(isAdminAccount(u)&&cloudReady)publishDeliverySummary(true);}});
+/* كسر كاش GitHub Pages/WebView: لو النسخة الحية أحدث من اللي شغالة، حدّث مرة واحدة. */
+(function checkAppVersion(){
+  try{
+    if(sessionStorage.getItem('appVersionReload')===APP_VERSION)return;
+    fetch(location.pathname+'?v='+Date.now(),{cache:'no-store',headers:{Range:'bytes=0-2047'}})
+      .then(r=>r.text()).then(txt=>{
+        const m=txt.match(/app-version:([A-Za-z0-9._-]+)/);
+        if(m&&m[1]!==APP_VERSION){sessionStorage.setItem('appVersionReload',APP_VERSION);location.replace(location.pathname+'?v='+encodeURIComponent(m[1]));}
+      }).catch(()=>{});
+  }catch(e){}
+})();
 window.addEventListener('focus',()=>{
   products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||products;
   customers=JSON.parse(localStorage.getItem(LS_CUSTOMERS))||customers;
@@ -5604,12 +5659,12 @@ function cloudPayload(){return {cart,customers,delivery:getDeliveryAmount(),upda
 // Firebase may return numeric child keys (0, 1, 2...) as an object, not an Array.
 // Normalize both formats so manager and customer render the same shared catalog.
 function normalizeProductList(value){
-  if(Array.isArray(value)) return value.filter(p=>p&&typeof p==='object');
+  if(Array.isArray(value)) return extractDeliveryMeta(value.filter(p=>p&&typeof p==='object'));
   if(value && typeof value==='object'){
-    return Object.keys(value)
+    return extractDeliveryMeta(Object.keys(value)
       .sort((a,b)=>{const na=Number(a),nb=Number(b);return Number.isFinite(na)&&Number.isFinite(nb)?na-nb:a.localeCompare(b,'en');})
       .map(k=>value[k])
-      .filter(p=>p&&typeof p==='object');
+      .filter(p=>p&&typeof p==='object'));
   }
   return [];
 }
@@ -5621,7 +5676,7 @@ function scheduleCloudSave(){
       const user=cloudAuth&&cloudAuth.currentUser;
       await cloudDb.ref('mystore/'+cloudUid).update(cloudPayload());
       if(isAdminAccount(user)){
-        await cloudDb.ref('catalog/products').set(products);
+        await cloudDb.ref('catalog/products').set(catalogPayload());
         publishDeliverySummary();
       }
     }catch(e){toast('⚠️ تعذر حفظ التغييرات في السحابة. تحقق من الاتصال.',true);}
