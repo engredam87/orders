@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-add-registered-multi -->
+<!-- app-version:2026-12-24-net-colors -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -48,10 +48,12 @@ header .header-btn span{font-size:10px;font-weight:700;line-height:1}
 .home-breakdown-title{font-size:13px;font-weight:bold;color:#555;margin-bottom:8px;padding-bottom:6px;border-bottom:1px dashed #eee}
 .home-breakdown-row{display:flex;justify-content:space-between;padding:7px 0;font-size:13px;color:#555}
 .home-breakdown-row span:last-child{font-weight:bold;color:#333}
+.home-breakdown-row.delivery{color:#2980b9}
 .home-breakdown-row.delivery span:last-child{color:#2980b9}
-.home-breakdown-row.deposit span:last-child{color:#e74c3c}
-.home-breakdown-row.final{border-top:2px solid #27ae60;padding-top:10px;margin-top:6px;font-size:15px;color:#27ae60}
-.home-breakdown-row.final span:last-child{color:#27ae60;font-size:16px}
+.home-breakdown-row.deposit{color:#111}
+.home-breakdown-row.deposit span:last-child{color:#111}
+.home-breakdown-row.final{border-top:2px solid currentColor;padding-top:10px;margin-top:6px;font-size:15px}
+.home-breakdown-row.final span:last-child{color:inherit;font-size:16px}
 
 .home-quick-actions{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:15px}
 .home-quick-btn{background:white;border:none;padding:16px 10px;border-radius:12px;font-size:13px;font-weight:bold;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,0.08);display:flex;flex-direction:column;align-items:center;gap:6px;font-family:inherit;color:#444;transition:0.15s}
@@ -165,10 +167,12 @@ table.reset-table.archive-cols td.ac-net small{display:block;font-size:8px;font-
 
 .breakdown-row{display:flex;justify-content:space-between;padding:8px 0;font-size:13px;border-bottom:1px dashed #f0f0f0;color:#555}
 .breakdown-row span:last-child{font-weight:bold;color:#333}
+.breakdown-row.delivery{color:#2980b9}
 .breakdown-row.delivery span:last-child{color:#2980b9}
-.breakdown-row.deposit span:last-child{color:#e74c3c}
-.breakdown-row.final{border-bottom:none;border-top:2px solid #27ae60;padding-top:10px;margin-top:6px;font-size:15px;color:#27ae60}
-.breakdown-row.final span:last-child{color:#27ae60;font-size:16px}
+.breakdown-row.deposit{color:#111}
+.breakdown-row.deposit span:last-child{color:#111}
+.breakdown-row.final{border-bottom:none;border-top:2px solid currentColor;padding-top:10px;margin-top:6px;font-size:15px}
+.breakdown-row.final span:last-child{color:inherit;font-size:16px}
 
 .delivery-info-card{background:linear-gradient(135deg,#3498db,#2980b9);color:white;border-radius:12px;padding:15px;margin-bottom:15px;display:flex;justify-content:space-between;align-items:center;gap:10px;box-shadow:0 3px 10px rgba(52,152,219,0.3)}
 .delivery-info-card .di-label{font-size:12px;opacity:0.9;margin-bottom:4px}
@@ -184,8 +188,8 @@ table.reset-table.archive-cols td.ac-net small{display:block;font-size:8px;font-
 .cust-calc-table tbody tr:hover{background:#f7f9ff}
 .cust-calc-table tbody tr:last-child td{border-bottom:none}
 .cust-calc-table td.name-cell{text-align:right;font-weight:600;color:#333}
-.cust-calc-table td.net-cell{color:#27ae60;font-weight:bold;font-size:13px}
-.cust-calc-table td.deposit-cell{color:#e74c3c}
+.cust-calc-table td.net-cell{font-weight:bold;font-size:13px}
+.cust-calc-table td.deposit-cell{color:#111}
 .cust-calc-table td.delivery-cell{color:#2980b9}
 
 .agg-cat-block{margin-bottom:14px;border:2px solid #e0e0e0;border-radius:12px;overflow:hidden}
@@ -564,7 +568,8 @@ body.dark-mode .items-table tbody tr:nth-child(even),body.dark-mode .agg-cat-tab
 body.dark-mode .items-table tbody tr:nth-child(odd),body.dark-mode .agg-cat-table tbody tr:nth-child(odd){background:#18212e!important}
 body.dark-mode .items-table th.sorted{background:rgba(255,255,255,.12)!important}
 body.dark-mode .item-name-suggestion{border-bottom-color:#2c3648!important}
-body.dark-mode #aggregatedItemsContent .summary-card[style*="border-right:4px solid #27ae60"] .breakdown-row:not(.final){border-bottom-color:#3a4150!important}
+body.dark-mode #aggregatedItemsContent .summary-card .breakdown-row:not(.final){border-bottom-color:#3a4150!important}
+body.dark-mode .breakdown-row.deposit,body.dark-mode .breakdown-row.deposit span:last-child,body.dark-mode .home-breakdown-row.deposit,body.dark-mode .home-breakdown-row.deposit span:last-child,body.dark-mode .cust-calc-table td.deposit-cell{color:#fff}
 
 /* ---- 5. real action buttons keep their colour ---- */
 body.dark-mode .btn-primary,body.dark-mode .save-btn,body.dark-mode .checkout-btn,
@@ -1860,7 +1865,7 @@ function renderHomeSummary(){
     <button class="home-stat" onclick="openCustomersSummary()">
       <div class="hs-icon">💵</div>
       <div class="hs-val" style="color:${netStatus.color}">${moneyText(netStatus.abs)}</div>
-      <div class="hs-lbl">الصافي (${netStatus.label})</div>
+      <div class="hs-lbl" style="color:${netStatus.color}">الصافي (${netStatus.label})</div>
     </button>
   `;
   if(breakdown){
@@ -2025,14 +2030,14 @@ function renderAggregatedItems(){
   });
 
   html += `
-    <div class="summary-card" style="margin-top:8px;padding:12px;background:#f0fff4;border-right:4px solid #27ae60">
+    <div class="summary-card" style="margin-top:8px;padding:12px;border-right:4px solid ${netStatus.color}">
       <div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText((grandTotal/100))} ${CURRENCY}</span></div>
       <div class="breakdown-row delivery"><span>🚚 مبلغ التوصيل</span><span>${moneyText(deliveryAmount)} ${CURRENCY}</span></div>
       <div class="breakdown-row"><span>الإجمالي شامل التوصيل</span><span>${moneyText(totalWithDelivery)} ${CURRENCY}</span></div>
       <div class="breakdown-row deposit"><span>💵 إجمالي المقدم</span><span>-${moneyText(totalDeposits)} ${CURRENCY}</span></div>
       <div class="breakdown-row final" style="border-top:2px solid ${netStatus.color};padding-top:10px;margin-top:6px;font-size:15px;color:${netStatus.color}">
         <span>الصافي (${netStatus.label})</span>
-        <span>${moneyText(netStatus.abs)} ${CURRENCY}</span>
+        <span style="color:${netStatus.color}">${moneyText(netStatus.abs)} ${CURRENCY}</span>
       </div>
     </div>
   `;
@@ -4831,7 +4836,9 @@ function buildCustomerStatementHtml(o){
     tr.cat-row td{background:#eef1f8;color:#243b63;font-weight:bold;font-size:12px;text-align:right;padding:7px 8px;border-top:1px solid #dfe4f0;border-bottom:1px solid #dfe4f0}
     @media print{tr{break-inside:avoid;page-break-inside:avoid}tr.cat-row{break-after:avoid;page-break-after:avoid}}
     .statement-end{break-inside:avoid;page-break-inside:avoid}
-    .totals{background:#f0fff4;padding:12px;border-radius:8px;border-right:4px solid #27ae60;margin-top:8px}
+    .totals{padding:12px;border-radius:8px;border-right:4px solid ${netStatus.color};margin-top:8px}
+    .total-row.delivery{color:#2980b9}
+    .total-row.deposit{color:#111}
     .total-row{display:flex;justify-content:space-between;padding:6px 0;font-size:13px}
     .total-row.final{border-top:2px solid ${netStatus.color};padding-top:9px;margin-top:4px;font-size:16px;font-weight:bold;color:${netStatus.color}}
     .footer{text-align:center;color:#aaa;font-size:10px;margin-top:22px;padding-top:12px;border-top:1px dashed #ddd}
@@ -4847,9 +4854,9 @@ function buildCustomerStatementHtml(o){
   <div class="statement-end">
   <div class="totals">
     <div class="total-row"><span>إجمالي البنود:</span><span>${moneyText(totals.sub)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>حصة التوصيل:</span><span>${deliveryLabel} ${CURRENCY}</span></div>
+    <div class="total-row delivery"><span>حصة التوصيل:</span><span>${deliveryLabel} ${CURRENCY}</span></div>
     <div class="total-row"><span>الإجمالي:</span><span>${moneyText(totals.total)} ${CURRENCY}</span></div>
-    <div class="total-row"><span>المقدم:</span><span>-${moneyText(totals.deposit)} ${CURRENCY}</span></div>
+    <div class="total-row deposit"><span>المقدم:</span><span>-${moneyText(totals.deposit)} ${CURRENCY}</span></div>
     <div class="total-row final"><span>الصافي (${netStatus.label}):</span><span>${moneyText(netStatus.abs)} ${CURRENCY}</span></div>
   </div>
   ${opt.missingNote||''}
@@ -5212,12 +5219,12 @@ async function loadCustomerPeopleSummary(){
     names.forEach((name,i)=>{people[name].deliveryShareCents=personDeliveryCents[i];});
     host.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px">
       <div class="person-order-group"><small>إجمالي الطلبات</small><strong>${moneyText(ordersTotal)} ${CURRENCY}</strong></div>
-      <div class="person-order-group"><small>حصة من مبلغ التوصيل</small><strong style="color:#b7791f">${deliveryShareText(deliverySplit)} ${CURRENCY}</strong></div>
+      <div class="person-order-group" style="color:#2980b9"><small>حصة من مبلغ التوصيل</small><strong style="color:#2980b9">${deliveryShareText(deliverySplit)} ${CURRENCY}</strong></div>
       <div class="person-order-group"><small>الإجمالي العام</small><strong style="color:#16845d">${moneyText(grandTotal)} ${CURRENCY}</strong></div>
     </div>`+names.map(name=>{
       const person=people[name];
       const lines=person.lines.map(line=>`<div class="person-order-line" style="align-items:flex-start"><span>${orderEmoji(line.productId,line.emoji)} ${esc(line.name)} × ${formatQty(line.quantity)}${line.unit?' '+esc(line.unit):''}<small style="display:block;color:#888">${line.orderDate}</small></span><strong>${moneyText(line.lineTotal)} ${CURRENCY}</strong></div>`).join('');
-      return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(name)}</strong><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>إجمالي الحساب: <b>${moneyText((person.total/100))} ${CURRENCY}</b></span><span style="color:#c0392b">متبقي: <b>${moneyText((person.unpaid/100))} ${CURRENCY}</b></span><span style="color:#16845d">مدفوع: <b>${moneyText((person.paid/100))} ${CURRENCY}</b></span><span style="color:#b7791f">حصة التوصيل: <b>${moneyText(((person.deliveryShareCents||0)/100))} ${CURRENCY}</b></span><span style="color:#16845d">الإجمالي العام: <b>${moneyText(((person.total+(person.deliveryShareCents||0))/100))} ${CURRENCY}</b></span></div>${lines}</div>`;
+      return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(name)}</strong><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>إجمالي الحساب: <b>${moneyText((person.total/100))} ${CURRENCY}</b></span><span style="color:#c0392b">متبقي: <b>${moneyText((person.unpaid/100))} ${CURRENCY}</b></span><span style="color:#16845d">مدفوع: <b>${moneyText((person.paid/100))} ${CURRENCY}</b></span><span style="color:#2980b9">حصة التوصيل: <b>${moneyText(((person.deliveryShareCents||0)/100))} ${CURRENCY}</b></span><span style="color:#16845d">الإجمالي العام: <b>${moneyText(((person.total+(person.deliveryShareCents||0))/100))} ${CURRENCY}</b></span></div>${lines}</div>`;
     }).join('');
     renderCustomerPeopleSummaryLocal();
   }catch(e){
