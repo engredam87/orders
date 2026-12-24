@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-email-digits -->
+<!-- app-version:2026-12-24-phone-digits -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -427,7 +427,7 @@ body.dark-mode .reset-table th,body.dark-mode .reset-table td{border-color:#2c36
 body.dark-mode .reset-swipe{background:#2a1512!important;border-color:#6b2b2b!important}
 body.dark-mode .reset-swipe-label{color:#ffb3ab!important}
 body.dark-mode .reset-swipe.done .reset-swipe-label{color:#7ee2a8!important}
-.email-ltr{direction:ltr;unicode-bidi:isolate}
+.email-ltr,.phone-ltr{direction:ltr;unicode-bidi:isolate}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -3005,7 +3005,7 @@ function visibleRegisteredCustomers(){
 }
 function ordinaryCustomerCardHtml(c,grandSubtotal){
   const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);
-  return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
+  return `<div class="customer-card"><div class="customer-info" onclick="openCustomerSummary(${c.id})"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 <span class="phone-ltr" dir="ltr">'+esc(c.phone)+'</span> • ':''}${t.itemsCount} بند • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button class="icon-btn btn-stats" onclick="openCustomerSummary(${c.id})">📊</button><button class="icon-btn btn-edit-cust" onclick="openCustomerModal(${c.id})">✏️</button><button class="icon-btn btn-delete" onclick="deleteCustomer(${c.id})">🗑️</button></div></div>`;
 }
 function renderRoom5(){
   const list=document.getElementById('room5List');if(!list)return;
@@ -3036,7 +3036,7 @@ function renderCustomers(){
   const room5Html=`<div class="customer-card room5-card" onclick="openRoom5()"><div class="customer-info"><h3>🚪 غرفة 5</h3><p>العملاء العاديين: ${customers.length} عميل</p><p>${roomItems} بند • إجمالي المقدم: ${moneyText(roomDeposit)} ${CURRENCY} • الصافي: <strong style="color:${roomCs.color}">${moneyText(roomCs.abs)} ${CURRENCY} (${roomCs.label})</strong></p></div><button type="button" class="room5-open-btn" onclick="event.stopPropagation();openRoom5()">افتح</button></div>`;
   const registeredHtml=registeredVisible.map(c=>{
     const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net),uid=String(c.uid);
-    return `<div class="customer-card"><div class="customer-info" onclick="openRegisteredCustomerSummary('${uid}')"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 '+esc(c.phone)+' • ':''}${c.orders.length} طلب • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="openRegisteredCustomerSummary('${uid}')">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="openRegisteredCustomerEdit('${uid}')">✏️</button><button type="button" class="icon-btn btn-delete" onclick="confirmDeleteRegisteredCustomer('${uid}')">🗑️</button></div></div>`;
+    return `<div class="customer-card"><div class="customer-info" onclick="openRegisteredCustomerSummary('${uid}')"><h3>👤 ${esc(c.name)}</h3><p>${c.phone?'📱 <span class="phone-ltr" dir="ltr">'+esc(c.phone)+'</span> • ':''}${c.orders.length} طلب • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="openRegisteredCustomerSummary('${uid}')">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="openRegisteredCustomerEdit('${uid}')">✏️</button><button type="button" class="icon-btn btn-delete" onclick="confirmDeleteRegisteredCustomer('${uid}')">🗑️</button></div></div>`;
   }).join('');
   list.innerHTML=room5Html+registeredHtml;
   renderRoom5();
@@ -3227,7 +3227,7 @@ function confirmDeleteRegisteredCustomer(uid){
   rcDeleteUid=String(uid);
   const t=getRegisteredTotals(c,getGrandSubtotal());
   const summary=document.getElementById('rcDeleteSummary');
-  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> ${esc(c.phone)}</div>`:''}${c.email?`<div><span>📧</span> <span class="email-ltr" dir="ltr">${esc(c.email)}</span></div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${moneyText(t.sub)} ${CURRENCY}</b></div>`;
+  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> <span class="phone-ltr" dir="ltr">${esc(c.phone)}</span></div>`:''}${c.email?`<div><span>📧</span> <span class="email-ltr" dir="ltr">${esc(c.email)}</span></div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${moneyText(t.sub)} ${CURRENCY}</b></div>`;
   const warn=document.getElementById('rcDeleteWarning');
   if(warn)warn.innerHTML=`سيتم حذف كل الطلبات والمقدم من قاعدة البيانات، وإزالة العميل من قائمة إدارة العملاء. <b>لا يمكن التراجع عن الحذف.</b><br>حساب تسجيل الدخول يفضل موجود، والحذف مش بيوقف الشراء.`;
   rcApplyDialogTheme('registeredCustomerDeleteModal');
@@ -3305,7 +3305,7 @@ function exportRegisteredCustomerPDF(uid){
     infoRows:[
       `<div class="info-row"><span>العميل:</span><strong>${esc(c.name)}</strong></div>`,
       `<div class="info-row"><span>البريد الإلكتروني:</span><strong class="email-ltr" dir="ltr">${esc(c.email||'-')}</strong></div>`,
-      c.phone?`<div class="info-row"><span>الجوال:</span><strong>${esc(c.phone)}</strong></div>`:'',
+      c.phone?`<div class="info-row"><span>الجوال:</span><strong class="phone-ltr" dir="ltr">${esc(c.phone)}</strong></div>`:'',
       `<div class="info-row"><span>عدد الطلبات:</span><strong>${(c.orders||[]).length}</strong></div>`,
       `<div class="info-row"><span>عدد البنود:</span><strong>${t.itemsCount}</strong></div>`
     ],
@@ -4723,7 +4723,7 @@ function renderCustomerSummary(){
   document.getElementById('customerSummaryContent').innerHTML=`
     <div class="summary-card">
       <h3>👤 ${esc(c.name)}</h3>
-      ${c.phone?`<p style="color:#777;font-size:14px">📱 ${esc(c.phone)}</p>`:'<p style="color:#bbb;font-size:13px">لا يوجد رقم جوال</p>'}
+      ${c.phone?`<p style="color:#777;font-size:14px">📱 <span class="phone-ltr" dir="ltr">${esc(c.phone)}</span></p>`:'<p style="color:#bbb;font-size:13px">لا يوجد رقم جوال</p>'}
     </div>
     <div class="stats-grid">
       <div class="stat-box blue"><div class="val">${t.itemsCount}</div><div class="lbl">عدد البنود</div></div>
@@ -4771,7 +4771,7 @@ function renderRegisteredCustomerSummary(){
   document.getElementById('customerSummaryContent').innerHTML=`
     <div class="summary-card">
       <h3>👤 ${esc(c.name||'اسم غير مسجل')}</h3>
-      ${c.phone?`<p style="color:#777;font-size:14px">📱 ${esc(c.phone)}</p>`:'<p style="color:#bbb;font-size:13px">لا يوجد رقم جوال</p>'}
+      ${c.phone?`<p style="color:#777;font-size:14px">📱 <span class="phone-ltr" dir="ltr">${esc(c.phone)}</span></p>`:'<p style="color:#bbb;font-size:13px">لا يوجد رقم جوال</p>'}
       ${c.email?`<p style="color:#777;font-size:14px">📧 <span class="email-ltr" dir="ltr">${esc(c.email)}</span></p>`:''}
     </div>
     <div class="stats-grid">
@@ -4882,7 +4882,7 @@ function exportCustomerPDF(){
     subtitle:'التاريخ: '+new Date().toLocaleDateString('ar-EG'),
     infoRows:[
       `<div class="info-row"><span>العميل:</span><strong>${esc(c.name)}</strong></div>`,
-      c.phone?`<div class="info-row"><span>الجوال:</span><strong>${esc(c.phone)}</strong></div>`:'',
+      c.phone?`<div class="info-row"><span>الجوال:</span><strong class="phone-ltr" dir="ltr">${esc(c.phone)}</strong></div>`:'',
       `<div class="info-row"><span>عدد البنود:</span><strong>${t.itemsCount}</strong></div>`
     ],
     rowsHtml:statementLinesHtml(lines),
@@ -4963,7 +4963,7 @@ function archiveCustomerStatementHtml(archive, customer){
   const infoRows=[];
   infoRows.push(`<div class="info-row"><span>العميل:</span><strong>${esc((customer&&customer.name)||'بدون اسم')}</strong></div>`);
   if(hasOrders)infoRows.push(`<div class="info-row"><span>البريد الإلكتروني:</span><strong class="email-ltr" dir="ltr">${esc((customer&&customer.email)||'-')}</strong></div>`);
-  if(customer&&customer.phone)infoRows.push(`<div class="info-row"><span>الجوال:</span><strong>${esc(customer.phone)}</strong></div>`);
+  if(customer&&customer.phone)infoRows.push(`<div class="info-row"><span>الجوال:</span><strong class="phone-ltr" dir="ltr">${esc(customer.phone)}</strong></div>`);
   if(hasOrders)infoRows.push(`<div class="info-row"><span>عدد الطلبات:</span><strong>${orders.length}</strong></div>`);
   infoRows.push(`<div class="info-row"><span>عدد البنود:</span><strong>${lines.length}</strong></div>`);
   return buildCustomerStatementHtml({
@@ -5612,7 +5612,7 @@ function renderResetArchiveDetail(cache){
         <h3 style="margin:0 0 4px">👤 ${esc(c.name||'بدون اسم')}</h3>
         <button type="button" class="archive-statement-btn" data-archive-id="${esc(String((cache.meta&&cache.meta.archiveId)||''))}" data-customer-index="${ci}" onclick="printArchiveCustomerStatement(this.dataset.archiveId,this.dataset.customerIndex)">🖨️ كشف حساب العميل</button>
       </div>
-      ${c.phone?`<div style="font-size:12px;color:#666">📱 ${esc(c.phone)}</div>`:''}
+      ${c.phone?`<div style="font-size:12px;color:#666">📱 <span class="phone-ltr" dir="ltr">${esc(c.phone)}</span></div>`:''}
       <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px">${figureHtml}<span>مقدم: <b>${savedOrderMoney(Number(c.depositAmount)||0)}</b></span></div>
       ${orderBlocks}${localItems}
     </section>`;
@@ -6055,7 +6055,7 @@ async function loadAdminUsers(){
       const phone=esc(p.phone||legacy.phone||'غير مسجل');
       const created=p.createdAt?siteDateHtml(p.createdAt):'غير متاح';
       const updated=p.updatedAt?siteDateHtml(p.updatedAt):(legacy.updatedAt?siteDateHtml(legacy.updatedAt):'غير متاح');
-      return `<div class="admin-user"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 ${phone}<br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div></div>`;
+      return `<div class="admin-user"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 <span class="phone-ltr" dir="ltr">${phone}</span><br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div></div>`;
     }).join('');
   }catch(e){
     console.error('loadAdminUsers failed:',e);
@@ -6227,6 +6227,12 @@ function localizeInputs(root){
 function localizeDigits(n){
   var cur=String(n.nodeValue||'');
   if(!cur)return;
+  var el=n.parentNode;
+  if(el&&el.closest&&el.closest('.phone-ltr,.email-ltr')){
+    var en=digitsToAscii(cur);
+    if(en!==cur)n.nodeValue=en;
+    return;
+  }
   var out=mapDigits(cur,LANG!=='en');
   if(out!==cur)n.nodeValue=out;
 }
