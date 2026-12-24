@@ -1522,6 +1522,16 @@ function customerDeliveryShareFor(sub){
   const raw=grand>0&&sub>0?delivery*Math.min(sub/grand,1):0;
   return customerDeliverySplit(raw,sub,delivery);
 }
+function allocatePiastresByWeights(totalCents,weights){
+  const total=Math.round(Number(totalCents)||0),sum=weights.reduce((a,w)=>a+(Number(w)||0),0);
+  if(total<=0||sum<=0)return weights.map(()=>0);
+  const raw=weights.map(w=>total*(Number(w)||0)/sum);
+  const base=raw.map(v=>Math.floor(v));
+  let remaining=total-base.reduce((a,v)=>a+v,0);
+  const order=raw.map((v,i)=>({i,frac:v-Math.floor(v)})).sort((a,b)=>b.frac-a.frac||a.i-b.i);
+  for(let k=0;remaining>0&&order.length;k=(k+1)%order.length){base[order[k].i]++;remaining--;}
+  return base;
+}
 function showPage(id){
   const prev=document.querySelector('.page.active');
   const prevId=prev?prev.id:null;
@@ -4943,6 +4953,8 @@ async function loadCustomerPeopleSummary(){
     const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'ar'));
     if(!names.length){host.innerHTML='<div class="empty">الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص.</div>';renderCustomerPeopleSummaryLocal();return;}
     const ordersTotal=allTotal/100,deliverySplit=customerDeliveryShareFor(ordersTotal),grandTotal=ordersTotal+deliverySplit.share;
+    const personDeliveryCents=allocatePiastresByWeights(toPiastres(deliverySplit.share),names.map(name=>people[name].total));
+    names.forEach((name,i)=>{people[name].deliveryShareCents=personDeliveryCents[i];});
     host.innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;margin-bottom:14px">
       <div class="person-order-group"><small>إجمالي الطلبات</small><strong>${moneyText(ordersTotal)} ${CURRENCY}</strong></div>
       <div class="person-order-group"><small>حصة من مبلغ التوصيل</small><strong style="color:#b7791f">${deliveryShareText(deliverySplit)} ${CURRENCY}</strong></div>
@@ -4950,7 +4962,7 @@ async function loadCustomerPeopleSummary(){
     </div>`+names.map(name=>{
       const person=people[name];
       const lines=person.lines.map(line=>`<div class="person-order-line" style="align-items:flex-start"><span>${orderEmoji(line.productId,line.emoji)} ${esc(line.name)} × ${formatQty(line.quantity)}${line.unit?' '+esc(line.unit):''}<small style="display:block;color:#888">${line.orderDate}</small></span><strong>${moneyText(line.lineTotal)} ${CURRENCY}</strong></div>`).join('');
-      return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(name)}</strong><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>إجمالي الحساب: <b>${moneyText((person.total/100))} ${CURRENCY}</b></span><span style="color:#c0392b">متبقي: <b>${moneyText((person.unpaid/100))} ${CURRENCY}</b></span><span style="color:#16845d">مدفوع: <b>${moneyText((person.paid/100))} ${CURRENCY}</b></span></div>${lines}</div>`;
+      return `<div class="person-order-group" style="margin:10px 0"><strong>👤 ${esc(name)}</strong><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:7px 0;font-size:12px"><span>إجمالي الحساب: <b>${moneyText((person.total/100))} ${CURRENCY}</b></span><span style="color:#c0392b">متبقي: <b>${moneyText((person.unpaid/100))} ${CURRENCY}</b></span><span style="color:#16845d">مدفوع: <b>${moneyText((person.paid/100))} ${CURRENCY}</b></span><span style="color:#b7791f">حصة التوصيل: <b>${moneyText(((person.deliveryShareCents||0)/100))} ${CURRENCY}</b></span><span style="color:#16845d">الإجمالي العام: <b>${moneyText(((person.total+(person.deliveryShareCents||0))/100))} ${CURRENCY}</b></span></div>${lines}</div>`;
     }).join('');
     renderCustomerPeopleSummaryLocal();
   }catch(e){
