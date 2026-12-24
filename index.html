@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-net-colors -->
+<!-- app-version:2026-12-24-email-digits -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -427,6 +427,7 @@ body.dark-mode .reset-table th,body.dark-mode .reset-table td{border-color:#2c36
 body.dark-mode .reset-swipe{background:#2a1512!important;border-color:#6b2b2b!important}
 body.dark-mode .reset-swipe-label{color:#ffb3ab!important}
 body.dark-mode .reset-swipe.done .reset-swipe-label{color:#7ee2a8!important}
+.email-ltr{direction:ltr;unicode-bidi:isolate}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -1890,7 +1891,7 @@ function renderCustomersSummary(){
   const count=customers.length+registeredWithOrders.length;
   if(count){html+=`<div style="font-size:13px;color:#555;font-weight:bold;margin-bottom:4px">👥 تفاصيل العملاء (${count})</div><div class="cust-calc-wrap"><table class="cust-calc-table"><thead><tr><th>العميل</th><th>البنود</th><th>التوصيل</th><th>الإجمالي</th><th>المقدم</th><th>الصافي</th></tr></thead><tbody>`;
     customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr onclick="closeCustomersSummary();openCustomerSummary(${c.id})"><td class="name-cell">👤 ${esc(c.name)}</td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell">${moneyText(t.deposit)}</td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
-    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small>${esc(c.email)}</small></td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.deposit}" style="width:78px" onchange="saveRegisteredDeposit('${c.uid}',this.value)"></td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
+    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small class="email-ltr" dir="ltr">${esc(c.email)}</small></td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.deposit}" style="width:78px" onchange="saveRegisteredDeposit('${c.uid}',this.value)"></td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
     html+='</tbody></table></div>';
   }else html+='<p style="text-align:center;color:#999;padding:20px">لا يوجد عملاء</p>';
   document.getElementById('customersSummaryContent').innerHTML=html;
@@ -3137,7 +3138,7 @@ function openRegisteredCustomerEdit(uid){
   if(!c)return toast('لم يتم العثور على العميل',true);
   rcEditUid=String(uid);
   const box=document.getElementById('rcEditAccount');
-  if(box)box.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.email?`<div><span>📧</span> ${esc(c.email)}</div>`:''}<div style="font-size:11px"><span>معرّف الحساب:</span> ${esc(String(c.uid))}</div>`;
+  if(box)box.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.email?`<div><span>📧</span> <span class="email-ltr" dir="ltr">${esc(c.email)}</span></div>`:''}<div style="font-size:11px"><span>معرّف الحساب:</span> ${esc(String(c.uid))}</div>`;
   document.getElementById('rcEditName').value=c.name||'';
   document.getElementById('rcEditPhone').value=c.phone||'';
   const depEl=document.getElementById('rcEditDeposit');
@@ -3226,7 +3227,7 @@ function confirmDeleteRegisteredCustomer(uid){
   rcDeleteUid=String(uid);
   const t=getRegisteredTotals(c,getGrandSubtotal());
   const summary=document.getElementById('rcDeleteSummary');
-  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> ${esc(c.phone)}</div>`:''}${c.email?`<div><span>📧</span> ${esc(c.email)}</div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${moneyText(t.sub)} ${CURRENCY}</b></div>`;
+  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> ${esc(c.phone)}</div>`:''}${c.email?`<div><span>📧</span> <span class="email-ltr" dir="ltr">${esc(c.email)}</span></div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${moneyText(t.sub)} ${CURRENCY}</b></div>`;
   const warn=document.getElementById('rcDeleteWarning');
   if(warn)warn.innerHTML=`سيتم حذف كل الطلبات والمقدم من قاعدة البيانات، وإزالة العميل من قائمة إدارة العملاء. <b>لا يمكن التراجع عن الحذف.</b><br>حساب تسجيل الدخول يفضل موجود، والحذف مش بيوقف الشراء.`;
   rcApplyDialogTheme('registeredCustomerDeleteModal');
@@ -3303,7 +3304,7 @@ function exportRegisteredCustomerPDF(uid){
     subtitle:'التاريخ: '+new Date().toLocaleDateString('ar-EG'),
     infoRows:[
       `<div class="info-row"><span>العميل:</span><strong>${esc(c.name)}</strong></div>`,
-      `<div class="info-row"><span>البريد الإلكتروني:</span><strong>${esc(c.email||'-')}</strong></div>`,
+      `<div class="info-row"><span>البريد الإلكتروني:</span><strong class="email-ltr" dir="ltr">${esc(c.email||'-')}</strong></div>`,
       c.phone?`<div class="info-row"><span>الجوال:</span><strong>${esc(c.phone)}</strong></div>`:'',
       `<div class="info-row"><span>عدد الطلبات:</span><strong>${(c.orders||[]).length}</strong></div>`,
       `<div class="info-row"><span>عدد البنود:</span><strong>${t.itemsCount}</strong></div>`
@@ -4771,7 +4772,7 @@ function renderRegisteredCustomerSummary(){
     <div class="summary-card">
       <h3>👤 ${esc(c.name||'اسم غير مسجل')}</h3>
       ${c.phone?`<p style="color:#777;font-size:14px">📱 ${esc(c.phone)}</p>`:'<p style="color:#bbb;font-size:13px">لا يوجد رقم جوال</p>'}
-      ${c.email?`<p style="color:#777;font-size:14px">📧 ${esc(c.email)}</p>`:''}
+      ${c.email?`<p style="color:#777;font-size:14px">📧 <span class="email-ltr" dir="ltr">${esc(c.email)}</span></p>`:''}
     </div>
     <div class="stats-grid">
       <div class="stat-box blue"><div class="val">${t.itemsCount}</div><div class="lbl">عدد البنود</div></div>
@@ -4961,7 +4962,7 @@ function archiveCustomerStatementHtml(archive, customer){
   });
   const infoRows=[];
   infoRows.push(`<div class="info-row"><span>العميل:</span><strong>${esc((customer&&customer.name)||'بدون اسم')}</strong></div>`);
-  if(hasOrders)infoRows.push(`<div class="info-row"><span>البريد الإلكتروني:</span><strong>${esc((customer&&customer.email)||'-')}</strong></div>`);
+  if(hasOrders)infoRows.push(`<div class="info-row"><span>البريد الإلكتروني:</span><strong class="email-ltr" dir="ltr">${esc((customer&&customer.email)||'-')}</strong></div>`);
   if(customer&&customer.phone)infoRows.push(`<div class="info-row"><span>الجوال:</span><strong>${esc(customer.phone)}</strong></div>`);
   if(hasOrders)infoRows.push(`<div class="info-row"><span>عدد الطلبات:</span><strong>${orders.length}</strong></div>`);
   infoRows.push(`<div class="info-row"><span>عدد البنود:</span><strong>${lines.length}</strong></div>`);
@@ -6054,7 +6055,7 @@ async function loadAdminUsers(){
       const phone=esc(p.phone||legacy.phone||'غير مسجل');
       const created=p.createdAt?siteDateHtml(p.createdAt):'غير متاح';
       const updated=p.updatedAt?siteDateHtml(p.updatedAt):(legacy.updatedAt?siteDateHtml(legacy.updatedAt):'غير متاح');
-      return `<div class="admin-user"><strong>${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 ${phone}<br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div></div>`;
+      return `<div class="admin-user"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 ${phone}<br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div></div>`;
     }).join('');
   }catch(e){
     console.error('loadAdminUsers failed:',e);
@@ -6163,7 +6164,12 @@ var AR_RE=/[\u0600-\u06FF]/;
 var AR_DIGITS='\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669';
 var AR_THOUSANDS='\u066C', AR_DECIMAL='\u066B';
 function mapDigits(text,toArabic){
-  var s=String(text),out='',i,ch,prev,next,idx;
+  var s=String(text);
+  if(toArabic&&s.indexOf('@')!==-1){
+    var parts=s.split(/([A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,})/g);
+    if(parts.length>1)return parts.map(function(part,i){return i%2?part:mapDigits(part,true);}).join('');
+  }
+  var out='',i,ch,prev,next,idx;
   for(i=0;i<s.length;i++){
     ch=s.charAt(i);prev=s.charAt(i-1);next=s.charAt(i+1);
     if(toArabic){
