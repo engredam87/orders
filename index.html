@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-delivery2 -->
+<!-- app-version:2026-12-24-closebtn -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -293,6 +293,13 @@ body.dark-mode .qty-presets .qty-preset:active{background:#354c71!important;colo
 .modal-btns button{flex:1;padding:12px;border:none;border-radius:8px;cursor:pointer;font-size:15px;font-weight:bold}
 .save-btn{background:#27ae60;color:white}
 .cancel-btn{background:#ecf0f1;color:#555}
+/* زر إغلاق أعلى النافذة: مربع كبير بزوايا دائرية كبيرة، أبيض شفاف على هيدر بنفسجي، ✕ بيضاء كبيرة */
+.modal-topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#5b4bc4;color:#fff;margin:-20px -20px 16px;padding:12px 16px;border-radius:15px 15px 0 0}
+.modal-topbar h2{color:#fff;margin:0;font-size:18px}
+.modal-close-btn{width:68px;height:68px;flex:0 0 68px;border:none;border-radius:26px;background:rgba(255,255,255,.28);color:#fff;font-size:36px;font-weight:700;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;font-family:inherit;transition:background .15s,transform .1s;-webkit-tap-highlight-color:transparent}
+.modal-close-btn:hover{background:rgba(255,255,255,.38)}
+.modal-close-btn:active{background:rgba(255,255,255,.48);transform:scale(.96)}
+.modal-close-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .clear-btn{background:#e74c3c;color:white}
 .quick-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .quick-chip{padding:7px 14px;background:#f0f4ff;color:#667eea;border-radius:16px;font-size:12px;font-weight:bold;cursor:pointer;border:1px solid #e0e8ff;font-family:inherit}
@@ -763,9 +770,9 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     </section>
     <div class="modal-overlay" id="customerPeopleSummary" data-customer-only>
       <div class="modal" style="max-width:760px;width:96%;max-height:88vh;overflow:auto">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-          <h2 style="font-size:18px;margin:0">📊 ملخص الأشخاص</h2>
-          <button type="button" class="cancel-btn" onclick="closeCustomerPeopleSummary()">إغلاق</button>
+        <div class="modal-topbar">
+          <h2>📊 ملخص الأشخاص</h2>
+          <button type="button" class="modal-close-btn" aria-label="إغلاق" onclick="closeCustomerPeopleSummary()">✕</button>
         </div>
         <div id="customerPeopleSummaryContent" style="margin-top:12px"><div class="empty">جارٍ تحميل الملخص...</div></div>
       </div>
@@ -841,7 +848,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 
 <div class="modal-overlay" id="registeredOrderEditorModal" style="z-index:100050">
   <div class="modal" style="max-width:820px;width:96%;max-height:90vh;overflow:auto">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2 style="margin:0;font-size:18px">✏️ تعديل طلب العميل المسجل</h2><button type="button" class="cancel-btn" onclick="closeRegisteredOrderEditor()">إغلاق</button></div>
+    <div class="modal-topbar"><h2>✏️ تعديل طلب العميل المسجل</h2><button type="button" class="modal-close-btn" aria-label="إغلاق" onclick="closeRegisteredOrderEditor()">✕</button></div>
     <div id="registeredEditorCustomer" style="font-size:13px;color:#666;margin:8px 0"></div>
     <div id="registeredEditorItems"></div>
     <div class="summary-card" style="margin-top:12px">
@@ -1263,7 +1270,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-24-delivery2';
+const APP_VERSION='2026-12-24-closebtn';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
