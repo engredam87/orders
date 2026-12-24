@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-closebtn -->
+<!-- app-version:2026-12-24-backnav -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1270,7 +1270,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-24-closebtn';
+const APP_VERSION='2026-12-24-backnav';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1647,22 +1647,30 @@ function closeTopModal(){
   try{top.classList.remove('active')}catch(e){}
   return true;
 }
+let suppressNextPopstate=false, popstateHandling=false;
 window.addEventListener('popstate',function(e){
   try{
-    if(closeTopModal()){
-      try{history.pushState({page:currentPageId()},'')}catch(err){}
-      return;
+    if(suppressNextPopstate){suppressNextPopstate=false;return}
+    popstateHandling=true;
+    const cartEl=document.getElementById('cartSidebar');
+    if(cartEl&&cartEl.classList.contains('open')){
+      cartEl.classList.remove('open');
+      const ov=document.getElementById('overlay');if(ov)ov.classList.remove('active');
+      popstateHandling=false;return;
     }
+    if(closeTopModal()){popstateHandling=false;return}
+    const adminEl=document.getElementById('adminPanel');
+    if(adminEl&&adminEl.style.display&&adminEl.style.display!=='none'){adminEl.style.display='none';popstateHandling=false;return}
     const st=e&&e.state;
     const id=st&&st.page;
-    if(!id)return;
+    if(!id){if(currentPageId()!=='storePage'){pageHistorySilent=true;showPage('storePage');pageHistorySilent=false}popstateHandling=false;return}
     pageHistorySilent=true;
     if(isPreviousOrdersPage(id)&&(!previousOrdersUser()||st.historyOwner!==cloudUid)){
-      showPage('storePage');pageHistorySilent=false;return;
+      showPage('storePage');pageHistorySilent=false;popstateHandling=false;return;
     }
     if((id==='previousOrderDetailPage'&&!renderPreviousOrderDetail(st.orderKey))||
        (id==='previousOrdersPage'&&previousOrdersOwner!==cloudUid)){
-      openCustomerPreviousOrders();pageHistorySilent=false;return;
+      openCustomerPreviousOrders();pageHistorySilent=false;popstateHandling=false;return;
     }
     showPage(id);
     if(id==='previousOrdersPage'&&st.orderListScroll)window.scrollTo(0,st.orderListScroll);
@@ -1672,9 +1680,35 @@ window.addEventListener('popstate',function(e){
       if(back.cart){document.getElementById('cartSidebar').classList.add('open');document.getElementById('overlay').classList.add('active');}
       if(back.scroll)window.scrollTo(0,back.scroll);
     }
-    pageHistorySilent=false;
-  }catch(err){pageHistorySilent=false}
+    pageHistorySilent=false;popstateHandling=false;
+  }catch(err){pageHistorySilent=false;popstateHandling=false}
 });
+/* تسجيل فتح النوافذ والسلة في التاريخ عشان زر رجوع التليفون يقفلها ويرجع للرئيسية بدل الخروج من التطبيق */
+(function(){
+  const openState=new Map();
+  function isOpen(el){return el.id==='cartSidebar'?el.classList.contains('open'):el.classList.contains('active')}
+  function watch(){
+    const els=[].slice.call(document.querySelectorAll('.modal-overlay,#cartSidebar'));
+    els.forEach(function(el){openState.set(el.id,isOpen(el))});
+    if(!window.MutationObserver)return;
+    const obs=new MutationObserver(function(muts){
+      muts.forEach(function(m){
+        const el=m.target, now=isOpen(el), was=openState.get(el.id);
+        if(now===was)return;
+        openState.set(el.id,now);
+        if(popstateHandling)return;
+        if(now){
+          try{history.pushState({page:currentPageId(),overlay:el.id},'')}catch(e){}
+        }else if(history.state&&history.state.overlay===el.id){
+          suppressNextPopstate=true;
+          try{history.back()}catch(e){suppressNextPopstate=false}
+        }
+      });
+    });
+    els.forEach(function(el){obs.observe(el,{attributes:true,attributeFilter:['class']})});
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',watch);else watch();
+})();
 (function(){
   const run=function(){initPageHistory()};
   try{if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run()}catch(e){}
