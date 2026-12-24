@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-closebtn-half -->
+<!-- app-version:2026-12-24-closebtns-unified -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -300,6 +300,10 @@ body.dark-mode .qty-presets .qty-preset:active{background:#354c71!important;colo
 .modal-close-btn:hover{background:rgba(255,255,255,.38)}
 .modal-close-btn:active{background:rgba(255,255,255,.48);transform:scale(.96)}
 .modal-close-btn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.modal-close-btn.on-light{background:rgba(108,92,231,.82);box-shadow:0 3px 10px rgba(108,92,231,.28)}
+.modal-close-btn.on-light:hover{background:rgba(108,92,231,.92)}
+.modal-close-btn.on-light:active{background:rgba(91,75,196,.96)}
+.modal-close-btn.on-light:focus-visible{outline-color:#6c5ce7}
 .clear-btn{background:#e74c3c;color:white}
 .quick-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .quick-chip{padding:7px 14px;background:#f0f4ff;color:#667eea;border-radius:16px;font-size:12px;font-weight:bold;cursor:pointer;border:1px solid #e0e8ff;font-family:inherit}
@@ -889,9 +893,9 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="form-group qty-entry"><label for="personOrderQty">الكمية (تقبل الكسور)</label><input id="personOrderQty" type="text" value="1" inputmode="decimal"><div id="personQtyPresets"></div></div>
     <button type="button" class="btn-primary" onclick="addPersonOrderLine()">➕ إضافة البند للشخص</button>
     <div id="personOrderSummary" style="margin-top:12px"></div>
-    <div style="display:flex;gap:8px;margin-top:12px">
-      <button type="button" class="cancel-btn" onclick="closePeopleOrderModal()">إغلاق</button>
-      <button type="button" class="save-btn" onclick="commitPeopleOrdersToCart()">🛒 إضافة كل الطلبات للسلة</button>
+    <div style="display:flex;flex-direction:column;align-items:flex-start;margin-top:12px">
+      <button type="button" class="btn-primary" onclick="commitPeopleOrdersToCart()">🛒 إضافة كل الطلبات للسلة</button>
+      <button type="button" class="modal-close-btn on-light" aria-label="إغلاق" onclick="closePeopleOrderModal()">✕</button>
     </div>
   </div>
 </div>
@@ -904,7 +908,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="form-group"><label>الاسم</label><input id="profileName" type="text" maxlength="80" placeholder="اكتب اسمك"></div>
     <div class="form-group"><label>رقم الجوال</label><input id="profilePhone" type="tel" inputmode="tel" maxlength="25" placeholder="01xxxxxxxxx"></div>
     <div id="profileMessage" style="font-size:12px;margin:8px 0;color:#c0392b"></div>
-    <div style="display:flex;gap:8px"><button type="button" class="cancel-btn" onclick="closeCustomerProfile()">إلغاء</button><button type="button" class="save-btn" id="saveCustomerProfileBtn" onclick="saveCustomerProfile()">💾 حفظ التعديلات</button></div>
+    <div style="display:flex;gap:8px;align-items:center"><button type="button" class="modal-close-btn on-light" aria-label="إغلاق" onclick="closeCustomerProfile()">✕</button><button type="button" class="save-btn" id="saveCustomerProfileBtn" style="flex:1;border:none;border-radius:10px;padding:12px;font-size:15px;font-weight:bold;cursor:pointer;font-family:inherit" onclick="saveCustomerProfile()">💾 حفظ التعديلات</button></div>
   </div>
 </div>
 
@@ -930,7 +934,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 
 <div class="overlay" id="overlay" onclick="toggleCart()"></div>
 <div class="cart-sidebar" id="cartSidebar">
-  <div class="cart-header"><h2>🛒 السلة</h2><button class="header-btn" onclick="toggleCart()">✕</button></div>
+  <div class="cart-header"><h2>🛒 السلة</h2><button type="button" class="modal-close-btn" aria-label="إغلاق" onclick="toggleCart()">✕</button></div>
   <div class="cart-items" id="cartItems"><div class="empty">السلة فارغة</div></div>
   <div class="cart-footer">
     <div class="total"><span>المجموع:</span><span id="totalPrice">0 ج.م</span></div>
@@ -1270,7 +1274,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-24-closebtn-half';
+const APP_VERSION='2026-12-24-closebtns-unified';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
