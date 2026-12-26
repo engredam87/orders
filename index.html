@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-24-pizza-alesraa-1 -->
+<!-- app-version:2026-12-26-manual-sync-2 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1308,7 +1308,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-24-offline';
+const APP_VERSION='2026-12-26-manual-sync-2';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1358,7 +1358,6 @@ function removeRemasLand1(){
   const before=(products||[]).length;
   products=(products||[]).filter(x=>String(x&&x.cat||'').trim()!=='ريماس لاند 1');
   const removed=before-products.length;
-  try{const q=offlineQueue().filter(op=>op.path!=='catalog/products');saveOfflineQueue(q);}catch(e){}
   try{localStorage.removeItem('remasLand1Seeded20261224');if(navigator.onLine)localStorage.setItem('remasLand1Removed20261224','1');}catch(e){}
   if(removed){saveProducts();toast('🗑️ اتحذفت '+removed+' بند تحت تصنيف ريماس لاند 1');}
   return removed;
@@ -3135,7 +3134,9 @@ async function loadRegisteredCustomersInManage(){
     renderCustomers();
     if(customerSummaryOpen())renderCustomerSummary();
     renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
-    publishDeliverySummary();
+    /* لا نشر حصة توصيل عند التحميل/التنقل/المزامنة الحية: النشر المشتق
+       بيحصل بس مع تعديل فعلي أو ضغطة «مزامنة الآن»، وإلا كل فتح يعمل
+       عمليات مزامنة من غير ما رضا يعدّل حاجة. */
   }catch(error){console.error('loadRegisteredCustomersInManage failed:',error);const detail=error&&error.code?String(error.code):'';toast('تعذر تحديث طلبات العملاء المسجلين. تأكد من صلاحيات Firebase.'+(detail?' ('+detail+')':''),true);}
   finally{loadRegisteredInFlight=false;document.querySelectorAll('#customersList .customer-card button[data-old-label]').forEach(b=>{b.disabled=false;b.textContent=b.dataset.oldLabel||'📋';delete b.dataset.oldLabel;});
     if(loadRegisteredPending){loadRegisteredPending=false;loadRegisteredCustomersInManage();}}
@@ -5911,10 +5912,17 @@ function updateOfflinePill(){
   pill.onclick=()=>{
     if(offlineSyncing)return;
     if(!navigator.onLine){if(typeof toast==='function')toast('📴 مفيش نت — الشغل محفوظ على التليفون لحد ما تضغط مزامنة والنت شغال',true);return;}
-    const q=offlineQueue();
-    if(!q.length){if(typeof toast==='function')toast('✅ مفيش عمليات في انتظار المزامنة');return;}
-    q.forEach(o=>{o.parked=false;o.attempts=0;});saveOfflineQueue(q);
-    replayOfflineQueue(true);
+    pruneOfflineQueue();
+    /* ضغطة المزامنة هي لحظة نشر حصة التوصيل المشتقة عند المدير، فتتزامن
+       مع باقي الشغل في نفس الضغطة بدل ما تتولد عند كل فتح. */
+    const isAdmin=isAdminAccount(cloudAuth&&cloudAuth.currentUser);
+    if(isAdmin&&typeof publishDeliverySummary==='function')publishDeliverySummary();
+    setTimeout(()=>{
+      const q=offlineQueue();
+      if(!q.length){if(typeof toast==='function')toast('✅ مفيش عمليات في انتظار المزامنة');return;}
+      q.forEach(o=>{o.parked=false;o.attempts=0;});saveOfflineQueue(q);
+      replayOfflineQueue(true);
+    },isAdmin?450:0);
   };
   const q=offlineQueue();const pending=q.length;const parked=q.filter(o=>o.parked).length;
   pill.style.display='block';
@@ -6004,11 +6012,60 @@ function wrapOfflineRef(rawRef,path){
   };
   return wrap;
 }
+function stripVolatileKeys(v){
+  if(Array.isArray(v))return v.map(stripVolatileKeys);
+  if(v&&typeof v==='object'){const o={};Object.keys(v).forEach(k=>{if(k==='updatedAt')return;if(k==='desc'&&v.name==='__delivery_summary__'){try{o[k]=JSON.stringify(stripVolatileKeys(JSON.parse(v[k]||'{}')));return;}catch(e){}}o[k]=stripVolatileKeys(v[k]);});return o;}
+  return v;
+}
+function knownValueForPath(path){
+  const parts=String(path||'').split('/').filter(Boolean);
+  for(let i=parts.length;i>=0;i--){
+    const ancestor=parts.slice(0,i).join('/');
+    const cached=readCacheGet(ancestor);
+    if(cached===undefined)continue;
+    let cur=cached;
+    for(let j=i;j<parts.length;j++){
+      if(!cur||typeof cur!=='object')return{known:true,value:null};
+      cur=cur[parts[j]];
+      if(cur===undefined)return{known:true,value:null};
+    }
+    return{known:true,value:cur};
+  }
+  return{known:false,value:undefined};
+}
+function opAlreadyApplied(path,method,data){
+  const known=knownValueForPath(path);
+  if(!known.known)return false;
+  const cur=known.value;
+  if(method==='remove')return cur===null||cur===undefined;
+  if(method==='set')return offlineDeepEqual(stripVolatileKeys(cur),stripVolatileKeys(data===undefined?null:data));
+  if(method==='update'&&data&&typeof data==='object'){
+    if(!cur||typeof cur!=='object')return false;
+    return Object.keys(data).every(k=>k==='updatedAt'||offlineDeepEqual(stripVolatileKeys(cur[k]),stripVolatileKeys(data[k])));
+  }
+  return false;
+}
+function isDerivedOnlyOp(op){
+  return op&&op.method==='update'&&op.data&&typeof op.data==='object'&&Object.keys(op.data).length===1&&Object.prototype.hasOwnProperty.call(op.data,'deliveryShareInfo');
+}
+/* تنضيف القائمة من غير إرسال: عملية مشتقة (حصة توصيل بس) بتتشال لأنها
+   بتتحسب من جديد عند ضغطة «مزامنة الآن»، وعملية بياناتها موجودة خلاص في
+   قاعدة البيانات بتتشال. أي تغيير حقيقي ما وصلش بيفضل محفوظ. */
+function pruneOfflineQueue(){
+  const q=compactOfflineQueue(offlineQueue());
+  const kept=q.filter(op=>!isDerivedOnlyOp(op)&&!opAlreadyApplied(op.path,op.method,op.data));
+  if(kept.length!==q.length||JSON.stringify(kept)!==JSON.stringify(offlineQueue()))saveOfflineQueue(kept);
+  return kept;
+}
 function offlineWrite(path,method,data,doWrite){
   /* مزامنة يدوية بطلب رضا: مفيش كتابة بتتبعت للسحابة أوتوماتيك ولا في
      الخلفية. كل كتابة بتتسجل محليًا في قائمة الانتظار، والإرسال الفعلي
-     بيحصل بس لما يضغط زر «مزامنة الآن». */
-  queueOfflineOp(path,method,data);
+     بيحصل بس لما يضغط زر «مزامنة الآن». وكتابة بلا تغيير فعلي عن
+     البيانات المعروفة ما تدخلش القائمة أصلًا. */
+  if(opAlreadyApplied(path,method,data))return Promise.resolve();
+  const sig=path+'|'+method+'|'+JSON.stringify(stripVolatileKeys(data===undefined?null:data));
+  const dup=offlineQueue().some(op=>(op.path+'|'+op.method+'|'+JSON.stringify(stripVolatileKeys(op.data)))===sig);
+  if(!dup)queueOfflineOp(path,method,data);
   return Promise.resolve();
 }
 if(cloudDb){
@@ -6020,7 +6077,7 @@ window.addEventListener('online',updateOfflinePill);
 window.addEventListener('offline',updateOfflinePill);
 setInterval(updateOfflinePill,30000);
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}}
-document.addEventListener('DOMContentLoaded',updateOfflinePill);
+document.addEventListener('DOMContentLoaded',()=>{try{pruneOfflineQueue();}catch(e){}updateOfflinePill();});
 
 function toggleAuthMode(){
   authIsRegister=!authIsRegister;
@@ -6087,7 +6144,7 @@ function scheduleCloudSave(){
       const user=cloudAuth&&cloudAuth.currentUser;
       const payload=cloudPayload();
       const catalog=isAdminAccount(user)?catalogPayload():null;
-      const sig=JSON.stringify({uid:cloudUid,cart:payload.cart,customers:payload.customers,delivery:payload.delivery,catalog});
+      const sig=JSON.stringify({uid:cloudUid,cart:payload.cart,customers:payload.customers,delivery:payload.delivery,catalog:catalog?JSON.stringify(products||[])+JSON.stringify({...catalogDeliveryInfo,updatedAt:0}):null});
       if(sig===lastCloudSaveSig)return;
       lastCloudSaveSig=sig;
       await cloudDb.ref('mystore/'+cloudUid).update(payload);
@@ -6175,11 +6232,12 @@ async function loadCloudForUser(user){
     }
     if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
     cloudReady=true;
-    try{lastCloudSaveSig=JSON.stringify({uid:user.uid,cart,customers,delivery:getDeliveryAmount(),catalog:isAdmin?catalogPayload():null});}catch(e){}
+    try{pruneOfflineQueue();}catch(e){}
+    try{lastCloudSaveSig=JSON.stringify({uid:user.uid,cart,customers,delivery:getDeliveryAmount(),catalog:isAdmin?JSON.stringify(products||[])+JSON.stringify({...catalogDeliveryInfo,updatedAt:0}):null});}catch(e){}
     updateOfflinePill();
     startCustomerLiveSync(user);
     applyBlockedState();
-    if(isAdmin){removeRemasLand1();seedRemasLand2();seedRouhElsham();seedPizzaAlesraa1();syncRegisteredOrderPricesInCloud();loadRegisteredCustomersInManage();startAdminOrdersLiveSync(user);}
+    if(isAdmin){removeRemasLand1();seedRemasLand2();seedRouhElsham();seedPizzaAlesraa1();loadRegisteredCustomersInManage();startAdminOrdersLiveSync(user);}
     document.getElementById('authGate').style.display='none';
     document.getElementById('cloudAccountBtn').style.display='block';
     applyRoleUI(user);
