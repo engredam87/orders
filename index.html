@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-26-manual-sync-2 -->
+<!-- app-version:2026-12-26-online-direct-sync-3 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1308,7 +1308,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-26-manual-sync-2';
+const APP_VERSION='2026-12-26-online-direct-sync-3';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -3135,7 +3135,7 @@ async function loadRegisteredCustomersInManage(){
     if(customerSummaryOpen())renderCustomerSummary();
     renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
     /* لا نشر حصة توصيل عند التحميل/التنقل/المزامنة الحية: النشر المشتق
-       بيحصل بس مع تعديل فعلي أو ضغطة «مزامنة الآن»، وإلا كل فتح يعمل
+       بيحصل بس مع تعديل فعلي، وإلا كل فتح يعمل
        عمليات مزامنة من غير ما رضا يعدّل حاجة. */
   }catch(error){console.error('loadRegisteredCustomersInManage failed:',error);const detail=error&&error.code?String(error.code):'';toast('تعذر تحديث طلبات العملاء المسجلين. تأكد من صلاحيات Firebase.'+(detail?' ('+detail+')':''),true);}
   finally{loadRegisteredInFlight=false;document.querySelectorAll('#customersList .customer-card button[data-old-label]').forEach(b=>{b.disabled=false;b.textContent=b.dataset.oldLabel||'📋';delete b.dataset.oldLabel;});
@@ -5913,23 +5913,19 @@ function updateOfflinePill(){
     if(offlineSyncing)return;
     if(!navigator.onLine){if(typeof toast==='function')toast('📴 مفيش نت — الشغل محفوظ على التليفون لحد ما تضغط مزامنة والنت شغال',true);return;}
     pruneOfflineQueue();
-    /* ضغطة المزامنة هي لحظة نشر حصة التوصيل المشتقة عند المدير، فتتزامن
-       مع باقي الشغل في نفس الضغطة بدل ما تتولد عند كل فتح. */
-    const isAdmin=isAdminAccount(cloudAuth&&cloudAuth.currentUser);
-    if(isAdmin&&typeof publishDeliverySummary==='function')publishDeliverySummary();
-    setTimeout(()=>{
-      const q=offlineQueue();
-      if(!q.length){if(typeof toast==='function')toast('✅ مفيش عمليات في انتظار المزامنة');return;}
-      q.forEach(o=>{o.parked=false;o.attempts=0;});saveOfflineQueue(q);
-      replayOfflineQueue(true);
-    },isAdmin?450:0);
+    const q=offlineQueue();
+    if(!q.length){if(typeof toast==='function')toast('✅ مفيش عمليات في انتظار المزامنة');updateOfflinePill();return;}
+    q.forEach(o=>{o.parked=false;o.attempts=0;});saveOfflineQueue(q);
+    replayOfflineQueue(true);
   };
   const q=offlineQueue();const pending=q.length;const parked=q.filter(o=>o.parked).length;
+  /* أونلاين ومن غير عمليات معلقة: مفيش زر مزامنة، الشغل بيروح مباشرة.
+     الزر يظهر أوفلاين أو لو فيه شغل أوفلاين لسه ما اتزامنش. */
+  if(navigator.onLine&&!pending&&!offlineSyncing){pill.style.display='none';return;}
   pill.style.display='block';
   if(offlineSyncing){pill.style.background='#e67e22';pill.textContent='🔄 جارٍ المزامنة ('+pending+')';}
-  else if(!navigator.onLine){pill.style.background='#c0392b';pill.textContent='📴 مزامنة يدوية — مفيش نت'+(pending?' ('+pending+' في الانتظار)':'');}
+  else if(!navigator.onLine){pill.style.background='#c0392b';pill.textContent='📴 مفيش نت — الشغل محفوظ على التليفون'+(pending?' ('+pending+' في الانتظار)':'');}
   else if(pending){pill.style.background='#e67e22';pill.textContent='🔄 مزامنة الآن ('+pending+' عملية'+(parked?'، '+parked+' واقفة':'')+')';}
-  else{pill.style.background='#27ae60';pill.textContent='🔄 مزامنة الآن';}
 }
 async function replayOfflineQueue(force){
   if(offlineSyncing||!navigator.onLine||!cloudDb||!cloudAuth||!cloudAuth.currentUser)return;
@@ -6049,7 +6045,7 @@ function isDerivedOnlyOp(op){
   return op&&op.method==='update'&&op.data&&typeof op.data==='object'&&Object.keys(op.data).length===1&&Object.prototype.hasOwnProperty.call(op.data,'deliveryShareInfo');
 }
 /* تنضيف القائمة من غير إرسال: عملية مشتقة (حصة توصيل بس) بتتشال لأنها
-   بتتحسب من جديد عند ضغطة «مزامنة الآن»، وعملية بياناتها موجودة خلاص في
+   بتتحسب من جديد مع تعديل فعلي، وعملية بياناتها موجودة خلاص في
    قاعدة البيانات بتتشال. أي تغيير حقيقي ما وصلش بيفضل محفوظ. */
 function pruneOfflineQueue(){
   const q=compactOfflineQueue(offlineQueue());
@@ -6058,22 +6054,43 @@ function pruneOfflineQueue(){
   return kept;
 }
 function offlineWrite(path,method,data,doWrite){
-  /* مزامنة يدوية بطلب رضا: مفيش كتابة بتتبعت للسحابة أوتوماتيك ولا في
-     الخلفية. كل كتابة بتتسجل محليًا في قائمة الانتظار، والإرسال الفعلي
-     بيحصل بس لما يضغط زر «مزامنة الآن». وكتابة بلا تغيير فعلي عن
-     البيانات المعروفة ما تدخلش القائمة أصلًا. */
+  /* طول ما فيه نت: الكتابة تروح Firebase مباشرة من غير قائمة انتظار ولا زر.
+     أوفلاين بس: تتسجل محليًا وتتزامن لما النت يرجع أو بضغطة الزر.
+     وكتابة بلا تغيير فعلي عن البيانات المعروفة ما تتبعتش ولا تدخل القائمة. */
   if(opAlreadyApplied(path,method,data))return Promise.resolve();
   const sig=path+'|'+method+'|'+JSON.stringify(stripVolatileKeys(data===undefined?null:data));
   const dup=offlineQueue().some(op=>(op.path+'|'+op.method+'|'+JSON.stringify(stripVolatileKeys(op.data)))===sig);
-  if(!dup)queueOfflineOp(path,method,data);
-  return Promise.resolve();
+  if(!navigator.onLine){
+    if(!dup)queueOfflineOp(path,method,data);
+    return Promise.resolve();
+  }
+  /* لو فيه شغل أوفلاين قديم لسه ما اتزامنش، الكتابة الجديدة تدخل وراه
+     وتتزامن فورًا بنفس الترتيب عشان القديم ما يغطيش على الجديد. */
+  if(offlineQueue().length){
+    if(!dup)queueOfflineOp(path,method,data);
+    replayOfflineQueue(false);
+    return Promise.resolve();
+  }
+  return Promise.race([
+    Promise.resolve().then(doWrite),
+    new Promise((_,rej)=>setTimeout(()=>rej(new Error('offline-sync-timeout')),20000))
+  ]).catch(err=>{
+    const msg=String((err&&err.message)||err).toLowerCase();
+    /* النت قطع أو الاتصال علّق أثناء الكتابة: تتحفظ في القائمة بدل ما تضيع.
+       رفض الصلاحيات وغيره يرجع للي طلب الكتابة زي ما هو. */
+    if(!navigator.onLine||msg.includes('timeout')||msg.includes('network')||msg.includes('disconnected')){
+      if(!offlineQueue().some(op=>(op.path+'|'+op.method+'|'+JSON.stringify(stripVolatileKeys(op.data)))===sig))queueOfflineOp(path,method,data);
+      return;
+    }
+    throw err;
+  });
 }
 if(cloudDb){
   const rawRefFn=cloudDb.ref.bind(cloudDb);
   cloudDb.__rawRef=rawRefFn;
   cloudDb.ref=function(path){return wrapOfflineRef(rawRefFn(path),path?String(path):'');};
 }
-window.addEventListener('online',updateOfflinePill);
+window.addEventListener('online',()=>{updateOfflinePill();try{pruneOfflineQueue();}catch(e){}replayOfflineQueue(false);});
 window.addEventListener('offline',updateOfflinePill);
 setInterval(updateOfflinePill,30000);
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}}
@@ -6232,7 +6249,7 @@ async function loadCloudForUser(user){
     }
     if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
     cloudReady=true;
-    try{pruneOfflineQueue();}catch(e){}
+    try{pruneOfflineQueue();if(navigator.onLine)replayOfflineQueue(false);}catch(e){}
     try{lastCloudSaveSig=JSON.stringify({uid:user.uid,cart,customers,delivery:getDeliveryAmount(),catalog:isAdmin?JSON.stringify(products||[])+JSON.stringify({...catalogDeliveryInfo,updatedAt:0}):null});}catch(e){}
     updateOfflinePill();
     startCustomerLiveSync(user);
