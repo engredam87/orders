@@ -5869,37 +5869,82 @@ const LS_READ_CACHE='orders-read-cache-v1';
 let offlineSyncing=false;
 function offlineQueue(){try{const q=JSON.parse(localStorage.getItem(LS_OFFLINE_QUEUE)||'[]');return Array.isArray(q)?q:[]}catch(e){return[]}}
 function saveOfflineQueue(q){try{localStorage.setItem(LS_OFFLINE_QUEUE,JSON.stringify(q))}catch(e){console.warn('offline queue save failed',e)}updateOfflinePill();}
+function opPathUnder(path,ancestor){return path===ancestor||path.startsWith(ancestor+'/');}
+/* دمج العمليات المتكررة من غير فقد بيانات: عملية set/remove أحدث على نفس المسار أو مسار أعلى
+   تلغي أثر كل ما قبلها تحته، وupdate أحدث بنفس المفاتيح يلغي الـupdate الأقدم على نفس المسار.
+   النتيجة النهائية في قاعدة البيانات هي نفسها كما لو اتنفذت كل العمليات بالترتيب. */
+function compactOfflineQueue(q){
+  const out=[];
+  for(const op of q){
+    if(!op||typeof op.path!=='string'||!op.method)continue;
+    if(op.method==='set'||op.method==='remove'){
+      for(let i=out.length-1;i>=0;i--){if(opPathUnder(out[i].path,op.path))out.splice(i,1);}
+      out.push(op);
+    }else if(op.method==='update'&&op.data&&typeof op.data==='object'){
+      const keys=Object.keys(op.data);
+      for(let i=out.length-1;i>=0;i--){
+        const prev=out[i];
+        if(prev.method==='update'&&prev.path===op.path&&prev.data&&typeof prev.data==='object'&&Object.keys(prev.data).every(k=>keys.includes(k)))out.splice(i,1);
+      }
+      out.push(op);
+    }else out.push(op);
+  }
+  return out;
+}
+let lastOfflineError='';
 function queueOfflineOp(path,method,data){
-  const q=offlineQueue();
   const op={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),path:String(path||''),method,data:data===undefined?null:JSON.parse(JSON.stringify(data)),uid:cloudUid||(cloudAuth&&cloudAuth.currentUser&&cloudAuth.currentUser.uid)||null,ts:Date.now()};
-  q.push(op);saveOfflineQueue(q);return op;
+  saveOfflineQueue(compactOfflineQueue(offlineQueue().concat([op])));return op;
 }
 function updateOfflinePill(){
   let pill=document.getElementById('offlinePill');
-  if(!pill){pill=document.createElement('div');pill.id='offlinePill';pill.style.cssText='position:fixed;bottom:14px;inset-inline-start:14px;z-index:100001;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);display:none';document.body.appendChild(pill);}
-  const pending=offlineQueue().length;
+  if(!pill){pill=document.createElement('div');pill.id='offlinePill';pill.style.cssText='position:fixed;bottom:14px;inset-inline-start:14px;z-index:100001;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);display:none;cursor:pointer';document.body.appendChild(pill);}
+  pill.onclick=()=>{
+    const q=offlineQueue();q.forEach(o=>{o.parked=false;o.attempts=0;});saveOfflineQueue(q);
+    if(lastOfflineError&&typeof toast==='function')toast('آخر خطأ مزامنة: '+lastOfflineError,true);
+    replayOfflineQueue(true);
+  };
+  const q=offlineQueue();const pending=q.length;const parked=q.filter(o=>o.parked).length;
   if(!navigator.onLine){pill.style.display='block';pill.style.background='#c0392b';pill.textContent='📴 مفيش نت — الشغل بيتسجل على التليفون'+(pending?' ('+pending+' في الانتظار)':'');}
   else if(offlineSyncing){pill.style.display='block';pill.style.background='#e67e22';pill.textContent='🔄 النت رجع — جارٍ المزامنة ('+pending+')';}
-  else if(pending){pill.style.display='block';pill.style.background='#e67e22';pill.textContent='⏳ '+pending+' عملية في انتظار المزامنة';}
+  else if(pending){pill.style.display='block';pill.style.background='#e67e22';pill.textContent='⏳ '+pending+' عملية في انتظار المزامنة'+(parked?' ('+parked+' واقفة — اضغط للمحاولة تاني)':' — اضغط للمزامنة');}
   else{pill.style.display='none';}
 }
-async function replayOfflineQueue(){
+async function replayOfflineQueue(force){
   if(offlineSyncing||!navigator.onLine||!cloudDb||!cloudAuth||!cloudAuth.currentUser)return;
-  let q=offlineQueue();if(!q.length){updateOfflinePill();return;}
+  const q=compactOfflineQueue(offlineQueue());
+  if(!q.length){saveOfflineQueue(q);return;}
   offlineSyncing=true;updateOfflinePill();
+  const remaining=[];let synced=0,stopped=false;
   try{
-    while(q.length&&navigator.onLine){
-      const op=q[0];
-      if(op.uid&&cloudAuth.currentUser.uid!==op.uid)break;
-      const ref=op.path?cloudDb.__rawRef(op.path):cloudDb.__rawRef();
-      if(op.method==='set')await ref.set(op.data);
-      else if(op.method==='update')await ref.update(op.data);
-      else if(op.method==='remove')await ref.remove();
-      q.shift();saveOfflineQueue(q);
+    for(let i=0;i<q.length;i++){
+      const op=q[i];
+      /* عملية واقفة أو بتاعة حساب تاني ما تعطّلش باقي العمليات، وبتفضل محفوظة في القائمة */
+      if(stopped||(op.uid&&cloudAuth.currentUser.uid!==op.uid)||(op.parked&&!force)){remaining.push(op);continue;}
+      try{
+        const ref=op.path?cloudDb.__rawRef(op.path):cloudDb.__rawRef();
+        let write;
+        if(op.method==='set')write=ref.set(op.data);
+        else if(op.method==='update')write=ref.update(op.data);
+        else if(op.method==='remove')write=ref.remove();
+        else throw new Error('unknown offline method: '+op.method);
+        await Promise.race([write,new Promise((_,rej)=>setTimeout(()=>rej(new Error('offline-sync-timeout')),20000))]);
+        synced++;
+      }catch(e){
+        op.attempts=(op.attempts||0)+1;
+        op.lastError=String((e&&e.message)||e).slice(0,200);
+        lastOfflineError=op.lastError;
+        remaining.push(op);
+        const msg=op.lastError.toLowerCase();
+        if(msg.includes('timeout')||msg.includes('network')||msg.includes('disconnected'))stopped=true;
+        else if(op.attempts>=3)op.parked=true;
+        console.warn('offline op failed, kept in queue',op.path,op.method,e);
+      }
+      saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));
     }
-    if(!q.length&&typeof toast==='function')toast('✅ تمت مزامنة كل الشغل اللي اتسجل أوفلاين');
-  }catch(e){console.warn('offline replay stopped',e);}
-  finally{offlineSyncing=false;updateOfflinePill();}
+  }finally{offlineSyncing=false;saveOfflineQueue(compactOfflineQueue(remaining));}
+  if(synced&&!remaining.length&&typeof toast==='function')toast('✅ تمت مزامنة كل الشغل اللي اتسجل أوفلاين');
+  else if(synced&&typeof toast==='function')toast('✅ اتزامنت '+synced+' عملية، وباقي '+remaining.length+' في الانتظار');
 }
 function readCacheGet(path){try{const c=JSON.parse(localStorage.getItem(LS_READ_CACHE)||'{}');return c[path]}catch(e){return undefined}}
 function readCacheSet(path,val){try{const s=JSON.stringify(val);if(s&&s.length>1500000)return;const c=JSON.parse(localStorage.getItem(LS_READ_CACHE)||'{}');c[path]=val;localStorage.setItem(LS_READ_CACHE,JSON.stringify(c));}catch(e){}}
