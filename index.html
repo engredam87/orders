@@ -1661,7 +1661,7 @@ function publishDeliverySummary(force){
       cloudDb.ref('catalog/products').set(catalogPayload()).catch(err=>{lastCatalogDeliverySig='';console.warn('تعذر نشر ملخص التوصيل في الكتالوج:',err);});
     }
     registeredCustomers.forEach(c=>{
-      if(!c||!c.uid)return;
+      if(!c||!c.uid||!(c.orders&&c.orders.length))return;
       const t=getRegisteredTotals(c,grand);
       const info={share:t.deliveryShare,original:t.deliveryShareRaw,floored:!!t.deliveryFloored,delivery,grandSubtotal:grand,subtotal:t.sub,updatedAt:Date.now(),updatedBy:cloudUid||null};
       const sig=JSON.stringify({...info,updatedAt:0});
@@ -5892,6 +5892,16 @@ function compactOfflineQueue(q){
   return out;
 }
 let lastOfflineError='';
+function offlineDeepEqual(a,b){
+  if(a===b)return true;
+  if(!a||!b||typeof a!=='object'||typeof b!=='object')return false;
+  if(Array.isArray(a)!==Array.isArray(b))return false;
+  const ka=Object.keys(a),kb=Object.keys(b);
+  if(ka.length!==kb.length)return false;
+  return ka.every(k=>Object.prototype.hasOwnProperty.call(b,k)&&offlineDeepEqual(a[k],b[k]));
+}
+function removeQueuedOp(id){saveOfflineQueue(offlineQueue().filter(o=>o.id!==id));}
+function patchQueuedOp(id,patch){const q=offlineQueue();let hit=false;q.forEach(o=>{if(o.id===id){Object.assign(o,patch);hit=true;}});if(hit)saveOfflineQueue(q);}
 function queueOfflineOp(path,method,data){
   const op={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),path:String(path||''),method,data:data===undefined?null:JSON.parse(JSON.stringify(data)),uid:cloudUid||(cloudAuth&&cloudAuth.currentUser&&cloudAuth.currentUser.uid)||null,ts:Date.now()};
   saveOfflineQueue(compactOfflineQueue(offlineQueue().concat([op])));return op;
@@ -5923,6 +5933,15 @@ async function replayOfflineQueue(force){
       if(stopped||(op.uid&&cloudAuth.currentUser.uid!==op.uid)||(op.parked&&!force)){remaining.push(op);continue;}
       try{
         const ref=op.path?cloudDb.__rawRef(op.path):cloudDb.__rawRef();
+        /* عملية set اتطبقت خلاص (الكتابة الأصلية نجحت بعد ما اتعلقت في القائمة)
+           ما تتعادش: إعادة إنشاء طلب موجود بتترفض PERMISSION_DENIED بقواعد
+           الإنشاء مرة واحدة، والبيانات موجودة أصلًا فمفيش فقد. */
+        if(op.method==='set'){
+          try{
+            const cur=await Promise.race([ref.once('value'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('offline-sync-timeout')),20000))]);
+            if(offlineDeepEqual(cur.val(),op.data)){synced++;saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}
+          }catch(readErr){if(String((readErr&&readErr.message)||readErr).includes('timeout'))throw readErr;}
+        }
         let write;
         if(op.method==='set')write=ref.set(op.data);
         else if(op.method==='update')write=ref.update(op.data);
@@ -5932,7 +5951,7 @@ async function replayOfflineQueue(force){
         synced++;
       }catch(e){
         op.attempts=(op.attempts||0)+1;
-        op.lastError=String((e&&e.message)||e).slice(0,200);
+        op.lastError=(op.path||'(root)')+' '+op.method+': '+String((e&&e.message)||e).slice(0,160);
         lastOfflineError=op.lastError;
         remaining.push(op);
         const msg=op.lastError.toLowerCase();
@@ -5977,9 +5996,23 @@ function wrapOfflineRef(rawRef,path){
 }
 function offlineWrite(path,method,data,doWrite){
   if(!navigator.onLine){queueOfflineOp(path,method,data);return Promise.resolve();}
+  let queued=null;
+  const write=doWrite();
+  /* لو الكتابة علّقت 10 ثوانٍ اتسجلت في القائمة، ولو نجحت بعدها تتمسح
+     العملية المعلقة فورًا حتى لا تتكرر، ولو اترفضت رفضًا نهائيًا تتعلّم
+     واقفة بمسارها بدل ما تعيد المحاولة بصمت. العملية نفسها ما بتتمسحش
+     عند الرفض، بتفضل محفوظة لرضا. */
+  write.then(()=>{if(queued)removeQueuedOp(queued.id);},err=>{
+    if(!queued)return;
+    const msg=String((err&&err.message)||err);
+    if(/permission_denied|permission denied/i.test(msg)){
+      lastOfflineError=(path||'(root)')+' '+method+': '+msg.slice(0,160);
+      patchQueuedOp(queued.id,{parked:true,attempts:3,lastError:lastOfflineError});
+    }
+  });
   return Promise.race([
-    doWrite(),
-    new Promise(res=>setTimeout(()=>{queueOfflineOp(path,method,data);res();},10000))
+    write,
+    new Promise(res=>setTimeout(()=>{queued=queueOfflineOp(path,method,data);res();},10000))
   ]);
 }
 if(cloudDb){
