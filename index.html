@@ -3123,7 +3123,7 @@ async function loadRegisteredCustomersInManage(){
     lastResetInfo=(stores[user.uid]&&stores[user.uid].lastReset)||null;
     const clearedUids=(lastResetInfo&&lastResetInfo.clearedUids)||{};
     const removedUids=(stores[user.uid]&&stores[user.uid].removedRegisteredUids)||{};
-    registeredDeposits={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;});
+    registeredDeposits={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;if(v&&typeof v==='object'&&v.deliveryShareInfo&&typeof v.deliveryShareInfo==='object')lastPublishedDeliveryShares[uid]=JSON.stringify({...v.deliveryShareInfo,updatedAt:0});});if(catalogDeliveryInfo)lastCatalogDeliverySig=JSON.stringify({delivery:catalogDeliveryInfo.delivery,grandSubtotal:catalogDeliveryInfo.grandSubtotal,updatedAt:0});
     const ids=Array.from(new Set([...Object.keys(profiles),...Object.keys(stores),...Object.keys(allOrders),...Object.keys(clearedUids)])).filter(uid=>uid&&uid!==user.uid);
     registeredCustomers=ids.map(uid=>{const profile=profiles[uid]||{},store=stores[uid]||{},raw=allOrders[uid]||{};
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
@@ -3659,7 +3659,7 @@ async function confirmAddProductToCustomer(){
       rc.orders=[{...order,createdAt:Date.now(),_firebaseKey:orderRef.key},...(rc.orders||[])];
       closeAddProductToCustomerModal();
       renderCustomers();renderCustomerSummary();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
-      publishDeliverySummary(true);
+      publishDeliverySummary();
       loadRegisteredCustomersInManage();
       toast('✅ أضيف الطلب للحساب وهيظهر عند العميل في طلباته السابقة');
     }catch(e){console.error(e);toast('تعذر الحفظ. تحقق من صلاحية المدير للكتابة في orders.',true);}
@@ -5803,8 +5803,7 @@ window.addEventListener('storage',e=>{
   if(e.key===LS_CUSTOMERS){customers=JSON.parse(e.newValue)||[];renderHomeSummary();renderCustomers();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
   if(e.key===LS_DELIVERY){renderHomeSummary();renderCustomers();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
 });
-setInterval(()=>{const u=cloudAuth&&cloudAuth.currentUser;if(isAdminAccount(u)&&cloudReady)publishDeliverySummary(true);},60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){const u=cloudAuth&&cloudAuth.currentUser;if(isAdminAccount(u)&&cloudReady)publishDeliverySummary(true);}});
+/* لا نشر دوري لحصة التوصيل: الكتابة فقط عند تغيير حقيقي في البيانات. */
 /* كسر كاش GitHub Pages/WebView: لو النسخة الحية أحدث من اللي شغالة، حدّث مرة واحدة. */
 (function checkAppVersion(){
   try{
@@ -5936,10 +5935,12 @@ async function replayOfflineQueue(force){
         /* عملية set اتطبقت خلاص (الكتابة الأصلية نجحت بعد ما اتعلقت في القائمة)
            ما تتعادش: إعادة إنشاء طلب موجود بتترفض PERMISSION_DENIED بقواعد
            الإنشاء مرة واحدة، والبيانات موجودة أصلًا فمفيش فقد. */
-        if(op.method==='set'){
+        if(op.method==='set'||op.method==='update'){
           try{
             const cur=await Promise.race([ref.once('value'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('offline-sync-timeout')),20000))]);
-            if(offlineDeepEqual(cur.val(),op.data)){synced++;saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}
+            const curVal=cur.val();
+            const already=op.method==='set'?offlineDeepEqual(curVal,op.data):(curVal&&typeof curVal==='object'&&op.data&&typeof op.data==='object'&&Object.keys(op.data).every(k=>offlineDeepEqual(curVal[k],op.data[k])));
+            if(already){synced++;saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}
           }catch(readErr){if(String((readErr&&readErr.message)||readErr).includes('timeout'))throw readErr;}
         }
         let write;
@@ -6082,18 +6083,24 @@ function normalizeProductList(value){
   }
   return [];
 }
+let lastCloudSaveSig='';
 function scheduleCloudSave(){
   if(!cloudReady||!cloudUid||!cloudDb)return;
   clearTimeout(cloudSaveTimer);
   cloudSaveTimer=setTimeout(async()=>{
     try{
       const user=cloudAuth&&cloudAuth.currentUser;
-      await cloudDb.ref('mystore/'+cloudUid).update(cloudPayload());
-      if(isAdminAccount(user)){
-        await cloudDb.ref('catalog/products').set(catalogPayload());
+      const payload=cloudPayload();
+      const catalog=isAdminAccount(user)?catalogPayload():null;
+      const sig=JSON.stringify({uid:cloudUid,cart:payload.cart,customers:payload.customers,delivery:payload.delivery,catalog});
+      if(sig===lastCloudSaveSig)return;
+      lastCloudSaveSig=sig;
+      await cloudDb.ref('mystore/'+cloudUid).update(payload);
+      if(catalog){
+        await cloudDb.ref('catalog/products').set(catalog);
         publishDeliverySummary();
       }
-    }catch(e){toast('⚠️ تعذر حفظ التغييرات في السحابة. تحقق من الاتصال.',true);}
+    }catch(e){lastCloudSaveSig='';toast('⚠️ تعذر حفظ التغييرات في السحابة. تحقق من الاتصال.',true);}
   },650);
 }
 function refreshStoreViews(){
@@ -6131,13 +6138,14 @@ async function loadCloudForUser(user){
       const profileSnap=await profileRef.once('value');
       const oldProfile=profileSnap.val()||{};
       accountBlocked=!!oldProfile.blocked;
-      await profileRef.update({
+      const nextProfile={
         email:user.email||oldProfile.email||'',
         name:oldProfile.name||user.displayName||'',
         phone:oldProfile.phone||'',
-        createdAt:oldProfile.createdAt||Date.now(),
-        updatedAt:Date.now()
-      });
+        createdAt:oldProfile.createdAt||Date.now()
+      };
+      if(nextProfile.email!==(oldProfile.email||'')||nextProfile.name!==(oldProfile.name||'')||nextProfile.phone!==(oldProfile.phone||'')||!oldProfile.createdAt)
+        await profileRef.update({...nextProfile,updatedAt:Date.now()});
     }catch(profileError){
       // لا نمنع تسجيل الدخول إذا كانت قواعد users لم تُحدّث بعد.
       console.warn('تعذر تحديث سجل العميل في users:',profileError);
@@ -6172,6 +6180,7 @@ async function loadCloudForUser(user){
     }
     if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
     cloudReady=true;
+    try{lastCloudSaveSig=JSON.stringify({uid:user.uid,cart,customers,delivery:getDeliveryAmount(),catalog:isAdmin?catalogPayload():null});}catch(e){}
     replayOfflineQueue();
     startCustomerLiveSync(user);
     applyBlockedState();
