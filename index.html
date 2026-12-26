@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-26-sync-header-4 -->
+<!-- app-version:2026-12-26-sync-blue-icon-5 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -25,8 +25,9 @@ header .header-actions{display:flex;align-items:center;gap:8px;flex-shrink:0;pos
 header .header-btn{width:36px;height:36px;min-width:36px;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:1px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.26);border-radius:11px;color:#fff;font-size:15px;font-weight:700;line-height:1;cursor:pointer;transition:background .15s}
 header .header-btn:active{background:rgba(255,255,255,.32)}
 header .header-btn span{font-size:10px;font-weight:700;line-height:1}
-header .sync-header-btn{position:relative;overflow:visible}
-header .sync-header-btn svg{width:20px;height:20px;display:block}
+header .sync-header-btn{position:relative;overflow:visible;background:transparent;border-color:transparent}
+header .sync-header-btn .sync-icon{width:30px;height:30px;border-radius:7px;background:#1c9fe0;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+header .sync-header-btn svg{width:22px;height:22px;display:block}
 header .sync-header-btn.syncing svg{animation:syncSpin 1s linear infinite}
 @keyframes syncSpin{to{transform:rotate(360deg)}}
 header .sync-badge{position:absolute;top:-7px;inset-inline-start:-7px;min-width:18px;height:18px;padding:0 4px;border-radius:999px;background:#e67e22;color:#fff;border:2px solid #5b4bc4;font-size:11px;font-weight:800;line-height:14px;text-align:center;display:none;z-index:2}
@@ -732,7 +733,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
       </div>
     </div>
     <div class="header-actions">
-      <button type="button" id="syncHeaderBtn" class="header-btn sync-header-btn" onclick="syncHeaderClick()" aria-label="مزامنة" title="مزامنة"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v5h-5"/><path d="M4 12a8 8 0 1 0 2.34 5.66"/><path d="M4 21v-5h5"/></svg><span id="syncBadge" class="sync-badge"></span></button>
+      <button type="button" id="syncHeaderBtn" class="header-btn sync-header-btn" onclick="syncHeaderClick()" aria-label="مزامنة" title="مزامنة"><span class="sync-icon"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7.5 3 3 7.5 7.5 12V9h9V6h-9V3z"/><path d="M16.5 21 21 16.5 16.5 12v3h-9v3h9v3z"/></svg></span><span id="syncBadge" class="sync-badge"></span></button>
       <button class="header-btn" onclick="showItems()">📋</button>
       <button class="header-btn" onclick="toggleCart()">🛒<span id="cartCount">0</span></button>
     </div>
@@ -1314,7 +1315,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-26-sync-header-4';
+const APP_VERSION='2026-12-26-sync-blue-icon-5';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
