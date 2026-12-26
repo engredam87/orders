@@ -1668,9 +1668,9 @@ function publishDeliverySummary(force){
       if(!force&&lastPublishedDeliveryShares[c.uid]===sig)return;
       lastPublishedDeliveryShares[c.uid]=sig;
       cloudDb.ref('deposits/'+c.uid).update({deliveryShareInfo:info}).catch(err=>{delete lastPublishedDeliveryShares[c.uid];console.warn('تعذر نشر حصة التوصيل في deposits:',err);});
-      /* نسخة احتياطية في أحدث طلب: كتابة المدير وقراءة العميل في orders مثبتتان أصلًا. */
-      const latest=(c.orders||[]).slice().sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0))[0];
-      if(latest&&latest._firebaseKey)cloudDb.ref('orders/'+c.uid+'/'+latest._firebaseKey).update({deliveryShareInfo:info}).catch(err=>{delete lastPublishedDeliveryShares[c.uid];console.warn('تعذر نشر حصة التوصيل في الطلب:',err);});
+      /* لا نسخة في orders: لو الطلب اتمسح/اتصفّر، update على عقدة مش موجودة
+         بيترفض PERMISSION_DENIED بقاعدة hasChildren(['items','total']) ويفضل
+         واقف في قائمة المزامنة. قناتا deposits والكتالوج كفاية. */
     });
   },300);
 }
@@ -5909,15 +5909,19 @@ function updateOfflinePill(){
   let pill=document.getElementById('offlinePill');
   if(!pill){pill=document.createElement('div');pill.id='offlinePill';pill.style.cssText='position:fixed;bottom:14px;inset-inline-start:14px;z-index:100001;padding:8px 14px;border-radius:999px;font-size:13px;font-weight:700;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);display:none;cursor:pointer';document.body.appendChild(pill);}
   pill.onclick=()=>{
-    const q=offlineQueue();q.forEach(o=>{o.parked=false;o.attempts=0;});saveOfflineQueue(q);
-    if(lastOfflineError&&typeof toast==='function')toast('آخر خطأ مزامنة: '+lastOfflineError,true);
+    if(offlineSyncing)return;
+    if(!navigator.onLine){if(typeof toast==='function')toast('📴 مفيش نت — الشغل محفوظ على التليفون لحد ما تضغط مزامنة والنت شغال',true);return;}
+    const q=offlineQueue();
+    if(!q.length){if(typeof toast==='function')toast('✅ مفيش عمليات في انتظار المزامنة');return;}
+    q.forEach(o=>{o.parked=false;o.attempts=0;});saveOfflineQueue(q);
     replayOfflineQueue(true);
   };
   const q=offlineQueue();const pending=q.length;const parked=q.filter(o=>o.parked).length;
-  if(!navigator.onLine){pill.style.display='block';pill.style.background='#c0392b';pill.textContent='📴 مفيش نت — الشغل بيتسجل على التليفون'+(pending?' ('+pending+' في الانتظار)':'');}
-  else if(offlineSyncing){pill.style.display='block';pill.style.background='#e67e22';pill.textContent='🔄 النت رجع — جارٍ المزامنة ('+pending+')';}
-  else if(pending){pill.style.display='block';pill.style.background='#e67e22';pill.textContent='⏳ '+pending+' عملية في انتظار المزامنة'+(parked?' ('+parked+' واقفة — اضغط للمحاولة تاني)':' — اضغط للمزامنة');}
-  else{pill.style.display='none';}
+  pill.style.display='block';
+  if(offlineSyncing){pill.style.background='#e67e22';pill.textContent='🔄 جارٍ المزامنة ('+pending+')';}
+  else if(!navigator.onLine){pill.style.background='#c0392b';pill.textContent='📴 مزامنة يدوية — مفيش نت'+(pending?' ('+pending+' في الانتظار)':'');}
+  else if(pending){pill.style.background='#e67e22';pill.textContent='🔄 مزامنة الآن ('+pending+' عملية'+(parked?'، '+parked+' واقفة':'')+')';}
+  else{pill.style.background='#27ae60';pill.textContent='🔄 مزامنة الآن';}
 }
 async function replayOfflineQueue(force){
   if(offlineSyncing||!navigator.onLine||!cloudDb||!cloudAuth||!cloudAuth.currentUser)return;
@@ -5940,7 +5944,12 @@ async function replayOfflineQueue(force){
             const cur=await Promise.race([ref.once('value'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('offline-sync-timeout')),20000))]);
             const curVal=cur.val();
             const already=op.method==='set'?offlineDeepEqual(curVal,op.data):(curVal&&typeof curVal==='object'&&op.data&&typeof op.data==='object'&&Object.keys(op.data).every(k=>offlineDeepEqual(curVal[k],op.data[k])));
-            if(already){synced++;saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}
+            /* عملية مشتقة قديمة: حصة توصيل بس على طلب/عقدة اتمسحت. دي مش
+               تغيير حقيقي من رضا، وإعادة كتابتها بتترفض بقواعد التحقق
+               وتفضل واقفة للأبد، فتتشال. أي عملية فيها بيانات حقيقية
+               تفضل محفوظة حتى لو اترفضت. */
+            const derivedOnly=op.method==='update'&&curVal===null&&op.data&&typeof op.data==='object'&&Object.keys(op.data).length===1&&Object.prototype.hasOwnProperty.call(op.data,'deliveryShareInfo');
+            if(already||derivedOnly){synced++;saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}
           }catch(readErr){if(String((readErr&&readErr.message)||readErr).includes('timeout'))throw readErr;}
         }
         let write;
@@ -5996,34 +6005,20 @@ function wrapOfflineRef(rawRef,path){
   return wrap;
 }
 function offlineWrite(path,method,data,doWrite){
-  if(!navigator.onLine){queueOfflineOp(path,method,data);return Promise.resolve();}
-  let queued=null;
-  const write=doWrite();
-  /* لو الكتابة علّقت 10 ثوانٍ اتسجلت في القائمة، ولو نجحت بعدها تتمسح
-     العملية المعلقة فورًا حتى لا تتكرر، ولو اترفضت رفضًا نهائيًا تتعلّم
-     واقفة بمسارها بدل ما تعيد المحاولة بصمت. العملية نفسها ما بتتمسحش
-     عند الرفض، بتفضل محفوظة لرضا. */
-  write.then(()=>{if(queued)removeQueuedOp(queued.id);},err=>{
-    if(!queued)return;
-    const msg=String((err&&err.message)||err);
-    if(/permission_denied|permission denied/i.test(msg)){
-      lastOfflineError=(path||'(root)')+' '+method+': '+msg.slice(0,160);
-      patchQueuedOp(queued.id,{parked:true,attempts:3,lastError:lastOfflineError});
-    }
-  });
-  return Promise.race([
-    write,
-    new Promise(res=>setTimeout(()=>{queued=queueOfflineOp(path,method,data);res();},10000))
-  ]);
+  /* مزامنة يدوية بطلب رضا: مفيش كتابة بتتبعت للسحابة أوتوماتيك ولا في
+     الخلفية. كل كتابة بتتسجل محليًا في قائمة الانتظار، والإرسال الفعلي
+     بيحصل بس لما يضغط زر «مزامنة الآن». */
+  queueOfflineOp(path,method,data);
+  return Promise.resolve();
 }
 if(cloudDb){
   const rawRefFn=cloudDb.ref.bind(cloudDb);
   cloudDb.__rawRef=rawRefFn;
   cloudDb.ref=function(path){return wrapOfflineRef(rawRefFn(path),path?String(path):'');};
 }
-window.addEventListener('online',()=>{updateOfflinePill();replayOfflineQueue();});
+window.addEventListener('online',updateOfflinePill);
 window.addEventListener('offline',updateOfflinePill);
-setInterval(()=>{updateOfflinePill();if(navigator.onLine&&offlineQueue().length)replayOfflineQueue();},30000);
+setInterval(updateOfflinePill,30000);
 if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{});}catch(e){}}
 document.addEventListener('DOMContentLoaded',updateOfflinePill);
 
@@ -6181,7 +6176,7 @@ async function loadCloudForUser(user){
     if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
     cloudReady=true;
     try{lastCloudSaveSig=JSON.stringify({uid:user.uid,cart,customers,delivery:getDeliveryAmount(),catalog:isAdmin?catalogPayload():null});}catch(e){}
-    replayOfflineQueue();
+    updateOfflinePill();
     startCustomerLiveSync(user);
     applyBlockedState();
     if(isAdmin){removeRemasLand1();seedRemasLand2();seedRouhElsham();seedPizzaAlesraa1();syncRegisteredOrderPricesInCloud();loadRegisteredCustomersInManage();startAdminOrdersLiveSync(user);}
