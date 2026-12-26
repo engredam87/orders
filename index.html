@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-26-sync-blue-icon-5 -->
+<!-- app-version:2026-12-26-maintenance-6 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -470,6 +470,27 @@ body.admin-mode #adminHomeTools{display:grid}
 #adminPanel .admin-card{max-width:850px;margin:20px auto;background:#fff;border-radius:16px;padding:18px;box-shadow:0 10px 35px #0003}
 #adminPanel h2{margin:0 0 8px;color:#243b63}
 #adminPanel .admin-note{font-size:12px;color:#666;line-height:1.7;margin-bottom:12px}
+#maintenanceOverlay{display:none;position:fixed;inset:0;z-index:100002;background:#eef0f6;direction:rtl;overflow:auto}
+#maintenanceOverlay .maint-wrap{max-width:520px;margin:0 auto;padding:28px 18px;text-align:center}
+#maintenanceOverlay .maint-card{background:#fff;border-radius:28px;padding:38px 24px;box-shadow:0 10px 35px #0002;margin-top:36px}
+#maintenanceOverlay .maint-icon{font-size:74px;line-height:1}
+#maintenanceOverlay h2{font-size:30px;margin:16px 0 10px;color:#1f2230}
+#maintenanceOverlay p{color:#606678;font-size:17px;line-height:1.9;margin:0}
+#maintenanceOverlay .maint-until{display:inline-block;background:#fff3d6;color:#925a00;font-weight:bold;border-radius:999px;padding:7px 18px;margin-top:16px;font-size:16px}
+#maintenanceOverlay button{display:block;margin:22px auto 0;border:0;border-radius:999px;padding:13px 42px;font-size:17px;font-weight:bold;cursor:pointer;background:#6a4cf6;color:#fff}
+.maint-admin-card{border:2px solid #f0c36d;background:#fffaf0;border-radius:14px;padding:14px;margin:12px 0}
+.maint-admin-card h3{margin:0 0 6px;color:#243b63;font-size:17px}
+.maint-admin-card p{margin:0 0 12px;font-size:13px;color:#666;line-height:1.8}
+.maint-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.maint-switch{position:relative;width:62px;height:34px;flex:none}
+.maint-switch input{opacity:0;width:100%;height:100%;position:absolute;margin:0;cursor:pointer;z-index:2}
+.maint-switch .track{position:absolute;inset:0;background:#c9cedb;border-radius:999px;transition:.2s}
+.maint-switch .track:after{content:'';position:absolute;top:4px;inset-inline-start:4px;width:26px;height:26px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 4px #0004}
+.maint-switch input:checked+.track{background:#16a34a}
+.maint-switch input:checked+.track:after{transform:translateX(-28px)}
+#maintenanceStatus{font-weight:bold;font-size:14px}
+.maint-date{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:bold;color:#243b63}
+.maint-date input{padding:8px 10px;border:1px solid #d7dce5;border-radius:9px;font-size:15px;background:#fff}
 #adminPanel .admin-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #adminPanel button{border:0;border-radius:8px;padding:9px 12px;font-weight:bold;cursor:pointer;background:#eef1f8;color:#243b63}
 #adminPanel .admin-close{background:#fbe9e7;color:#a93226}
@@ -717,9 +738,30 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
     <div class="admin-note">عرض بيانات الحسابات المسجلة في قاعدة متجري. هذه اللوحة للعرض والمتابعة فقط في هذه المرحلة؛ لا تحذف أو تعدّل بيانات المستخدمين.</div>
+    <div class="maint-admin-card">
+      <h3>🛠️ وضع الصيانة</h3>
+      <p>لما تشغّله، كل عميل مسجل هيشوف شاشة «الموقع تحت الصيانة» ومش هيقدر يطلب. حسابك كمدير يفضل شغال عادي. وبعد تاريخ الانتهاء الصيانة تقف لوحدها.</p>
+      <div class="maint-row">
+        <label class="maint-switch"><input type="checkbox" id="maintenanceToggle" onchange="saveMaintenance()"><span class="track"></span></label>
+        <span id="maintenanceStatus">الصيانة واقفة</span>
+        <label class="maint-date">حتى تاريخ <input type="date" id="maintenanceUntil" onchange="saveMaintenance()"></label>
+      </div>
+    </div>
     <div class="admin-toolbar"><button type="button" onclick="loadAdminUsers()">🔄 تحديث البيانات</button><button type="button" class="admin-close" onclick="closeAdminPanel()">إغلاق</button></div>
     <div id="adminStatus" class="admin-status">اضغط تحديث البيانات لعرض الحسابات.</div>
     <div id="adminUsersList"></div>
+  </div>
+</div>
+
+<div id="maintenanceOverlay" role="dialog" aria-modal="true" aria-label="الموقع تحت الصيانة">
+  <div class="maint-wrap">
+    <div class="maint-card">
+      <div class="maint-icon">🛠️</div>
+      <h2>الموقع تحت الصيانة</h2>
+      <p>نعتذر عن الإزعاج، جارٍ إجراء صيانة للموقع حاليًا.<br>حاول مرة تانية بعد قليل.</p>
+      <div class="maint-until" id="maintenanceUntilText" style="display:none"></div>
+      <button type="button" onclick="location.reload()">إعادة المحاولة</button>
+    </div>
   </div>
 </div>
 
@@ -1628,9 +1670,17 @@ let registeredCustomersLoaded=false,ownDeliveryShareInfo=null;
    يُستبعد من قائمة المنتجات عند التحميل، والعميل يحسب حصته بنفس معادلة
    المدير. ده بديل يعمل حتى لو قواعد deposits/orders رفضت حقلًا جديدًا. */
 const DELIVERY_META_ID=999999999;
+const MAINT_META_ID=999999998;
+let maintenanceInfo=null;
 let catalogDeliveryInfo=null,lastCatalogDeliverySig='';
 function extractDeliveryMeta(list){
   return (list||[]).filter(item=>{
+    if(item&&(Number(item.id)===MAINT_META_ID||item.name==='__maintenance__')){
+      try{const info=JSON.parse(item.desc||'{}');
+        if(info&&typeof info==='object'&&(Number(info.updatedAt)||0)>=(Number(maintenanceInfo&&maintenanceInfo.updatedAt)||0))maintenanceInfo=info;
+      }catch(e){}
+      return false;
+    }
     if(item&&(Number(item.id)===DELIVERY_META_ID||item.name==='__delivery_summary__')){
       try{const info=JSON.parse(item.desc||'{}');
         if(info&&typeof info==='object'&&(Number(info.updatedAt)||0)>=(Number(catalogDeliveryInfo&&catalogDeliveryInfo.updatedAt)||0))catalogDeliveryInfo=info;
@@ -1641,12 +1691,90 @@ function extractDeliveryMeta(list){
   });
 }
 function catalogPayload(){
-  const list=(products||[]).filter(item=>Number(item&&item.id)!==DELIVERY_META_ID);
+  const list=(products||[]).filter(item=>Number(item&&item.id)!==DELIVERY_META_ID&&Number(item&&item.id)!==MAINT_META_ID);
   if(catalogDeliveryInfo&&typeof catalogDeliveryInfo==='object'){
     list.push({id:DELIVERY_META_ID,name:'__delivery_summary__',desc:JSON.stringify(catalogDeliveryInfo),price:0,discount:0,unit:'',cat:'',emoji:'🚚'});
   }
+  if(maintenanceInfo&&typeof maintenanceInfo==='object'){
+    list.push({id:MAINT_META_ID,name:'__maintenance__',desc:JSON.stringify(maintenanceInfo),price:0,discount:0,unit:'',cat:'',emoji:'🛠️'});
+  }
   return list;
 }
+/* وضع الصيانة: المدير يشغّله من لوحة الإدارة وبيتنشر كبند ميتا مخفي في
+   catalog/products (نفس قناة ملخص التوصيل الموثوقة). العميل المسجل يشوف
+   شاشة الصيانة، والمدير شغال عادي، وبعد تاريخ الانتهاء تقف لوحدها. */
+function maintenanceUntilTs(){
+  const until=maintenanceInfo&&maintenanceInfo.until;
+  if(!until)return 0;
+  const t=Date.parse(String(until)+'T23:59:59');
+  return Number.isFinite(t)?t:0;
+}
+function maintenanceActive(){
+  if(!maintenanceInfo||!maintenanceInfo.enabled)return false;
+  const until=maintenanceUntilTs();
+  return !until||Date.now()<=until;
+}
+function maintenanceDateText(){
+  const until=maintenanceInfo&&maintenanceInfo.until;
+  if(!until)return '';
+  try{return new Date(String(until)+'T12:00:00').toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'});}catch(e){return String(until);}
+}
+function applyMaintenanceState(){
+  const overlay=document.getElementById('maintenanceOverlay');
+  if(!overlay)return;
+  const user=cloudAuth&&cloudAuth.currentUser;
+  const show=!!user&&!isAdminAccount(user)&&maintenanceActive();
+  overlay.style.display=show?'block':'none';
+  if(show){
+    const el=document.getElementById('maintenanceUntilText');
+    const txt=maintenanceDateText();
+    el.textContent=txt?'الصيانة حتى '+txt:'';
+    el.style.display=txt?'inline-block':'none';
+  }
+  renderAdminMaintenance();
+}
+function renderAdminMaintenance(){
+  const toggle=document.getElementById('maintenanceToggle');
+  if(!toggle)return;
+  const active=maintenanceActive();
+  toggle.checked=!!(maintenanceInfo&&maintenanceInfo.enabled)&&active;
+  const dateInput=document.getElementById('maintenanceUntil');
+  if(dateInput&&document.activeElement!==dateInput)dateInput.value=(maintenanceInfo&&maintenanceInfo.until)||'';
+  const status=document.getElementById('maintenanceStatus');
+  if(status){
+    status.textContent=active?('الصيانة شغالة'+(maintenanceDateText()?' حتى '+maintenanceDateText():'')):'الصيانة واقفة';
+    status.style.color=active?'#c0392b':'#16a34a';
+  }
+}
+async function saveMaintenance(){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!isAdminAccount(user)||!cloudDb)return toast('وضع الصيانة متاح للمدير فقط',true);
+  const toggle=document.getElementById('maintenanceToggle');
+  const dateInput=document.getElementById('maintenanceUntil');
+  const enabled=!!(toggle&&toggle.checked);
+  const until=(dateInput&&dateInput.value)||'';
+  if(enabled&&until&&Date.parse(until+'T23:59:59')<Date.now()){toast('اختار تاريخ انتهاء لسه ما عدّاش',true);renderAdminMaintenance();return;}
+  maintenanceInfo={enabled,until,updatedAt:Date.now(),updatedBy:cloudUid||null};
+  try{
+    await cloudDb.ref('catalog/products').set(catalogPayload());
+    toast(enabled?'🛠️ وضع الصيانة اشتغل، العملاء هيشوفوا شاشة الصيانة':'✅ وضع الصيانة وقف، الموقع رجع للعملاء');
+  }catch(e){
+    console.warn('تعذر حفظ وضع الصيانة:',e);
+    toast('تعذر حفظ وضع الصيانة. تحقق من الاتصال.',true);
+  }
+  applyMaintenanceState();
+}
+setInterval(()=>{
+  /* بعد تاريخ الانتهاء الصيانة تقف لوحدها عند العميل، والمدير يثبّت الإيقاف. */
+  if(maintenanceInfo&&maintenanceInfo.enabled&&!maintenanceActive()){
+    const user=cloudAuth&&cloudAuth.currentUser;
+    if(isAdminAccount(user)&&cloudDb){
+      maintenanceInfo={...maintenanceInfo,enabled:false,updatedAt:Date.now()};
+      cloudDb.ref('catalog/products').set(catalogPayload()).catch(()=>{});
+    }
+  }
+  applyMaintenanceState();
+},60000);
 let deliveryPublishTimer=null,lastPublishedDeliveryShares={};
 /* حصة التوصيل توصل للعميل داخل عقدته deposits/{uid}: العميل يقرأ عقدته فقط
    والمدير وحده يكتب فيها (نفس صلاحيات المقدم). مسار catalog/deliverySummary
@@ -5361,6 +5489,7 @@ function startCustomerLiveSync(user){
     if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
     const prevDelivery=JSON.stringify(catalogDeliveryInfo);
     const fresh=normalizeProductList(snap.val());
+    applyMaintenanceState();
     const deliveryChanged=JSON.stringify(catalogDeliveryInfo)!==prevDelivery;
     if(JSON.stringify(fresh)===JSON.stringify(products)){
       if(deliveryChanged)refreshCustomerOrderViews();
@@ -6266,6 +6395,7 @@ async function loadCloudForUser(user){
     updateOfflinePill();
     startCustomerLiveSync(user);
     applyBlockedState();
+    applyMaintenanceState();
     if(isAdmin){removeRemasLand1();seedRemasLand2();seedRouhElsham();seedPizzaAlesraa1();loadRegisteredCustomersInManage();startAdminOrdersLiveSync(user);}
     document.getElementById('authGate').style.display='none';
     document.getElementById('cloudAccountBtn').style.display='block';
@@ -6340,6 +6470,7 @@ async function openAdminPanel(){
     toast('هذه الصفحة مخصصة لحساب المدير فقط',true);return;
   }
   document.getElementById('adminPanel').style.display='block';
+  renderAdminMaintenance();
   await loadAdminUsers();
 }
 async function loadAdminUsers(){
@@ -6396,6 +6527,7 @@ if(cloudAuth){
       cloudReady=false;cloudUid=null;accountBlocked=false;
       stopCustomerLiveSync();
       applyBlockedState();
+      applyMaintenanceState();
       showCloudGate('login');
       clearPreviousOrders();
       if(isPreviousOrdersPage(currentPageId())){
