@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-delivery-perf-15 -->
+<!-- app-version:2026-12-28-reset-all-previous-summary-16 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1522,13 +1522,74 @@ function customerPeopleDepositsTotal(list){return normalizeCustomerPeopleList(li
    ولما الإدارة تصفّر بتتنقل نسختها لـ mystore/{uid}/previousOrders
    (مساحة العميل نفسه اللي بيقراها، والإدارة بتكتب فيها أصلًا). */
 function previousOrdersPath(uid){return 'mystore/'+uid+'/previousOrders';}
-function asPreviousOrder(order,resetAt,archiveId){
+function asPreviousOrder(order,resetAt,archiveId,accountSummary){
   let copy=null;
   try{copy=JSON.parse(JSON.stringify(order||{}));}catch(e){copy={...(order||{})};}
   copy.previousOrder=true;
   copy.resetAt=Number(resetAt)||Date.now();
   if(archiveId)copy.resetArchiveId=String(archiveId);
+  /* بيانات الحساب كاملة وقت التصفير (بنود/توصيل/إجمالي/مقدم/صافي)
+     تتثبت على الطلب السابق، عشان ما تظهرش ناقصة التوصيل والمقدم. */
+  if(accountSummary&&typeof accountSummary==='object')copy.accountSummaryAtReset={...accountSummary};
   return copy;
+}
+function mergePreviousOrderNodes(depNode,storeNode){
+  const merged={...(depNode||{})};
+  Object.keys(storeNode||{}).forEach(function(key){
+    const dep=merged[key],store=storeNode[key];
+    /* النسخة المكمّلة بملخص الحساب (توصيل ومقدم) تكسب على النسخة الناقصة،
+       أيًا كانت القناة اللي وصلت منها. */
+    if(dep&&dep.accountSummaryAtReset&&!(store&&store.accountSummaryAtReset))return;
+    merged[key]=store;
+  });
+  return merged;
+}
+function accountSummariesAtReset(orders,deposits,peopleByUid,localCustomers,deliveryAmount){
+  const delivery=Number(deliveryAmount)||0;
+  const subByUid={};
+  Object.keys(orders||{}).forEach(function(uid){
+    const node=orders[uid];if(!node||typeof node!=='object')return;
+    let cents=0;
+    Object.keys(node).forEach(function(key){
+      const o=node[key];if(!o||typeof o!=='object')return;
+      const total=Number(o.total);
+      cents+=Number.isFinite(total)?toPiastres(total):toPiastres(registeredOrderSubtotal(o));
+    });
+    subByUid[uid]=cents/100;
+  });
+  let grandCents=Object.keys(subByUid).reduce(function(n,uid){return n+toPiastres(subByUid[uid]);},0);
+  (Array.isArray(localCustomers)?localCustomers:[]).forEach(function(c){
+    (Array.isArray(c&&c.items)?c.items:[]).forEach(function(it){
+      const lt=Number(it&&it.lineTotal);
+      grandCents+=Number.isFinite(lt)&&it&&it.lineTotal!==undefined&&it.lineTotal!==null?toPiastres(lt):toPiastres(getCustomerItemCurrentValues(it).lineTotal);
+    });
+  });
+  const grand=grandCents/100;
+  const out={};
+  const uids={};
+  Object.keys(subByUid).forEach(function(uid){uids[uid]=true;});
+  Object.keys(deposits||{}).forEach(function(uid){uids[uid]=true;});
+  Object.keys(peopleByUid||{}).forEach(function(uid){uids[uid]=true;});
+  Object.keys(uids).forEach(function(uid){
+    const sub=subByUid[uid]||0;
+    const depNode=(deposits||{})[uid];
+    const adminDeposit=Number(depNode&&typeof depNode==='object'?depNode.amount:depNode)||0;
+    const peopleDeposit=customerPeopleDepositsTotal((peopleByUid||{})[uid]);
+    const deposit=adminDeposit+peopleDeposit;
+    const info=depNode&&typeof depNode==='object'?depNode.deliveryShareInfo:null;
+    let deliveryShare;
+    if(info&&typeof info==='object'&&Number.isFinite(Number(info.share)))deliveryShare=Number(info.share);
+    else deliveryShare=customerDeliverySplit(grand>0?delivery*(sub/grand):0,sub,delivery).share;
+    const totalCents=toPiastres(sub)+toPiastres(deliveryShare);
+    out[uid]={
+      subtotal:toPiastres(sub)/100,
+      deliveryShare:toPiastres(deliveryShare)/100,
+      total:totalCents/100,
+      deposit:toPiastres(deposit)/100,
+      net:(totalCents-toPiastres(deposit))/100
+    };
+  });
+  return out;
 }
 function previousOrderEntries(node){
   const entries=Object.entries(node||{}).filter(([,order])=>order&&typeof order==='object');
@@ -3437,7 +3498,7 @@ async function loadRegisteredCustomersInManage(){
     lastResetInfo=(stores[user.uid]&&stores[user.uid].lastReset)||null;
     const clearedUids=(lastResetInfo&&lastResetInfo.clearedUids)||{};
     const removedUids=(stores[user.uid]&&stores[user.uid].removedRegisteredUids)||{};
-    registeredDeposits={};registeredPeopleDeposits={};registeredPeopleByUid={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;if(v&&typeof v==='object'&&v.deliveryShareInfo&&typeof v.deliveryShareInfo==='object')lastPublishedDeliveryShares[uid]=JSON.stringify({...v.deliveryShareInfo,updatedAt:0});});Object.keys(stores).forEach(uid=>{let people=normalizeCustomerPeopleList(stores[uid]&&stores[uid].customerPeople);const depNode=allDeposits[uid];const peopleResetAt=Number(depNode&&typeof depNode==='object'?depNode.peopleResetAt:0)||0;if(peopleResetAt&&(Number(stores[uid]&&stores[uid].customerPeopleUpdatedAt)||0)<=peopleResetAt)people=people.map(x=>({...x,deposit:0,items:[],updatedAt:peopleResetAt}));if(people.length){registeredPeopleByUid[uid]=people;registeredPeopleDeposits[uid]=customerPeopleDepositsTotal(people);}});if(catalogDeliveryInfo)lastCatalogDeliverySig=JSON.stringify({delivery:catalogDeliveryInfo.delivery,grandSubtotal:catalogDeliveryInfo.grandSubtotal,updatedAt:0});
+    registeredDeposits={};registeredPeopleDeposits={};registeredPeopleByUid={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;if(v&&typeof v==='object'&&v.deliveryShareInfo&&typeof v.deliveryShareInfo==='object')lastPublishedDeliveryShares[uid]=JSON.stringify({...v.deliveryShareInfo,updatedAt:0});});Object.keys(stores).forEach(uid=>{let people=normalizeCustomerPeopleList(stores[uid]&&stores[uid].customerPeople);const depNode=allDeposits[uid];const peopleResetAt=Number(depNode&&typeof depNode==='object'?depNode.peopleResetAt:0)||0;if(peopleResetAt)people=people.map(x=>((Number(stores[uid]&&stores[uid].customerPeopleUpdatedAt)||0)<=peopleResetAt||(Number(x.updatedAt)||0)<=peopleResetAt)?{...x,deposit:0,items:[],updatedAt:peopleResetAt}:x);if(people.length){registeredPeopleByUid[uid]=people;registeredPeopleDeposits[uid]=customerPeopleDepositsTotal(people);}});if(catalogDeliveryInfo)lastCatalogDeliverySig=JSON.stringify({delivery:catalogDeliveryInfo.delivery,grandSubtotal:catalogDeliveryInfo.grandSubtotal,updatedAt:0});
     const ids=Array.from(new Set([...Object.keys(profiles),...Object.keys(stores),...Object.keys(allOrders),...Object.keys(clearedUids)])).filter(uid=>uid&&uid!==user.uid);
     registeredCustomers=ids.map(uid=>{const profile=profiles[uid]||{},store=stores[uid]||{},raw=allOrders[uid]||{};
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
@@ -4402,13 +4463,14 @@ function buildResetPayload(snap,backupId){
   const payload={};
   const resetAt=Date.now();
   const orders=snap.orders||{};
+  const accountSummaries=accountSummariesAtReset(orders,snap.deposits||{},snap.customerPeopleByUid||{},snap.localCustomers||[],getDeliveryAmount());
   Object.keys(orders).forEach(function(uid){
     const node=orders[uid];
     if(!node||typeof node!=='object')return;
     Object.keys(node).forEach(function(key){
       /* الطلب المتصفّر ما بيتمسحش من عند العميل: بيتنقل لطلباته السابقة،
          وبيتشال من الطلبات الحالية (طلبات الأشخاص) في نفس العملية. */
-      payload[previousOrdersPath(uid)+'/'+key]=asPreviousOrder(node[key],resetAt,backupId);
+      payload[previousOrdersPath(uid)+'/'+key]=asPreviousOrder(node[key],resetAt,backupId,accountSummaries[uid]);
       payload['orders/'+uid+'/'+key]=null;
     });
   });
@@ -5935,9 +5997,24 @@ async function loadCustomerPeopleData(){
     const cloudStore={customerPeople:peopleListSnap?peopleListSnap.val():null,customerPeopleDeleted:peopleDeletedSnap?peopleDeletedSnap.val():null,customerPeopleUpdatedAt:peopleUpdatedSnap?peopleUpdatedSnap.val():null};mergeCustomerPeopleFromCloud(cloudStore.customerPeople,cloudStore.customerPeopleDeleted);
     const depNode=deliverySnap?(deliverySnap.val()||{}):{};
     const peopleResetAt=Number(depNode.peopleResetAt)||0;
-    if(peopleResetAt&&(Number(cloudStore.customerPeopleUpdatedAt)||0)<=peopleResetAt&&customerPeople.some(x=>(Number(x.deposit)||0)>0||(x.items||[]).length)){
-      customerPeople=customerPeople.map(x=>({...x,deposit:0,items:[],updatedAt:peopleResetAt}));
-      saveCustomerPeopleLocal();
+    if(peopleResetAt){
+      /* كله يتصفّر: علامة تصفير الإدارة ما اتطبقتش على الجهاز ده قبل كده
+         معناها بنود ومقدم الأشخاص كلهم أصفار، حتى لو مزامنة قديمة رفعت
+         وقت السجل بعد التصفير ففضل المقدم ظاهر. العلامة بتتسجل مطبقة
+         فأي مقدم جديد بعد التصفير يفضل زي ما هو. */
+      const appliedKey='mystore_people_reset_applied_'+u.uid;
+      let appliedAt=0;try{appliedAt=Number(localStorage.getItem(appliedKey))||0;}catch(e){}
+      const registryAt=Number(cloudStore.customerPeopleUpdatedAt)||0;
+      const freshReset=peopleResetAt>appliedAt&&peopleResetAt>=Date.UTC(2026,11,28,18,0,0);
+      let zeroed=false;
+      customerPeople=customerPeople.map(x=>{
+        const stale=freshReset||registryAt<=peopleResetAt||(Number(x.updatedAt)||0)<=peopleResetAt;
+        if(stale&&((Number(x.deposit)||0)>0||(x.items||[]).length)){zeroed=true;return {...x,deposit:0,items:[],updatedAt:peopleResetAt};}
+        return x;
+      });
+      try{localStorage.setItem(appliedKey,String(Math.max(appliedAt,peopleResetAt)));}catch(e){}
+      if(ownDeliveryShareInfo&&(Number(ownDeliveryShareInfo.updatedAt)||0)<=peopleResetAt)ownDeliveryShareInfo=null;
+      if(zeroed)saveCustomerPeopleLocal();
     }
     const raw=snap.val()||{};
     customerPeopleOrders=Object.keys(raw).map(id=>({...raw[id],orderId:raw[id]?.orderId||id})).filter(o=>o&&typeof o==='object').sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
@@ -6373,7 +6450,7 @@ function startCustomerLiveSync(user){
     let depPrev={};
     try{const depSnap=await cloudDb.ref('deposits/'+user.uid+'/previousOrders').once('value');depPrev=depSnap.val()||{};}catch(e){}
     if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
-    previousOrdersByKey=new Map(previousOrderEntries({...depPrev,...(snap.val()||{})}));
+    previousOrdersByKey=new Map(previousOrderEntries(mergePreviousOrderNodes(depPrev,snap.val()||{})));
     previousOrdersOwner=user.uid;
     if(currentPageId()==='previousOrdersPage')renderPreviousOrdersList();
     if(currentPageId()==='previousOrderDetailPage'){
@@ -6447,7 +6524,7 @@ async function openCustomerPreviousOrders(highlightKey){
   try{
     const [snap,depSnap]=await Promise.all([cloudDb.ref(previousOrdersPath(user.uid)).once('value').catch(()=>({val:()=>({})})),cloudDb.ref('deposits/'+user.uid+'/previousOrders').once('value').catch(()=>({val:()=>({})}))]);
     if(previousOrdersUser()?.uid!==user.uid||request!==previousOrdersRequest)return;
-    const entries=previousOrderEntries({...(depSnap.val()||{}),...(snap.val()||{})});
+    const entries=previousOrderEntries(mergePreviousOrderNodes(depSnap.val()||{},snap.val()||{}));
     previousOrdersByKey=new Map(entries);previousOrdersOwner=user.uid;
     renderPreviousOrdersList(highlightKey);
   }catch(e){
@@ -6467,7 +6544,8 @@ function renderPreviousOrderDetail(key){
     const unit=it.unit||(product&&product.unit)||'';
     const priceText=savedOrderNumber(unitPrice)?moneyText(Number(unitPrice)):'غير متاح';
     const qtyText=savedOrderNumber(rawQty)?formatQty(rawQty):'غير متاح';
-    return `<div class="cust-item">${orderEmoji(it.productId,it.emoji||(product&&product.emoji),true)}<div class="cust-item-info"><h4>${esc(it.name||(product&&product.name)||'بند غير معروف')}</h4><p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${priceText} × ${qtyText} = <strong style="color:#27ae60">${savedOrderMoney(it.lineTotal)}</strong></p></div><div class="cust-qty-controls"><span>${qtyText}</span></div></div>`;
+    const personName=String(it.personName||'').trim();
+    return `<div class="cust-item">${orderEmoji(it.productId,it.emoji||(product&&product.emoji),true)}<div class="cust-item-info"><h4>${esc(it.name||(product&&product.name)||'بند غير معروف')}</h4><p>${personName?`<span style="background:#e3f2fd;color:#1565c0;padding:1px 6px;border-radius:10px;font-size:10px">${esc(personName)}</span> `:''}${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${priceText} × ${qtyText} = <strong style="color:#27ae60">${savedOrderMoney(it.lineTotal)}</strong></p></div><div class="cust-qty-controls"><span>${qtyText}</span></div></div>`;
   };
   const lines=groupItemsByCategory(registeredOrderItems(order).filter(it=>it&&typeof it==='object'),it=>{
     const saved=String(it.category||it.cat||it.catSnapshot||'').trim();
@@ -6476,12 +6554,21 @@ function renderPreviousOrderDetail(key){
     return (product&&product.cat)||'';
   }).map(g=>categoryHeadingHtml(g.cat)+g.items.map(previousLineHtml).join('')).join('');
   const paid=order.paymentStatus==='paid'?'مدفوع':order.paymentStatus==='unpaid'?'غير مدفوع':'';
+  const summary=order.accountSummaryAtReset&&typeof order.accountSummaryAtReset==='object'?order.accountSummaryAtReset:null;
+  const netStatus=summary?getNetStatus(Number(summary.net)||0):null;
+  const summaryHtml=summary?`<h4 style="margin:14px 0 6px">💰 ملخص الحساب وقت التصفير</h4>
+    <div class="breakdown-row"><span>إجمالي البنود</span><strong>${savedOrderMoney(summary.subtotal)}</strong></div>
+    <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><strong>${savedOrderMoney(summary.deliveryShare)}</strong></div>
+    <div class="breakdown-row"><span>الإجمالي</span><strong>${savedOrderMoney(summary.total)}</strong></div>
+    <div class="breakdown-row deposit"><span>💵 إجمالي المقدم</span><strong>-${savedOrderMoney(summary.deposit)}</strong></div>
+    <div class="breakdown-row final" style="color:${netStatus.color}"><span>الصافي (${esc(netStatus.label)})</span><strong>${savedOrderMoney(Math.abs(Number(summary.net)||0))}</strong></div>`:'';
   document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
     <h3 id="previousOrderHeading">طلب رقم: <bdi>${esc(order.orderId||key)}</bdi></h3>
     <p class="previous-order-date">${siteDateHtml(order.createdAt)}</p>
     <p class="previous-order-date">تم تصفيره من الإدارة${order.resetAt?' • '+siteDateHtml(order.resetAt):''}</p>
     ${lines||'<p class="empty">لا توجد بنود في الطلب.</p>'}
-    <div class="breakdown-row"><b>الإجمالي</b><strong>${savedOrderMoney(order.total)}</strong></div>
+    <div class="breakdown-row"><b>إجمالي الطلب</b><strong>${savedOrderMoney(order.total)}</strong></div>
+    ${summaryHtml}
     ${paid?`<div class="breakdown-row"><span>حالة الدفع:</span><strong>${paid}</strong></div>`:''}</section>`;
   return true;
 }
@@ -6504,7 +6591,7 @@ async function syncResetArchivesToCustomerPreviousOrders(){
   previousOrdersBackfillRunning=true;
   try{
     const metaSnap=await cloudDb.ref('mystore/'+admin.uid+'/resetArchives').once('value');
-    const pending=resetArchiveMetaList(metaSnap.val()).filter(meta=>!meta.customerPreviousSyncedAt);
+    const pending=resetArchiveMetaList(metaSnap.val()).filter(meta=>!meta.customerPreviousSyncedAt||!meta.customerPreviousSummarySyncedAt);
     if(!pending.length){previousOrdersBackfillDoneFor=admin.uid;return;}
     const currentSnap=await cloudDb.ref('orders').once('value');
     const currentOrders=currentSnap.val()||{};
@@ -6513,16 +6600,27 @@ async function syncResetArchivesToCustomerPreviousOrders(){
       const cache=await loadResetArchiveDocument(meta.archiveId);
       const doc=(cache&&cache.doc)||{};
       const payload={};
+      /* تكميل الطلبات السابقة القديمة بالتوصيل والمقدم من أرشيف التصفير نفسه. */
+      const archiveOrders={};
+      (Array.isArray(doc.customers)?doc.customers:[]).forEach(customer=>{
+        if(!customer||customer.kind!=='registered'||!customer.uid)return;
+        archiveOrders[String(customer.uid)]={};
+        (Array.isArray(customer.orders)?customer.orders:[]).forEach(entry=>{
+          if(entry&&entry.key&&entry.order&&typeof entry.order==='object')archiveOrders[String(customer.uid)][entry.key]=entry.order;
+        });
+      });
+      const archiveSummaries=accountSummariesAtReset(archiveOrders,(doc.raw&&doc.raw.deposits)||{},(doc.raw&&doc.raw.customerPeopleByUid)||{},(doc.raw&&doc.raw.localCustomers)||[],doc.delivery);
       (Array.isArray(doc.customers)?doc.customers:[]).forEach(customer=>{
         if(!customer||customer.kind!=='registered'||!customer.uid)return;
         const uid=String(customer.uid);
         (Array.isArray(customer.orders)?customer.orders:[]).forEach(entry=>{
           if(!entry||!entry.key||!entry.order||typeof entry.order!=='object')return;
           if(currentOrders[uid]&&currentOrders[uid][entry.key])return;
-          payload[previousOrdersPath(uid)+'/'+entry.key]=asPreviousOrder(entry.order,meta.createdAt||doc.createdAt,meta.archiveId);
+          payload[previousOrdersPath(uid)+'/'+entry.key]=asPreviousOrder(entry.order,meta.createdAt||doc.createdAt,meta.archiveId,archiveSummaries[uid]);
         });
       });
       payload[resetArchiveBase(meta.archiveId)+'/meta/customerPreviousSyncedAt']=Date.now();
+      payload[resetArchiveBase(meta.archiveId)+'/meta/customerPreviousSummarySyncedAt']=Date.now();
       try{await cloudDb.ref().update(payload);}
       catch(syncErr){
         const byUid={};
@@ -6540,7 +6638,7 @@ async function syncResetArchivesToCustomerPreviousOrders(){
           const prev={...((dep&&dep.previousOrders)||{}),...byUid[uid]};
           await cloudDb.ref('deposits/'+uid).set({...(dep&&typeof dep==='object'?dep:{}),amount:amount,previousOrders:prev});
         }
-        await cloudDb.ref(resetArchiveBase(meta.archiveId)+'/meta/customerPreviousSyncedAt').set(Date.now());
+        await cloudDb.ref(resetArchiveBase(meta.archiveId)+'/meta').update({customerPreviousSyncedAt:Date.now(),customerPreviousSummarySyncedAt:Date.now()});
       }
     }
     previousOrdersBackfillDoneFor=admin.uid;
