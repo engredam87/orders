@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-restore-fix-12 -->
+<!-- app-version:2026-12-28-backup-raw-13 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -4405,33 +4405,75 @@ function buildResetPayload(snap,backupId){
   return payload;
 }
 
-async function saveResetBackup(backupId,json,counts){
-  const CHUNK=1000000;
+
+/* عمليات التصفير والنسخة الاحتياطية لازم تروح Firebase مباشرة وتستنى تأكيد
+   السيرفر، مش تدخل قائمة المزامنة الأوفلاين: القائمة بترجع نجاح فوري قبل
+   ما الكتابة توصل، فقراءة التحقق كانت بتلاقي meta فاضية وتقع backup-meta-sha.
+   وقراءة التحقق نفسها مباشرة من السيرفر، مش من كاش القراءات. */
+function rawDbRef(path){
+  if(cloudDb&&typeof cloudDb.__rawRef==='function')return path?cloudDb.__rawRef(path):cloudDb.__rawRef();
+  return path?cloudDb.ref(path):cloudDb.ref();
+}
+function resetDelay(ms){return new Promise(function(res){setTimeout(res,ms);});}
+async function rawReadRetry(path,tries){
+  let lastErr=null;
+  for(let i=0;i<(tries||5);i++){
+    try{
+      const snap=await Promise.race([rawDbRef(path).once('value'),new Promise(function(_,rej){setTimeout(function(){rej(new Error('read-timeout'));},30000);})]);
+      return snap.val();
+    }catch(e){lastErr=e;if(i<4)await resetDelay(1000*(i+1));}
+  }
+  throw lastErr||new Error('read-failed');
+}
+async function saveChunkedDoc(base,meta,json,codePrefix){
+  if(typeof navigator!=='undefined'&&!navigator.onLine)throw new Error(codePrefix+'-offline');
+  const CHUNK=200000;
   const chunks=[];
   for(let i=0;i<json.length;i+=CHUNK)chunks.push(json.slice(i,i+CHUNK));
   if(!chunks.length)chunks.push('');
-  const sha=resetSha256(json);
+  let sha;
+  try{
+    const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(json));
+    sha=Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');
+  }catch(e){sha=resetSha256(json);}
+  /* الأجزاء الأول، والـmeta آخر حاجة كعلامة اكتمال. */
+  for(let i=0;i<chunks.length;i++){
+    await rawDbRef(base+'/parts/'+i).set(chunks[i]);
+  }
+  const fullMeta=Object.assign({},meta,{sha256:sha,size:json.length,chunkCount:chunks.length});
+  await rawDbRef(base+'/meta').set(fullMeta);
+  let metaRead=null,partsRead=null,lastErr=null;
+  for(let attempt=0;attempt<5;attempt++){
+    try{
+      metaRead=await rawReadRetry(base+'/meta',2)||{};
+      if(String(metaRead.sha256||'')!==sha)throw new Error(codePrefix+'-meta-sha');
+      if(Number(metaRead.chunkCount)!==chunks.length)throw new Error(codePrefix+'-meta-chunks');
+      if(Number(metaRead.size)!==json.length)throw new Error(codePrefix+'-meta-size');
+      partsRead=await rawReadRetry(base+'/parts',2)||{};
+      let rebuilt='';
+      for(let i=0;i<chunks.length;i++){
+        const v=partsRead[i];
+        if(typeof v!=='string')throw new Error(codePrefix+'-part-'+i);
+        rebuilt+=v;
+      }
+      if(rebuilt!==json)throw new Error(codePrefix+'-content-mismatch');
+      /* rebuilt===json اتأكدت خلاص، فبصمتها هي نفس sha من غير حساب تاني. */
+      return {sha256:sha,size:json.length,chunks:chunks.length,path:base};
+    }catch(e){
+      lastErr=e;
+      const code=String((e&&e.message)||e);
+      /* قراءة لسه ما لحقتش الكتابة على نت ضعيف: استنى وحاول تاني قبل الرفض. */
+      if(attempt<4&&(code.indexOf('-meta-')>-1||code.indexOf('-part-')>-1||code.indexOf('timeout')>-1))await resetDelay(1500*(attempt+1));
+      else throw e;
+    }
+  }
+  throw lastErr||new Error(codePrefix+'-verify-failed');
+}
+
+async function saveResetBackup(backupId,json,counts){
   const base='mystore/'+(cloudUid||'unknown')+'/backups/'+backupId;
-  await cloudDb.ref(base+'/meta').set({createdAt:Date.now(),createdBy:cloudUid||null,kind:'pre-reset',sha256:sha,size:json.length,chunkCount:chunks.length,counts:counts});
-  for(let i=0;i<chunks.length;i++){
-    await cloudDb.ref(base+'/parts/'+i).set(chunks[i]);
-  }
-  const metaSnap=await cloudDb.ref(base+'/meta').once('value');
-  const meta=metaSnap.val()||{};
-  if(String(meta.sha256||'')!==sha)throw new Error('backup-meta-sha');
-  if(Number(meta.chunkCount)!==chunks.length)throw new Error('backup-meta-chunks');
-  if(Number(meta.size)!==json.length)throw new Error('backup-meta-size');
-  const partsSnap=await cloudDb.ref(base+'/parts').once('value');
-  const parts=partsSnap.val()||{};
-  let rebuilt='';
-  for(let i=0;i<chunks.length;i++){
-    const v=parts[i];
-    if(typeof v!=='string')throw new Error('backup-part-'+i);
-    rebuilt+=v;
-  }
-  if(rebuilt!==json)throw new Error('backup-content-mismatch');
-  if(resetSha256(rebuilt)!==sha)throw new Error('backup-sha-mismatch');
-  return {id:backupId,sha256:sha,size:json.length,chunks:chunks.length,path:base};
+  const saved=await saveChunkedDoc(base,{createdAt:Date.now(),createdBy:cloudUid||null,kind:'pre-reset',counts:counts},json,'backup');
+  return {id:backupId,sha256:saved.sha256,size:saved.size,chunks:saved.chunks,path:base};
 }
 
 /* ===== أرشيف التصفير: طلب واحد لكل تصفير، وفيه تفاصيل كل عميل وجدول مجمع ===== */
@@ -4595,13 +4637,8 @@ function archiveTitleHtml(createdAt,label){
 }
 function resetArchiveBase(archiveId){return 'mystore/'+(cloudUid||'unknown')+'/resetArchives/'+archiveId;}
 async function saveResetArchive(archiveId,json,archive){
-  const CHUNK=1000000;
-  const chunks=[];
-  for(let i=0;i<json.length;i+=CHUNK)chunks.push(json.slice(i,i+CHUNK));
-  if(!chunks.length)chunks.push('');
-  const sha=resetSha256(json);
   const base=resetArchiveBase(archiveId);
-  await cloudDb.ref(base+'/meta').set({
+  const saved=await saveChunkedDoc(base,{
     archiveId:archiveId,
     backupId:archiveId,
     createdAt:archive.createdAt,
@@ -4610,35 +4647,16 @@ async function saveResetArchive(archiveId,json,archive){
     status:'pending',
     label:archive.label,
     delivery:resetNumOr0(archive.delivery),
-    sha256:sha,
-    size:json.length,
-    chunkCount:chunks.length,
     counts:archive.counts,
     totals:archive.totals
-  });
-  for(let i=0;i<chunks.length;i++)await cloudDb.ref(base+'/parts/'+i).set(chunks[i]);
-  const metaSnap=await cloudDb.ref(base+'/meta').once('value');
-  const meta=metaSnap.val()||{};
-  if(String(meta.sha256||'')!==sha)throw new Error('archive-meta-sha');
-  if(Number(meta.chunkCount)!==chunks.length)throw new Error('archive-meta-chunks');
-  if(Number(meta.size)!==json.length)throw new Error('archive-meta-size');
-  const partsSnap=await cloudDb.ref(base+'/parts').once('value');
-  const parts=partsSnap.val()||{};
-  let rebuilt='';
-  for(let i=0;i<chunks.length;i++){
-    const v=parts[i];
-    if(typeof v!=='string')throw new Error('archive-part-'+i);
-    rebuilt+=v;
-  }
-  if(rebuilt!==json)throw new Error('archive-content-mismatch');
-  if(resetSha256(rebuilt)!==sha)throw new Error('archive-sha-mismatch');
-  return {id:archiveId,sha256:sha,size:json.length,chunks:chunks.length,path:base,label:archive.label};
+  },json,'archive');
+  return {id:archiveId,sha256:saved.sha256,size:saved.size,chunks:saved.chunks,path:base,label:archive.label};
 }
 async function markResetArchiveApplied(archiveId){
-  await cloudDb.ref(resetArchiveBase(archiveId)+'/meta').update({status:'applied',appliedAt:Date.now()});
+  await rawDbRef(resetArchiveBase(archiveId)+'/meta').update({status:'applied',appliedAt:Date.now()});
 }
 async function discardResetArchive(archiveId){
-  try{await cloudDb.ref(resetArchiveBase(archiveId)).set(null);}catch(e){}
+  try{await rawDbRef(resetArchiveBase(archiveId)).set(null);}catch(e){}
 }
 
 async function verifyResetApplied(snap){
@@ -4816,7 +4834,7 @@ async function runReset(){
     if(!Object.keys(payload).length)throw new Error('nothing-to-do');
     clearTimeout(cloudSaveTimer);
     writeStarted=true;
-    await cloudDb.ref().update(payload);
+    await rawDbRef().update(payload);
     progress('٥/٥ — التأكد من النتيجة...');
     const check=await verifyResetApplied(s);
     let archiveMarked=true;
@@ -4910,13 +4928,11 @@ function renderRestoreZoneButton(){
 }
 async function loadStoredBackup(backupId){
   const base='mystore/'+(cloudUid||'unknown')+'/backups/'+backupId;
-  const metaSnap=await cloudDb.ref(base+'/meta').once('value');
-  const meta=metaSnap.val()||{};
+  const meta=await rawReadRetry(base+'/meta',5)||{};
   const n=Number(meta.chunkCount)||0;
   let json='';
   for(let i=0;i<n;i++){
-    const partSnap=await cloudDb.ref(base+'/parts/'+i).once('value');
-    const v=partSnap.val();
+    const v=await rawReadRetry(base+'/parts/'+i,5);
     if(typeof v!=='string')throw new Error('part-'+i);
     json+=v;
   }
