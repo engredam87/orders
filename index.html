@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-backup-raw-13 -->
+<!-- app-version:2026-12-28-reset-permission-14 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1462,7 +1462,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-28-registered-one-list-11';
+const APP_VERSION='2026-12-28-reset-permission-14';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -3408,7 +3408,7 @@ async function loadRegisteredCustomersInManage(){
     lastResetInfo=(stores[user.uid]&&stores[user.uid].lastReset)||null;
     const clearedUids=(lastResetInfo&&lastResetInfo.clearedUids)||{};
     const removedUids=(stores[user.uid]&&stores[user.uid].removedRegisteredUids)||{};
-    registeredDeposits={};registeredPeopleDeposits={};registeredPeopleByUid={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;if(v&&typeof v==='object'&&v.deliveryShareInfo&&typeof v.deliveryShareInfo==='object')lastPublishedDeliveryShares[uid]=JSON.stringify({...v.deliveryShareInfo,updatedAt:0});});Object.keys(stores).forEach(uid=>{const people=normalizeCustomerPeopleList(stores[uid]&&stores[uid].customerPeople);if(people.length){registeredPeopleByUid[uid]=people;registeredPeopleDeposits[uid]=customerPeopleDepositsTotal(people);}});if(catalogDeliveryInfo)lastCatalogDeliverySig=JSON.stringify({delivery:catalogDeliveryInfo.delivery,grandSubtotal:catalogDeliveryInfo.grandSubtotal,updatedAt:0});
+    registeredDeposits={};registeredPeopleDeposits={};registeredPeopleByUid={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;if(v&&typeof v==='object'&&v.deliveryShareInfo&&typeof v.deliveryShareInfo==='object')lastPublishedDeliveryShares[uid]=JSON.stringify({...v.deliveryShareInfo,updatedAt:0});});Object.keys(stores).forEach(uid=>{let people=normalizeCustomerPeopleList(stores[uid]&&stores[uid].customerPeople);const depNode=allDeposits[uid];const peopleResetAt=Number(depNode&&typeof depNode==='object'?depNode.peopleResetAt:0)||0;if(peopleResetAt&&(Number(stores[uid]&&stores[uid].customerPeopleUpdatedAt)||0)<=peopleResetAt)people=people.map(x=>({...x,deposit:0,items:[],updatedAt:peopleResetAt}));if(people.length){registeredPeopleByUid[uid]=people;registeredPeopleDeposits[uid]=customerPeopleDepositsTotal(people);}});if(catalogDeliveryInfo)lastCatalogDeliverySig=JSON.stringify({delivery:catalogDeliveryInfo.delivery,grandSubtotal:catalogDeliveryInfo.grandSubtotal,updatedAt:0});
     const ids=Array.from(new Set([...Object.keys(profiles),...Object.keys(stores),...Object.keys(allOrders),...Object.keys(clearedUids)])).filter(uid=>uid&&uid!==user.uid);
     registeredCustomers=ids.map(uid=>{const profile=profiles[uid]||{},store=stores[uid]||{},raw=allOrders[uid]||{};
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
@@ -4271,6 +4271,17 @@ async function collectResetSnapshot(){
     perUid[uid].deposit=amt;
   });
   const customerPeopleByUid={};
+  const previousOrdersByUid={};
+  Object.keys(allStores).forEach(function(uid){
+    const prev=(allStores[uid]&&allStores[uid].previousOrders)||{};
+    const depPrev=(deposits[uid]&&typeof deposits[uid]==='object'&&deposits[uid].previousOrders)||{};
+    const merged={...depPrev,...prev};
+    if(Object.keys(merged).length)previousOrdersByUid[uid]=merged;
+  });
+  Object.keys(deposits).forEach(function(uid){
+    const depPrev=(deposits[uid]&&typeof deposits[uid]==='object'&&deposits[uid].previousOrders)||{};
+    if(Object.keys(depPrev).length&&!previousOrdersByUid[uid])previousOrdersByUid[uid]={...depPrev};
+  });
   Object.keys(allStores).forEach(function(uid){
     if(uid===cloudUid)return;
     const people=normalizeCustomerPeopleList(allStores[uid]&&allStores[uid].customerPeople);
@@ -4314,6 +4325,7 @@ async function collectResetSnapshot(){
     orders:orders,
     deposits:deposits,
     customerPeopleByUid:customerPeopleByUid,
+    previousOrdersByUid:previousOrdersByUid,
     users:users,
     store:store,
     counts:counts,
@@ -4671,7 +4683,7 @@ async function verifyResetApplied(snap){
     try{
       const depSnap=await cloudDb.ref('deposits').once('value');
       const deps=depSnap.val()||{};
-      result.depositsLeft=Object.keys(deps).length;
+      result.depositsLeft=Object.keys(deps).filter(function(uid){const v=deps[uid];return (Number(v&&typeof v==='object'?v.amount:v)||0)!==0;}).length;
     }catch(e){result.depositsLeft=-1;}
     const storeSnap=await cloudDb.ref('mystore/'+(cloudUid||'unknown')+'/customers').once('value');
     const list=storeSnap.val();
@@ -4833,8 +4845,42 @@ async function runReset(){
     const payload=buildResetPayload(s,backupId);
     if(!Object.keys(payload).length)throw new Error('nothing-to-do');
     clearTimeout(cloudSaveTimer);
-    writeStarted=true;
-    await rawDbRef().update(payload);
+    /* كتابة الإدارة في مساحة العميل (mystore/{uid} لغير المدير: الطلبات
+       السابقة وتصفير الأشخاص) ممكن تترفض بقواعد Firebase، ولو دخلت في
+       العملية الذرية الواحدة بتوقّع التصفير كله PERMISSION_DENIED.
+       عشان كده: جرّب الكل مرة واحدة، ولو اترفض نفّذ الأساسي لوحده
+       (حذف الطلبات والمقدمات وبيانات الإدارة)، وبعدين مساحة كل عميل
+       لوحدها، واللي يترفض يتحفظ بديله في deposits/{uid} اللي الإدارة
+       بتكتب فيها أصلًا: الطلبات السابقة وعلامة تصفير الأشخاص. */
+    try{
+      await rawDbRef().update(payload);
+      writeStarted=true;
+    }catch(fullErr){
+      const core={},customerGroups={};
+      Object.keys(payload).forEach(function(path){
+        const parts=path.split('/');
+        if(parts[0]==='mystore'&&parts[1]&&parts[1]!==String(cloudUid)){
+          customerGroups[parts[1]]=customerGroups[parts[1]]||{};
+          customerGroups[parts[1]][path]=payload[path];
+        }else core[path]=payload[path];
+      });
+      await rawDbRef().update(core);
+      writeStarted=true;
+      const resetAt=Date.now();
+      for(const uid of Object.keys(customerGroups)){
+        try{await rawDbRef().update(customerGroups[uid]);}
+        catch(custErr){
+          const prev={...((s.previousOrdersByUid||{})[uid]||{})};
+          Object.keys(customerGroups[uid]).forEach(function(path){
+            const parts=path.split('/');
+            if(parts[2]==='previousOrders'&&parts[3])prev[parts.slice(3).join('/')]=customerGroups[uid][path];
+          });
+          try{
+            await rawDbRef('deposits/'+uid).set({amount:0,previousOrders:prev,peopleResetAt:resetAt,resetArchiveId:backupId});
+          }catch(fbErr){console.warn('تعذر بديل الطلبات السابقة للعميل '+uid+':',fbErr);}
+        }
+      }
+    }
     progress('٥/٥ — التأكد من النتيجة...');
     const check=await verifyResetApplied(s);
     let archiveMarked=true;
@@ -5853,6 +5899,12 @@ async function loadCustomerPeopleData(){
     if(req!==customerPeopleRequest||!cpUser()||cpUser().uid!==u.uid)return;
     if(deliverySnap)ownDeliveryShareInfo=(deliverySnap.val()||{}).deliveryShareInfo||null;
     const cloudStore=peopleSnap?(peopleSnap.val()||{}):{};mergeCustomerPeopleFromCloud(cloudStore.customerPeople,cloudStore.customerPeopleDeleted);
+    const depNode=deliverySnap?(deliverySnap.val()||{}):{};
+    const peopleResetAt=Number(depNode.peopleResetAt)||0;
+    if(peopleResetAt&&(Number(cloudStore.customerPeopleUpdatedAt)||0)<=peopleResetAt&&customerPeople.some(x=>(Number(x.deposit)||0)>0||(x.items||[]).length)){
+      customerPeople=customerPeople.map(x=>({...x,deposit:0,items:[],updatedAt:peopleResetAt}));
+      saveCustomerPeopleLocal();
+    }
     const raw=snap.val()||{};
     customerPeopleOrders=Object.keys(raw).map(id=>({...raw[id],orderId:raw[id]?.orderId||id})).filter(o=>o&&typeof o==='object').sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
     customerPeopleOrders.forEach(o=>{const inf=o.deliveryShareInfo;if(inf&&typeof inf==='object'&&(Number(inf.updatedAt)||0)>=(Number(ownDeliveryShareInfo&&ownDeliveryShareInfo.updatedAt)||0))ownDeliveryShareInfo=inf;registeredOrderItems(o).forEach(it=>cpEnsurePerson(it.personName));});
@@ -6282,9 +6334,12 @@ function startCustomerLiveSync(user){
   },err=>console.warn('تعذر متابعة طلبات العميل لحظيًا:',err));
   customerLiveSyncRefs.push(ordersRef);
   const previousRef=cloudDb.ref(previousOrdersPath(user.uid));
-  previousRef.on('value',snap=>{
+  previousRef.on('value',async snap=>{
     if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
-    previousOrdersByKey=new Map(previousOrderEntries(snap.val()));
+    let depPrev={};
+    try{const depSnap=await cloudDb.ref('deposits/'+user.uid+'/previousOrders').once('value');depPrev=depSnap.val()||{};}catch(e){}
+    if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
+    previousOrdersByKey=new Map(previousOrderEntries({...depPrev,...(snap.val()||{})}));
     previousOrdersOwner=user.uid;
     if(currentPageId()==='previousOrdersPage')renderPreviousOrdersList();
     if(currentPageId()==='previousOrderDetailPage'){
@@ -6355,9 +6410,9 @@ async function openCustomerPreviousOrders(highlightKey){
   const request=++previousOrdersRequest;
   host.innerHTML='<p class="empty">جارٍ تحميل الطلبات السابقة...</p>';
   try{
-    const snap=await cloudDb.ref(previousOrdersPath(user.uid)).once('value');
+    const [snap,depSnap]=await Promise.all([cloudDb.ref(previousOrdersPath(user.uid)).once('value').catch(()=>({val:()=>({})})),cloudDb.ref('deposits/'+user.uid+'/previousOrders').once('value').catch(()=>({val:()=>({})}))]);
     if(previousOrdersUser()?.uid!==user.uid||request!==previousOrdersRequest)return;
-    const entries=previousOrderEntries(snap.val());
+    const entries=previousOrderEntries({...(depSnap.val()||{}),...(snap.val()||{})});
     previousOrdersByKey=new Map(entries);previousOrdersOwner=user.uid;
     renderPreviousOrdersList(highlightKey);
   }catch(e){
@@ -6433,7 +6488,25 @@ async function syncResetArchivesToCustomerPreviousOrders(){
         });
       });
       payload[resetArchiveBase(meta.archiveId)+'/meta/customerPreviousSyncedAt']=Date.now();
-      await cloudDb.ref().update(payload);
+      try{await cloudDb.ref().update(payload);}
+      catch(syncErr){
+        const byUid={};
+        Object.keys(payload).forEach(path=>{
+          const parts=path.split('/');
+          if(parts[0]==='mystore'&&parts[2]==='previousOrders'&&parts[3]){
+            byUid[parts[1]]=byUid[parts[1]]||{};
+            byUid[parts[1]][parts.slice(3).join('/')]=payload[path];
+          }
+        });
+        for(const uid of Object.keys(byUid)){
+          const depSnap=await cloudDb.ref('deposits/'+uid).once('value').catch(()=>({val:()=>null}));
+          const dep=depSnap.val()||{};
+          const amount=Number(dep&&typeof dep==='object'?dep.amount:dep)||0;
+          const prev={...((dep&&dep.previousOrders)||{}),...byUid[uid]};
+          await cloudDb.ref('deposits/'+uid).set({...(dep&&typeof dep==='object'?dep:{}),amount:amount,previousOrders:prev});
+        }
+        await cloudDb.ref(resetArchiveBase(meta.archiveId)+'/meta/customerPreviousSyncedAt').set(Date.now());
+      }
     }
     previousOrdersBackfillDoneFor=admin.uid;
   }catch(e){
