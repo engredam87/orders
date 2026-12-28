@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-previous-summary-backfill-17 -->
+<!-- app-version:2026-12-28-disable-account-18 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -504,6 +504,15 @@ body.admin-mode #adminHomeTools{display:grid}
 #adminPanel .admin-meta{font-size:12px;color:#555;line-height:1.9;margin-top:5px}
 #adminPanel .admin-detail{display:none;margin-top:10px;padding-top:10px;border-top:1px solid #e5e8ef;font-size:12px;line-height:1.9}
 #adminPanel .admin-status{font-size:13px;color:#555;margin:8px 0}
+#adminPanel .admin-user.disabled{opacity:.62;background:#f3f4f6}
+#adminPanel .admin-account-state{display:inline-block;border-radius:999px;padding:2px 10px;font-size:11px;font-weight:bold;margin-inline-start:6px;vertical-align:middle}
+#adminPanel .admin-account-state.enabled{background:#e3f6ec;color:#0d7a4a}
+#adminPanel .admin-account-state.disabled{background:#fde8e5;color:#b42318}
+body.dark-mode #adminPanel .admin-account-state{background:transparent!important;border:1px solid #8a94a6}
+#adminPanel .admin-disable-btn{display:block;width:100%;margin-top:10px;padding:11px!important;border-radius:9px!important;color:#fff!important;font-size:14px}
+#adminPanel .admin-disable-btn.disable{background:#c0392b!important}
+#adminPanel .admin-disable-btn.enable{background:#16845d!important}
+#adminPanel .admin-disable-btn:disabled{opacity:.6;cursor:wait}
 </style>
 
 <style id="siteDarkModeStyles">
@@ -741,7 +750,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
-    <div class="admin-note">عرض بيانات الحسابات المسجلة في قاعدة متجري. هذه اللوحة للعرض والمتابعة فقط في هذه المرحلة؛ لا تحذف أو تعدّل بيانات المستخدمين.</div>
+    <div class="admin-note">بيانات الحسابات المسجلة في قاعدة متجري. من هنا تقدر تعطّل أي حساب عميل أو تفعّله: العميل المعطّل مش هيقدر يطلب، ويرجع يشتغل بزر التفعيل.</div>
     <div class="maint-admin-card">
       <h3>🛠️ وضع الصيانة</h3>
       <p>لما تشغّله، كل عميل مسجل هيشوف شاشة «الموقع تحت الصيانة» ومش هيقدر يطلب. حسابك كمدير يفضل شغال عادي. وبعد تاريخ الانتهاء الصيانة تقف لوحدها.</p>
@@ -1462,7 +1471,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-28-delivery-perf-15';
+const APP_VERSION='2026-12-28-disable-account-18';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1489,7 +1498,7 @@ function getDefaults(){return[
 {id:3,name:'سماعات لاسلكية',desc:'بلوتوث 5.0',price:250,discount:10,unit:'حبة',cat:'إلكترونيات',emoji:'🎧'},
 {id:4,name:'ساعة ذكية',desc:'مقاومة للماء',price:450,discount:0,unit:'حبة',cat:'إلكترونيات',emoji:'⌚'}]}
 
-let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false, accountBlocked=false;
+let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false, accountBlocked=false, accountBlockedAt=0;
 const ADMIN_EMAILS=['engredam10@gmail.com'];
 let products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||getDefaults();
 let cart=JSON.parse(localStorage.getItem(LS_CART))||[];
@@ -6480,7 +6489,18 @@ function startCustomerLiveSync(user){
   const deliveryRef=cloudDb.ref('deposits/'+user.uid);
   deliveryRef.on('value',snap=>{
     if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
-    const fresh=(snap.val()||{}).deliveryShareInfo||null;
+    const node=snap.val()||{};
+    /* تعطيل/تفعيل الحساب من لوحة الإدارة يوصل لحظيًا من نفس عقدة deposits */
+    const disInfo=node.accountDisabledInfo;
+    if(disInfo&&typeof disInfo==='object'&&(Number(disInfo.updatedAt)||0)>=accountBlockedAt){
+      const wasBlocked=accountBlocked;
+      accountBlocked=!!disInfo.disabled;
+      accountBlockedAt=Number(disInfo.updatedAt)||accountBlockedAt;
+      applyBlockedState();
+      if(accountBlocked&&!wasBlocked)toast('⛔ حسابك موقوف من الشراء. تواصل مع المتجر.',true);
+      else if(!accountBlocked&&wasBlocked)toast('✅ تم تفعيل حسابك، تقدر تطلب تاني.');
+    }
+    const fresh=node.deliveryShareInfo||null;
     if(JSON.stringify(fresh)===JSON.stringify(ownDeliveryShareInfo))return;
     ownDeliveryShareInfo=fresh;
     renderCustomerPeopleViews();
@@ -7442,7 +7462,7 @@ async function loadCloudForUser(user){
       loadStage='قراءة ملف الحساب من users';
       const profileSnap=await profileRef.once('value');
       const oldProfile=profileSnap.val()||{};
-      accountBlocked=!!oldProfile.blocked;
+      accountBlocked=!!oldProfile.blocked;accountBlockedAt=Number(oldProfile.blockedUpdatedAt)||0;
       const nextProfile={
         email:user.email||oldProfile.email||'',
         name:oldProfile.name||user.displayName||'',
@@ -7580,10 +7600,12 @@ async function loadAdminUsers(){
   try{
     const results=await Promise.all([
       cloudDb.ref('users').once('value'),
-      cloudDb.ref('mystore').once('value')
+      cloudDb.ref('mystore').once('value'),
+      cloudDb.ref('deposits').once('value').catch(()=>({val:()=>({})}))
     ]);
     const profiles=results[0].val()||{};
     const stores=results[1].val()||{};
+    const deposits=results[2].val()||{};
     const ids=Array.from(new Set([...Object.keys(profiles),...Object.keys(stores)]))
       .filter(uid=>uid&&uid!==user.uid).sort();
     if(!ids.length){status.textContent='لا توجد حسابات عملاء مسجلة في قاعدة البيانات بعد.';return;}
@@ -7591,17 +7613,61 @@ async function loadAdminUsers(){
     list.innerHTML=ids.map(uid=>{
       const p=profiles[uid]||{};
       const legacy=stores[uid]||{};
-      const name=esc(p.name||p.displayName||legacy.name||'اسم غير مسجل')+(p.blocked?' <span style="color:#c0392b;font-weight:700">⛔ موقوف</span>':'');
+      const dep=deposits[uid];
+      const info=dep&&typeof dep==='object'?dep.accountDisabledInfo:null;
+      const infoAt=Number(info&&info.updatedAt)||0;
+      const blockedAt=Number(p.blockedUpdatedAt)||0;
+      const disabled=(infoAt||blockedAt)
+        ?(infoAt>=blockedAt?!!(info&&info.disabled):!!p.blocked)
+        :(info?!!info.disabled:!!p.blocked);
+      const name=esc(p.name||p.displayName||legacy.name||'اسم غير مسجل');
       const email=esc(p.email||legacy.email||'البريد غير متاح');
       const phone=esc(p.phone||legacy.phone||'غير مسجل');
       const created=p.createdAt?siteDateHtml(p.createdAt):'غير متاح';
       const updated=p.updatedAt?siteDateHtml(p.updatedAt):(legacy.updatedAt?siteDateHtml(legacy.updatedAt):'غير متاح');
-      return `<div class="admin-user"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 <span class="phone-ltr" dir="ltr">${phone}</span><br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div></div>`;
+      const stateBadge=disabled
+        ?'<span class="admin-account-state disabled">معطّل</span>'
+        :'<span class="admin-account-state enabled">مفعّل</span>';
+      const toggleBtn=disabled
+        ?`<button type="button" class="admin-disable-btn enable" onclick="toggleAdminAccountDisabled('${esc(uid)}',false,this)">✅ تفعيل الحساب</button>`
+        :`<button type="button" class="admin-disable-btn disable" onclick="toggleAdminAccountDisabled('${esc(uid)}',true,this)">⛔ تعطيل الحساب</button>`;
+      return `<div class="admin-user${disabled?' disabled':''}"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b>${stateBadge}<br>📱 <span class="phone-ltr" dir="ltr">${phone}</span><br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div>${toggleBtn}</div>`;
     }).join('');
   }catch(e){
     console.error('loadAdminUsers failed:',e);
     status.textContent='تعذر تحميل بيانات الحسابات. تأكد من قواعد Firebase للسماح للمدير بقراءة users وmystore.';
   }
+}
+/* تعطيل/تفعيل حساب عميل من لوحة الإدارة: الحالة بتتكتب في deposits/{uid}
+   (الإدارة بتكتب فيها والعميل بيقراها لحظيًا فبيتمنع من إتمام الشراء)
+   وكمان في users/{uid}.blocked عشان تتقرأ عند تسجيل الدخول. */
+async function toggleAdminAccountDisabled(uid,disabled,btn){
+  const user=cloudAuth&&cloudAuth.currentUser;
+  if(!user||!isAdminAccount(user)||!cloudDb)return toast('هذه الوظيفة متاحة للمدير فقط',true);
+  if(!confirm(disabled?'تعطيل حساب العميل ده؟ مش هيقدر يطلب لحد ما تفعّله تاني.':'تفعيل حساب العميل ده؟ هيرجع يقدر يطلب.'))return;
+  const originalText=btn?btn.textContent:'';
+  if(btn){btn.disabled=true;btn.textContent='جارٍ الحفظ...';}
+  const info={disabled:!!disabled,updatedAt:Date.now(),updatedBy:cloudUid||null};
+  const withTimeout=promise=>{let timer;return Promise.race([promise,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new Error('write-timeout')),20000);})]).finally(()=>clearTimeout(timer));};
+  let amount=Number(registeredDeposits[uid])||0;
+  try{
+    const depSnap=await withTimeout(rawDbRef('deposits/'+uid).once('value'));
+    const depNode=depSnap.val();
+    if(depNode&&typeof depNode==='object'&&Number.isFinite(Number(depNode.amount)))amount=Number(depNode.amount);
+    else if(Number.isFinite(Number(depNode)))amount=Number(depNode);
+  }catch(e){/* نكمل بالمقدم المعروف عند الإدارة */}
+  const results=await Promise.allSettled([
+    withTimeout(rawDbRef('deposits/'+uid).update({amount,accountDisabledInfo:info})),
+    withTimeout(rawDbRef('users/'+uid).update({blocked:!!disabled,blockedUpdatedAt:info.updatedAt,updatedBy:cloudUid||null}))
+  ]);
+  const saved=results.some(r=>r.status==='fulfilled');
+  if(!saved){
+    console.error('toggleAdminAccountDisabled failed:',results.map(r=>r.reason));
+    if(btn){btn.disabled=false;btn.textContent=originalText;}
+    return toast('تعذر حفظ حالة الحساب. تأكد من الاتصال وصلاحيات Firebase.',true);
+  }
+  toast(disabled?'⛔ تم تعطيل الحساب، العميل مش هيقدر يطلب.':'✅ تم تفعيل الحساب، العميل يقدر يطلب تاني.');
+  await loadAdminUsers();
 }
 function toggleAdminDetails(i){
   const el=document.getElementById('adminDetail'+i);
@@ -7682,6 +7748,10 @@ Object.assign(DICT,{
   'البند ده مش موجود في الكتالوج حاليًا.':'This item is no longer in the catalog.',
   'البند ده ملوش رقم يربطه بالكتالوج.':'This order line has no catalog item ID.',
   'الطلبات السابقة':'Previous orders',
+  'تعطيل الحساب':'Disable account',
+  'تفعيل الحساب':'Enable account',
+  'مفعّل':'Enabled',
+  'معطّل':'Disabled',
   'تفاصيل الطلب':'Order details',
   'تعذر فتح الطلب. حدّث قائمة الطلبات وجرب تاني.':'Could not open the order. Refresh the list and try again.',
   'سجّل الدخول لعرض طلباتك السابقة.':'Sign in to see your previous orders.',
