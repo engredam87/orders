@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-room5-open-fix-6 -->
+<!-- app-version:2026-12-28-people-deposit-admin-7 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1514,6 +1514,9 @@ let cellEditCtx=null;
 let registeredCustomers=[];
 let registeredOrderEditorState=null;
 let registeredDeposits={};
+let registeredPeopleDeposits={},registeredPeopleByUid={};
+function normalizeCustomerPeopleList(value){const list=Array.isArray(value)?value:(value&&typeof value==='object'?Object.keys(value).sort((a,b)=>{const na=Number(a),nb=Number(b);return Number.isFinite(na)&&Number.isFinite(nb)?na-nb:a.localeCompare(b,'en');}).map(k=>value[k]):[]);return list.filter(x=>x&&x.name).map(x=>({id:String(x.id||x.name),name:String(x.name),phone:String(x.phone||''),deposit:Math.max(0,Number(x.deposit)||0),updatedAt:Number(x.updatedAt)||0,items:(Array.isArray(x.items)?x.items:Object.values(x.items||{})).filter(i=>i&&i.productId!==undefined&&(Number(i.qty)||0)>0).map(i=>({productId:i.productId,qty:Number(i.qty)}))}));}
+function customerPeopleDepositsTotal(list){return normalizeCustomerPeopleList(list).reduce((sum,x)=>sum+(Number(x.deposit)||0),0);}
 
 /* حذف بنود ريماس لاند 1 بطلب رضا 2026-12-24: مرة واحدة من حساب المدير، من غير مساس بباقي التصنيفات أو الطلبات */
 function removeRemasLand1(){
@@ -1769,7 +1772,7 @@ async function syncRegisteredOrderPricesInCloud(){
 }
 function registeredCustomerSubtotal(customer){return sumPiastres(customer.orders||[],order=>toPiastres(registeredOrderSubtotal(order)))/100;}
 function getGrandSubtotal(){return (sumPiastres(customers,c=>toPiastres(customerSubtotal(c)))+sumPiastres(registeredCustomers,c=>toPiastres(registeredCustomerSubtotal(c))))/100;}
-function getAllDeposits(){return customers.reduce((s,c)=>s+(parseFloat(c.deposit)||0),0)+registeredCustomers.reduce((s,c)=>s+(parseFloat(registeredDeposits[c.uid])||0),0)}
+function getAllDeposits(){return customers.reduce((s,c)=>s+(parseFloat(c.deposit)||0),0)+registeredCustomers.reduce((s,c)=>s+(parseFloat(registeredDeposits[c.uid])||0)+(parseFloat(registeredPeopleDeposits[c.uid])||0),0)}
 function getCustomerTotals(customer,grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
   const sub=customerSubtotal(customer),delivery=getDeliveryAmount();
@@ -1784,8 +1787,8 @@ function getRegisteredTotals(customer,grandSubtotal){
   const sub=registeredCustomerSubtotal(customer),delivery=getDeliveryAmount();
   const deliverySplit=customerDeliverySplit(grandSubtotal>0?delivery*(sub/grandSubtotal):0,sub,delivery);
   const deliveryShare=deliverySplit.share,deliveryShareRaw=deliverySplit.original,deliveryFloored=deliverySplit.floored,deliveryLabel=deliveryShareText(deliverySplit);
-  const total=sub+deliveryShare,deposit=parseFloat(registeredDeposits[customer.uid])||0;
-  let totalQty=0;(customer.orders||[]).forEach(o=>registeredOrderItems(o).forEach(i=>{totalQty+=Number(i.quantity??i.qty)||0}));return{sub,deliveryShare,deliveryShareRaw,deliveryFloored,deliveryLabel,total,deposit,net:total-deposit,totalQty,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
+  const total=sub+deliveryShare,adminDeposit=parseFloat(registeredDeposits[customer.uid])||0,peopleDeposit=parseFloat(registeredPeopleDeposits[customer.uid])||0,deposit=adminDeposit+peopleDeposit;
+  let totalQty=0;(customer.orders||[]).forEach(o=>registeredOrderItems(o).forEach(i=>{totalQty+=Number(i.quantity??i.qty)||0}));return{sub,deliveryShare,deliveryShareRaw,deliveryFloored,deliveryLabel,total,deposit,adminDeposit,peopleDeposit,net:total-deposit,totalQty,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
 }
 
 let registeredCustomersLoaded=false,ownDeliveryShareInfo=null;
@@ -2208,7 +2211,7 @@ function renderCustomersSummary(){
   const count=customers.length+registeredWithOrders.length;
   if(count){html+=`<div style="font-size:13px;color:#555;font-weight:bold;margin-bottom:4px">👥 تفاصيل العملاء (${count})</div><div class="cust-calc-wrap"><table class="cust-calc-table"><thead><tr><th>العميل</th><th>البنود</th><th>التوصيل</th><th>الإجمالي</th><th>المقدم</th><th>الصافي</th></tr></thead><tbody>`;
     customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr onclick="closeCustomersSummary();openCustomerSummary(${c.id})"><td class="name-cell">👤 ${esc(c.name)}</td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell">${moneyText(t.deposit)}</td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
-    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small class="email-ltr" dir="ltr">${esc(c.email)}</small></td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.deposit}" style="width:78px" onchange="saveRegisteredDeposit('${c.uid}',this.value)"></td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
+    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small class="email-ltr" dir="ltr">${esc(c.email)}</small></td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.adminDeposit}" style="width:78px" title="مقدم الإدارة" onchange="saveRegisteredDeposit('${c.uid}',this.value)">${t.peopleDeposit>0?`<br><small>👥 مقدم الأشخاص: ${moneyText(t.peopleDeposit)}<br>الإجمالي: ${moneyText(t.deposit)}</small>`:''}</td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
     html+='</tbody></table></div>';
   }else html+='<p style="text-align:center;color:#999;padding:20px">لا يوجد عملاء</p>';
   document.getElementById('customersSummaryContent').innerHTML=html;
@@ -3387,7 +3390,7 @@ async function loadRegisteredCustomersInManage(){
     lastResetInfo=(stores[user.uid]&&stores[user.uid].lastReset)||null;
     const clearedUids=(lastResetInfo&&lastResetInfo.clearedUids)||{};
     const removedUids=(stores[user.uid]&&stores[user.uid].removedRegisteredUids)||{};
-    registeredDeposits={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;if(v&&typeof v==='object'&&v.deliveryShareInfo&&typeof v.deliveryShareInfo==='object')lastPublishedDeliveryShares[uid]=JSON.stringify({...v.deliveryShareInfo,updatedAt:0});});if(catalogDeliveryInfo)lastCatalogDeliverySig=JSON.stringify({delivery:catalogDeliveryInfo.delivery,grandSubtotal:catalogDeliveryInfo.grandSubtotal,updatedAt:0});
+    registeredDeposits={};registeredPeopleDeposits={};registeredPeopleByUid={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;if(v&&typeof v==='object'&&v.deliveryShareInfo&&typeof v.deliveryShareInfo==='object')lastPublishedDeliveryShares[uid]=JSON.stringify({...v.deliveryShareInfo,updatedAt:0});});Object.keys(stores).forEach(uid=>{const people=normalizeCustomerPeopleList(stores[uid]&&stores[uid].customerPeople);if(people.length){registeredPeopleByUid[uid]=people;registeredPeopleDeposits[uid]=customerPeopleDepositsTotal(people);}});if(catalogDeliveryInfo)lastCatalogDeliverySig=JSON.stringify({delivery:catalogDeliveryInfo.delivery,grandSubtotal:catalogDeliveryInfo.grandSubtotal,updatedAt:0});
     const ids=Array.from(new Set([...Object.keys(profiles),...Object.keys(stores),...Object.keys(allOrders),...Object.keys(clearedUids)])).filter(uid=>uid&&uid!==user.uid);
     registeredCustomers=ids.map(uid=>{const profile=profiles[uid]||{},store=stores[uid]||{},raw=allOrders[uid]||{};
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
@@ -3596,7 +3599,7 @@ async function deleteRegisteredCustomer(){
       if((await marker.once('value')).val()===true)await marker.remove();
     }catch(error){console.warn('removed customer marker failed:',error);failed.push('إزالة العميل من القائمة');}
   }
-  delete registeredDeposits[uid];
+  delete registeredDeposits[uid];delete registeredPeopleDeposits[uid];delete registeredPeopleByUid[uid];
   registeredCustomers=registeredCustomers.filter(x=>String(x.uid)!==String(uid));
   const wasOpen=String(currentRegisteredUid)===String(uid);
   if(wasOpen)currentRegisteredUid=null;
@@ -4166,6 +4169,8 @@ async function collectResetSnapshot(){
   if(!isAdminAccount(user))throw new Error('admin-only');
   if(!cloudDb||!cloudReady)throw new Error('db-not-ready');
   const storeSnap=await cloudDb.ref('mystore/'+cloudUid).once('value');
+  let allStores={};
+  try{const allStoresSnap=await cloudDb.ref('mystore').once('value');allStores=allStoresSnap.val()||{};}catch(err){allStores={};}
   const ordersSnap=await cloudDb.ref('orders').once('value');
   let depositsSnap;
   try{depositsSnap=await cloudDb.ref('deposits').once('value');}
@@ -4202,6 +4207,19 @@ async function collectResetSnapshot(){
     perUid[uid]=perUid[uid]||{orders:0,items:0,deposit:0};
     perUid[uid].deposit=amt;
   });
+  const customerPeopleByUid={};
+  Object.keys(allStores).forEach(function(uid){
+    if(uid===cloudUid)return;
+    const people=normalizeCustomerPeopleList(allStores[uid]&&allStores[uid].customerPeople);
+    if(!people.length)return;
+    customerPeopleByUid[uid]=people;
+    const peopleDeposit=customerPeopleDepositsTotal(people);
+    const peopleItems=people.reduce(function(n,x){return n+(x.items||[]).length;},0);
+    perUid[uid]=perUid[uid]||{orders:0,items:0,deposit:0};
+    perUid[uid].deposit=(perUid[uid].deposit||0)+peopleDeposit;
+    perUid[uid].peopleDeposit=peopleDeposit;
+    perUid[uid].items=(perUid[uid].items||0)+peopleItems;
+  });
   let regOrders=0,regItems=0,regDep=0,regAffected=0;
   Object.keys(perUid).forEach(function(uid){
     const p=perUid[uid];
@@ -4232,11 +4250,12 @@ async function collectResetSnapshot(){
     localCustomers:localCustomers,
     orders:orders,
     deposits:deposits,
+    customerPeopleByUid:customerPeopleByUid,
     users:users,
     store:store,
     counts:counts,
     rows:rows,
-    fingerprint:resetSha256(resetCanon({orders:orders,deposits:deposits,localCustomers:localCustomers})),
+    fingerprint:resetSha256(resetCanon({orders:orders,deposits:deposits,localCustomers:localCustomers,customerPeopleByUid:customerPeopleByUid})),
     collectedAt:Date.now()
   };
 }
@@ -4255,6 +4274,7 @@ function buildResetBackup(snap,backupId){
       localCustomers:snap.localCustomers,
       orders:snap.orders,
       deposits:snap.deposits,
+      customerPeopleByUid:snap.customerPeopleByUid||{},
       users:snap.users,
       products:products,
       cart:cart,
@@ -4295,6 +4315,14 @@ function buildResetPayload(snap,backupId){
   Object.keys(deposits).forEach(function(uid){clearedUids[uid]=true;});
   Object.keys(clearedUids).forEach(function(uid){
     payload['mystore/'+(cloudUid||'unknown')+'/removedRegisteredUids/'+uid]=null;
+  });
+  const resetAt=Date.now();
+  Object.keys(snap.customerPeopleByUid||{}).forEach(function(uid){
+    const clearedPeople=normalizeCustomerPeopleList(snap.customerPeopleByUid[uid]).map(function(x){return {...x,deposit:0,items:[],updatedAt:resetAt};});
+    payload['mystore/'+uid+'/customerPeople']=clearedPeople;
+    payload['mystore/'+uid+'/customerPeopleDepositsTotal']=0;
+    payload['mystore/'+uid+'/customerPeopleUpdatedAt']=resetAt;
+    clearedUids[uid]=true;
   });
   if(snap.localCustomers.length)payload['mystore/'+(cloudUid||'unknown')+'/customers']=cleared;
   /* مبلغ التوصيل بيتصفّر هو كمان مع البنود والمقدمات. القيمة القديمة محفوظة في الأرشيف والنسخة الاحتياطية. */
@@ -4384,6 +4412,7 @@ function buildResetArchive(snap,archiveId){
   const uids={};
   Object.keys(orders).forEach(function(uid){if(orders[uid]&&typeof orders[uid]==='object')uids[uid]=true;});
   Object.keys(deposits).forEach(function(uid){uids[uid]=true;});
+  Object.keys(snap.customerPeopleByUid||{}).forEach(function(uid){uids[uid]=true;});
   let ordersCount=0,itemsCount=0,missingTotals=0;
   let moneyCents=0,paidCents=0,unpaidCents=0,depositCents=0,localItemsCents=0;
   Object.keys(uids).forEach(function(uid){
@@ -4404,7 +4433,10 @@ function buildResetArchive(snap,archiveId){
     });
     list.sort(function(a,b){return (Number(b.order.createdAt)||0)-(Number(a.order.createdAt)||0)||String(b.key).localeCompare(String(a.key));});
     const dep=deposits[uid];
-    const depAmount=Number(dep&&typeof dep==='object'?dep.amount:dep)||0;
+    const adminDepAmount=Number(dep&&typeof dep==='object'?dep.amount:dep)||0;
+    const people=normalizeCustomerPeopleList((snap.customerPeopleByUid||{})[uid]);
+    const peopleDepAmount=customerPeopleDepositsTotal(people);
+    const depAmount=adminDepAmount+peopleDepAmount;
     depositCents+=toPiastres(depAmount);
     const profile=users[uid]||{};
     customers.push({
@@ -4414,6 +4446,9 @@ function buildResetArchive(snap,archiveId){
       phone:String(profile.phone||''),
       email:String(profile.email||''),
       depositAmount:depAmount,
+      adminDepositAmount:adminDepAmount,
+      peopleDepositAmount:peopleDepAmount,
+      people:people,
       depositRaw:resetArchiveCopy(dep),
       orders:list,
       items:[]
@@ -4479,6 +4514,7 @@ function buildResetArchive(snap,archiveId){
     customers:customers,
     raw:{
       deposits:resetArchiveCopy(deposits)||{},
+      customerPeopleByUid:resetArchiveCopy(snap.customerPeopleByUid||{})||{},
       users:resetArchiveCopy(users)||{},
       localCustomers:resetArchiveCopy(snap.localCustomers)||[]
     }
@@ -4570,7 +4606,7 @@ function applyResetLocally(snap,backupId,check){
     copy.items=[];copy.deposit=0;return copy;
   });
   try{localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));}catch(e){}
-  registeredDeposits={};
+  registeredDeposits={};registeredPeopleDeposits={};registeredPeopleByUid={};
   const clearedUids={};
   Object.keys((lastResetInfo&&lastResetInfo.clearedUids)||{}).forEach(function(uid){clearedUids[uid]=true;});
   registeredCustomers=registeredCustomers.map(function(c){
@@ -4912,6 +4948,13 @@ async function runRestore(){
     });
     const deposits=data.deposits||{};
     Object.keys(deposits).forEach(function(uid){payload['deposits/'+uid]=deposits[uid];});
+    const peopleByUid=data.customerPeopleByUid||{};
+    Object.keys(peopleByUid).forEach(function(uid){
+      const people=normalizeCustomerPeopleList(peopleByUid[uid]).map(function(x){return {...x,updatedAt:Date.now()};});
+      payload['mystore/'+uid+'/customerPeople']=people;
+      payload['mystore/'+uid+'/customerPeopleDepositsTotal']=customerPeopleDepositsTotal(people);
+      payload['mystore/'+uid+'/customerPeopleUpdatedAt']=Date.now();
+    });
     const localCustomers=Array.isArray(data.localCustomers)?data.localCustomers:[];
     if(localCustomers.length)payload['mystore/'+(cloudUid||'unknown')+'/customers']=localCustomers;
     /* التصفير بيصفّر التوصيل، فالاستعادة بترجّع قيمة التوصيل اللي كانت في نفس النسخة. */
@@ -5128,7 +5171,8 @@ function renderRegisteredCustomerSummary(){
       <div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
       <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${t.deliveryLabel} ${CURRENCY}</span></div>
       <div class="breakdown-row"><span>الإجمالي</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
-      <div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
+      ${t.peopleDeposit>0?`<div class="breakdown-row deposit"><span>💵 مقدم الإدارة</span><span>-${moneyText(t.adminDeposit)} ${CURRENCY}</span></div><div class="breakdown-row deposit"><span>👥 مقدم الأشخاص</span><span>-${moneyText(t.peopleDeposit)} ${CURRENCY}</span></div>${(registeredPeopleByUid[c.uid]||[]).filter(x=>x.deposit>0).map(x=>`<div class="breakdown-row deposit"><span>• ${esc(x.name)}</span><span>${moneyText(x.deposit)} ${CURRENCY}</span></div>`).join('')}`:''}
+      <div class="breakdown-row deposit"><span>💵 ${t.peopleDeposit>0?'إجمالي المقدم':'المقدم'}</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
       <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}">
         <span>الصافي (${netStatus.label})</span>
         <span style="color:${netStatus.color}">${moneyText(netStatus.abs)} ${CURRENCY}</span>
@@ -5527,21 +5571,56 @@ function toggleCart(){
 }
 
 /* ===== طلبات الأشخاص في حساب العميل: نفس قالب إدارة العملاء عند المدير =====
-   سجل الأشخاص وبنودهم المجهزة محفوظ على جهاز العميل لكل حساب، فملخص
-   الأشخاص يفضل موجود حتى بعد تفريغ السلة. الطلبات المؤكدة من orders/{uid}
-   بتتحسب مع بنود الشخص، وبعد تقديم الطلب البنود المجهزة بتتخصم فمفيش تكرار. */
-let customerPeople=[],customerPeopleOrders=[],customerPeopleUid=null,currentCustomerPersonId=null,customerPeopleRequest=0;
+   سجل الأشخاص وبنودهم المجهزة محفوظ على جهاز العميل لكل حساب وبيتزامن
+   لحسابه في mystore/{uid}/customerPeople، فمقدم كل شخص يوصل للإدارة ويظهر
+   في حساب العميل المسجل، وملخص الأشخاص يفضل موجود حتى بعد تفريغ السلة.
+   الطلبات المؤكدة من orders/{uid} بتتحسب مع بنود الشخص، وبعد تقديم الطلب
+   البنود المجهزة بتتخصم فمفيش تكرار. */
+let customerPeople=[],customerPeopleOrders=[],customerPeopleUid=null,currentCustomerPersonId=null,customerPeopleRequest=0,customerPeopleSyncTimer=null,customerPeopleDeleted={};
 function cpUser(){const u=cloudAuth&&cloudAuth.currentUser;return u&&cloudReady&&u.uid===cloudUid&&!isAdminAccount(u)?u:null;}
 function cpStorageKey(uid){return 'mystore_customer_people_'+uid;}
 function cpNewId(){return 'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
 function cpFindPerson(id){return customerPeople.find(p=>String(p.id)===String(id))||null;}
 function cpFindByName(name){const n=String(name||'').trim();return customerPeople.find(p=>p.name===n)||null;}
-function saveCustomerPeople(){const u=cpUser();if(!u)return;try{localStorage.setItem(cpStorageKey(u.uid),JSON.stringify(customerPeople));}catch(e){}}
+function cpDeletedStorageKey(uid){return 'mystore_customer_people_deleted_'+uid;}
+function saveCustomerPeopleLocal(){const u=cpUser();if(!u)return;try{localStorage.setItem(cpStorageKey(u.uid),JSON.stringify(customerPeople));localStorage.setItem(cpDeletedStorageKey(u.uid),JSON.stringify(customerPeopleDeleted||{}));}catch(e){}}
+function syncCustomerPeopleToCloud(){
+  const u=cpUser();if(!u||!cloudDb)return;
+  clearTimeout(customerPeopleSyncTimer);
+  customerPeopleSyncTimer=setTimeout(()=>{
+    const current=cpUser();if(!current||current.uid!==u.uid)return;
+    const people=normalizeCustomerPeopleList(customerPeople);
+    cloudDb.ref('mystore/'+u.uid).update({customerPeople:people,customerPeopleDeleted:customerPeopleDeleted||{},customerPeopleDepositsTotal:customerPeopleDepositsTotal(people),customerPeopleUpdatedAt:Date.now()}).catch(err=>console.warn('تعذر مزامنة مقدم الأشخاص للإدارة:',err));
+  },250);
+}
+function saveCustomerPeople(){saveCustomerPeopleLocal();syncCustomerPeopleToCloud();}
+function mergeCustomerPeopleFromCloud(cloudPeople,cloudDeleted){
+  const deleted={...(cloudDeleted&&typeof cloudDeleted==='object'?cloudDeleted:{}),...(customerPeopleDeleted||{})};
+  customerPeopleDeleted=deleted;
+  const byKey=new Map();
+  const keyOf=x=>String(x.id||x.name);
+  normalizeCustomerPeopleList(cloudPeople).forEach(x=>byKey.set(keyOf(x),x));
+  normalizeCustomerPeopleList(customerPeople).forEach(local=>{
+    const key=keyOf(local),cloud=byKey.get(key)||[...byKey.values()].find(x=>x.name===local.name);
+    if(!cloud){byKey.set(key,local);return;}
+    const localAt=Number(local.updatedAt)||0,cloudAt=Number(cloud.updatedAt)||0;
+    let chosen;
+    if(localAt>cloudAt)chosen=local;
+    else if(cloudAt>localAt)chosen=cloud;
+    else chosen={...cloud,...local,phone:local.phone||cloud.phone,deposit:Math.max(Number(local.deposit)||0,Number(cloud.deposit)||0),items:(local.items&&local.items.length?local.items:cloud.items)};
+    byKey.set(keyOf(cloud),{...chosen,id:cloud.id});
+  });
+  customerPeople=[...byKey.values()].filter(x=>{
+    const deletedAt=Math.max(Number(deleted[x.id])||0,Number(deleted[x.name])||0);
+    return !deletedAt||deletedAt<(Number(x.updatedAt)||0);
+  });
+  saveCustomerPeopleLocal();
+}
 function loadCustomerPeopleRegistry(){
   const u=cpUser();if(!u)return false;
   if(customerPeopleUid===u.uid)return true;
-  customerPeopleUid=u.uid;customerPeopleOrders=[];currentCustomerPersonId=null;
-  try{const raw=JSON.parse(localStorage.getItem(cpStorageKey(u.uid))||'[]');customerPeople=(Array.isArray(raw)?raw:[]).filter(p=>p&&p.name).map(p=>({id:String(p.id||cpNewId()),name:String(p.name),phone:String(p.phone||''),deposit:Number(p.deposit)||0,items:(Array.isArray(p.items)?p.items:[]).filter(i=>i&&i.productId!==undefined&&(Number(i.qty)||0)>0).map(i=>({productId:i.productId,qty:Number(i.qty)}))}));}catch(e){customerPeople=[];}
+  customerPeopleUid=u.uid;customerPeopleOrders=[];currentCustomerPersonId=null;try{customerPeopleDeleted=JSON.parse(localStorage.getItem(cpDeletedStorageKey(u.uid))||'{}')||{};}catch(e){customerPeopleDeleted={};}
+  try{customerPeople=normalizeCustomerPeopleList(JSON.parse(localStorage.getItem(cpStorageKey(u.uid))||'[]'));}catch(e){customerPeople=[];}
   /* ترحيل مسودة «طلبات أكثر من شخص» القديمة مرة واحدة لسجل الأشخاص */
   try{
     restorePeopleOrderDraft();
@@ -5555,7 +5634,7 @@ function loadCustomerPeopleRegistry(){
 function cpEnsurePerson(name){
   const n=String(name||'').trim();if(!n||n==='طلب عام')return null;
   let person=cpFindByName(n);
-  if(!person){person={id:cpNewId(),name:n,phone:'',deposit:0,items:[]};customerPeople.push(person);saveCustomerPeople();}
+  if(!person){person={id:cpNewId(),name:n,phone:'',deposit:0,items:[],updatedAt:Date.now()};customerPeople.push(person);if(customerPeopleDeleted)delete customerPeopleDeleted[n];saveCustomerPeople();}
   return person;
 }
 async function loadCustomerPeopleData(){
@@ -5563,13 +5642,15 @@ async function loadCustomerPeopleData(){
   loadCustomerPeopleRegistry();
   const req=++customerPeopleRequest;
   try{
-    const [snap,deliverySnap]=await Promise.all([cloudDb.ref('orders/'+u.uid).once('value'),cloudDb.ref('deposits/'+u.uid).once('value').catch(()=>null)]);
+    const [snap,deliverySnap,peopleSnap]=await Promise.all([cloudDb.ref('orders/'+u.uid).once('value'),cloudDb.ref('deposits/'+u.uid).once('value').catch(()=>null),cloudDb.ref('mystore/'+u.uid).once('value').catch(()=>null)]);
     if(req!==customerPeopleRequest||!cpUser()||cpUser().uid!==u.uid)return;
     if(deliverySnap)ownDeliveryShareInfo=(deliverySnap.val()||{}).deliveryShareInfo||null;
+    const cloudStore=peopleSnap?(peopleSnap.val()||{}):{};mergeCustomerPeopleFromCloud(cloudStore.customerPeople,cloudStore.customerPeopleDeleted);
     const raw=snap.val()||{};
     customerPeopleOrders=Object.keys(raw).map(id=>({...raw[id],orderId:raw[id]?.orderId||id})).filter(o=>o&&typeof o==='object').sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
     customerPeopleOrders.forEach(o=>{const inf=o.deliveryShareInfo;if(inf&&typeof inf==='object'&&(Number(inf.updatedAt)||0)>=(Number(ownDeliveryShareInfo&&ownDeliveryShareInfo.updatedAt)||0))ownDeliveryShareInfo=inf;registeredOrderItems(o).forEach(it=>cpEnsurePerson(it.personName));});
     (cart||[]).forEach(i=>cpEnsurePerson(i.personName));
+    saveCustomerPeople();
     renderCustomerPeopleViews();
   }catch(e){console.warn('loadCustomerPeopleData failed:',e);}
 }
@@ -5715,11 +5796,11 @@ function saveCustomerPerson(){
   if(editId){
     const person=cpFindPerson(editId);if(!person)return;
     const oldName=person.name;
-    person.name=name;person.phone=phone;person.deposit=deposit;
+    person.name=name;person.phone=phone;person.deposit=deposit;person.updatedAt=Date.now();
     if(oldName!==name)(cart||[]).forEach(i=>{if(i.personName===oldName)i.personName=name;});
     saveCart();updateCart();
   }else{
-    customerPeople.push({id:cpNewId(),name,phone,deposit,items:[]});
+    customerPeople.push({id:cpNewId(),name,phone,deposit,items:[],updatedAt:Date.now()});if(customerPeopleDeleted)delete customerPeopleDeleted[name];
   }
   saveCustomerPeople();closeCustomerPersonModal();renderCustomerPeopleViews();toast('✅ تم الحفظ');
 }
@@ -5727,7 +5808,7 @@ function deleteCustomerPerson(id){
   loadCustomerPeopleRegistry();
   const person=cpFindPerson(id);if(!person)return;
   if(!confirm(`حذف "${person.name}" وحسابه؟`))return;
-  customerPeople=customerPeople.filter(p=>String(p.id)!==String(id));
+  customerPeople=customerPeople.filter(p=>String(p.id)!==String(id));customerPeopleDeleted=customerPeopleDeleted||{};customerPeopleDeleted[person.id]=Date.now();customerPeopleDeleted[person.name]=Date.now();
   saveCustomerPeople();
   if(String(currentCustomerPersonId)===String(id)){currentCustomerPersonId=null;openCustomerPeoplePage();}
   else renderCustomerPeopleViews();
@@ -5823,30 +5904,30 @@ function addCustomerPersonItem(){
   const line=(person.items||[]).find(i=>String(i.productId)===String(p.id));
   if(line){const next=addQty(line.qty,qty);if(next===null)return toast(invalidQuantityMessage,true);line.qty=next;}
   else person.items.push({productId:p.id,qty});
-  saveCustomerPeople();closeAddProductToCustomerPerson();renderCustomerPeopleViews();
+  person.updatedAt=Date.now();saveCustomerPeople();closeAddProductToCustomerPerson();renderCustomerPeopleViews();
   toast('✅ تمت إضافة '+p.name+' إلى حساب '+person.name);
 }
 function changeCustomerPersonItemQty(productId,delta){
   const person=cpFindPerson(currentCustomerPersonId);if(!person)return;
   const line=(person.items||[]).find(i=>String(i.productId)===String(productId));if(!line)return;
-  line.qty=stepQty(line.qty,delta);saveCustomerPeople();renderCustomerPeopleViews();
+  line.qty=stepQty(line.qty,delta);person.updatedAt=Date.now();saveCustomerPeople();renderCustomerPeopleViews();
 }
 function editCustomerPersonItemQty(productId){
   const person=cpFindPerson(currentCustomerPersonId);if(!person)return;
   const line=(person.items||[]).find(i=>String(i.productId)===String(productId));if(!line)return;
   const value=prompt('أدخل الكمية',formatQty(line.qty));if(value===null)return;
   const qty=parseQuantity(value);if(qty===null)return toast(invalidQuantityMessage,true);
-  line.qty=qty;saveCustomerPeople();renderCustomerPeopleViews();
+  line.qty=qty;person.updatedAt=Date.now();saveCustomerPeople();renderCustomerPeopleViews();
 }
 function deleteCustomerPersonItem(productId){
   const person=cpFindPerson(currentCustomerPersonId);if(!person)return;
-  person.items=(person.items||[]).filter(i=>String(i.productId)!==String(productId));
+  person.items=(person.items||[]).filter(i=>String(i.productId)!==String(productId));person.updatedAt=Date.now();
   saveCustomerPeople();renderCustomerPeopleViews();
 }
 function resetCustomerPersonAccount(){
   const person=cpFindPerson(currentCustomerPersonId);if(!person)return;
   if(!confirm(`تصفير حساب "${person.name}"؟\nهيتمسح بنوده المجهزة ويتصفّر مقدمه. الطلبات المؤكدة هتفضل زي ما هي.`))return;
-  person.items=[];person.deposit=0;saveCustomerPeople();renderCustomerPeopleViews();toast('🔄 تم تصفير حساب '+person.name);
+  person.items=[];person.deposit=0;person.updatedAt=Date.now();saveCustomerPeople();renderCustomerPeopleViews();toast('🔄 تم تصفير حساب '+person.name);
 }
 function addCustomerPeopleToCart(personId){
   if(!cpUser())return toast('سجّل الدخول أولاً',true);
@@ -5921,20 +6002,21 @@ function stopCustomerLiveSync(){
   customerLiveSyncRefs.forEach(r=>{try{r.off('value');}catch(e){}});
   customerLiveSyncRefs=[];customerLiveSyncUid=null;ownDeliveryShareInfo=null;
   if(adminOrdersLiveRef){try{adminOrdersLiveRef.off('value');}catch(e){}adminOrdersLiveRef=null;}
+  (adminLiveRefs||[]).forEach(r=>{try{r.off('value');}catch(e){}});adminLiveRefs=[];
   clearTimeout(adminOrdersLiveTimer);
 }
-let adminOrdersLiveRef=null,adminOrdersLiveTimer=null;
+let adminOrdersLiveRef=null,adminOrdersLiveTimer=null,adminLiveRefs=[];
 /* المدير يسمع تغييرات الطلبات فيعيد تحميل العملاء ونشر حصص التوصيل لحظيًا،
    فلا يحتاج فتح صفحة العملاء يدويًا بعد كل طلب أو تعديل. */
 function startAdminOrdersLiveSync(user){
   if(!user||!cloudDb||!isAdminAccount(user))return;
-  if(adminOrdersLiveRef){try{adminOrdersLiveRef.off('value');}catch(e){}}
+  if(adminOrdersLiveRef){try{adminOrdersLiveRef.off('value');}catch(e){}}(adminLiveRefs||[]).forEach(r=>{try{r.off('value');}catch(e){}});adminLiveRefs=[];
   adminOrdersLiveRef=cloudDb.ref('orders');
-  adminOrdersLiveRef.on('value',()=>{
-    if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
-    clearTimeout(adminOrdersLiveTimer);
-    adminOrdersLiveTimer=setTimeout(()=>{loadRegisteredCustomersInManage();},1200);
-  },err=>console.warn('تعذر متابعة طلبات العملاء لحظيًا عند المدير:',err));
+  const refresh=()=>{if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;clearTimeout(adminOrdersLiveTimer);adminOrdersLiveTimer=setTimeout(()=>{loadRegisteredCustomersInManage();},1200);};
+  adminOrdersLiveRef.on('value',refresh,err=>console.warn('تعذر متابعة طلبات العملاء لحظيًا عند المدير:',err));
+  /* مقدم الأشخاص بيتزامن في mystore/{uid} ومقدم الإدارة في deposits،
+     فالمدير يسمع الاتنين ويحدّث حساب العميل لحظيًا. */
+  ['mystore','deposits'].forEach(path=>{const ref=cloudDb.ref(path);ref.on('value',refresh,err=>console.warn('تعذر متابعة '+path+' لحظيًا عند المدير:',err));adminLiveRefs.push(ref);});
 }
 function refreshCustomerOrderViews(){
   const page=currentPageId();
@@ -6869,6 +6951,7 @@ async function loadCloudForUser(user){
     try{lastCloudSaveSig=JSON.stringify({uid:user.uid,cart,customers,delivery:getDeliveryAmount(),catalog:isAdmin?JSON.stringify(products||[])+JSON.stringify({...catalogDeliveryInfo,updatedAt:0}):null});}catch(e){}
     updateOfflinePill();
     startCustomerLiveSync(user);
+    if(!isAdmin){loadCustomerPeopleRegistry();loadCustomerPeopleData();}
     applyBlockedState();
     applyMaintenanceState();
     if(isAdmin){removeRemasLand1();seedRemasLand2();seedRouhElsham();seedPizzaAlesraa1();loadRegisteredCustomersInManage();startAdminOrdersLiveSync(user);}
