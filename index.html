@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-summary-deposit-total-9 -->
+<!-- app-version:2026-12-28-previous-reset-10 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1234,7 +1234,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="rc-summary" id="resetReviewSummary"></div>
     <div class="reset-counts" id="resetReviewCounts"></div>
     <div id="resetReviewList"></div>
-    <div class="rc-danger-box">اللي هيتم مسحه نهائي: البنود وطلبات العملاء والمقدمات. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.<br>🚚 <b>مبلغ التوصيل هيتصفّر هو كمان</b>، وقيمته وقت التصفير بتتحفظ في أرشيف الطلبات السابقة.</div>
+    <div class="rc-danger-box">اللي هيتصفّر نهائي: البنود والمقدمات، وطلبات العملاء هتتنقل لطلباتهم السابقة. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.<br>🚚 <b>مبلغ التوصيل هيتصفّر هو كمان</b>، وقيمته وقت التصفير بتتحفظ في أرشيف الطلبات السابقة.</div>
     <div id="resetReviewMessage" style="font-size:12px;margin:8px 0;min-height:16px"></div>
     <div class="modal-btns">
       <button type="button" class="cancel-btn" onclick="closeResetModals()">إلغاء</button>
@@ -1462,7 +1462,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-28-summary-deposit-total-9';
+const APP_VERSION='2026-12-28-previous-reset-10';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1517,6 +1517,24 @@ let registeredDeposits={};
 let registeredPeopleDeposits={},registeredPeopleByUid={};
 function normalizeCustomerPeopleList(value){const list=Array.isArray(value)?value:(value&&typeof value==='object'?Object.keys(value).sort((a,b)=>{const na=Number(a),nb=Number(b);return Number.isFinite(na)&&Number.isFinite(nb)?na-nb:a.localeCompare(b,'en');}).map(k=>value[k]):[]);return list.filter(x=>x&&x.name).map(x=>({id:String(x.id||x.name),name:String(x.name),phone:String(x.phone||''),deposit:Math.max(0,Number(x.deposit)||0),updatedAt:Number(x.updatedAt)||0,items:(Array.isArray(x.items)?x.items:Object.values(x.items||{})).filter(i=>i&&i.productId!==undefined&&(Number(i.qty)||0)>0).map(i=>({productId:i.productId,qty:Number(i.qty)}))}));}
 function customerPeopleDepositsTotal(list){return normalizeCustomerPeopleList(list).reduce((sum,x)=>sum+(Number(x.deposit)||0),0);}
+/* الطلبات السابقة عند العميل = الطلبات اللي الإدارة صفّرتها بس.
+   الطلبات الحالية بتفضل في orders/{uid} وبتظهر في «طلبات الأشخاص»،
+   ولما الإدارة تصفّر بتتنقل نسختها لـ mystore/{uid}/previousOrders
+   (مساحة العميل نفسه اللي بيقراها، والإدارة بتكتب فيها أصلًا). */
+function previousOrdersPath(uid){return 'mystore/'+uid+'/previousOrders';}
+function asPreviousOrder(order,resetAt,archiveId){
+  let copy=null;
+  try{copy=JSON.parse(JSON.stringify(order||{}));}catch(e){copy={...(order||{})};}
+  copy.previousOrder=true;
+  copy.resetAt=Number(resetAt)||Date.now();
+  if(archiveId)copy.resetArchiveId=String(archiveId);
+  return copy;
+}
+function previousOrderEntries(node){
+  const entries=Object.entries(node||{}).filter(([,order])=>order&&typeof order==='object');
+  entries.sort((a,b)=>((Number(b[1].resetAt)||0)-(Number(a[1].resetAt)||0))||((Number(b[1].createdAt)||0)-(Number(a[1].createdAt)||0))||b[0].localeCompare(a[0]));
+  return entries;
+}
 
 /* حذف بنود ريماس لاند 1 بطلب رضا 2026-12-24: مرة واحدة من حساب المدير، من غير مساس بباقي التصنيفات أو الطلبات */
 function removeRemasLand1(){
@@ -3399,6 +3417,7 @@ async function loadRegisteredCustomersInManage(){
       return{uid,name:(useOv&&ov.name)||profile.name||profile.displayName||store.name||latest.customerName||'اسم غير مسجل',email:profile.email||store.email||latest.customerEmail||'البريد غير متاح',phone:(useOv&&ov.phone)||profile.phone||store.phone||latest.customerPhone||'',orders,cleared:!!clearedUids[uid]};
     }).filter(c=>c.orders.length>0||c.cleared||!removedUids[c.uid]).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
     registeredCustomersLoaded=true;
+    syncResetArchivesToCustomerPreviousOrders();
     renderCustomers();
     if(customerSummaryOpen())renderCustomerSummary();
     renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
@@ -3589,6 +3608,8 @@ async function deleteRegisteredCustomer(){
   const failed=[];
   try{await cloudDb.ref('deposits/'+uid).remove();}
   catch(error){console.warn('deposits removal failed:',error);failed.push('المقدم');}
+  try{await cloudDb.ref(previousOrdersPath(uid)).remove();}
+  catch(error){console.warn('previous orders removal failed:',error);failed.push('الطلبات السابقة');}
   // Registered customers with no orders stay visible so the admin can add a
   // first order, so deletion needs its own removed marker in the admin area.
   // Also drop any reset placeholder marker. Only after both deletions succeed.
@@ -3905,7 +3926,7 @@ async function confirmAddProductToCustomer(){
   if(!lines.length)return toast('اختر منتجاً من القائمة أولاً',true);
   if(currentRegisteredUid){
     /* كل البنود المجهزة تتحفظ في طلب واحد orders/{uid}/{orderKey}،
-       فيظهر كطلب واحد في حساب العميل وطلباته السابقة وملخصه. */
+       فيظهر كطلب واحد في حساب العميل وطلبات الأشخاص وملخصه. */
     if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb||!cloudReady)return toast('إضافة البنود متاحة للمدير فقط',true);
     const rc=(registeredCustomers||[]).find(c=>String(c.uid)===String(currentRegisteredUid));
     if(!rc)return toast('العميل غير موجود',true);
@@ -3930,7 +3951,7 @@ async function confirmAddProductToCustomer(){
       renderCustomers();renderCustomerSummary();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
       publishDeliverySummary();
       loadRegisteredCustomersInManage();
-      toast('✅ أضيف الطلب للحساب وهيظهر عند العميل في طلباته السابقة');
+      toast('✅ أضيف الطلب للحساب وهيظهر عند العميل في طلبات الأشخاص');
     }catch(e){console.error(e);toast('تعذر الحفظ. تحقق من صلاحية المدير للكتابة في orders.',true);}
     return;
   }
@@ -4291,11 +4312,17 @@ function buildResetBackup(snap,backupId){
 
 function buildResetPayload(snap,backupId){
   const payload={};
+  const resetAt=Date.now();
   const orders=snap.orders||{};
   Object.keys(orders).forEach(function(uid){
     const node=orders[uid];
     if(!node||typeof node!=='object')return;
-    Object.keys(node).forEach(function(key){payload['orders/'+uid+'/'+key]=null;});
+    Object.keys(node).forEach(function(key){
+      /* الطلب المتصفّر ما بيتمسحش من عند العميل: بيتنقل لطلباته السابقة،
+         وبيتشال من الطلبات الحالية (طلبات الأشخاص) في نفس العملية. */
+      payload[previousOrdersPath(uid)+'/'+key]=asPreviousOrder(node[key],resetAt,backupId);
+      payload['orders/'+uid+'/'+key]=null;
+    });
   });
   const deposits=snap.deposits||{};
   Object.keys(deposits).forEach(function(uid){payload['deposits/'+uid]=null;});
@@ -4316,7 +4343,6 @@ function buildResetPayload(snap,backupId){
   Object.keys(clearedUids).forEach(function(uid){
     payload['mystore/'+(cloudUid||'unknown')+'/removedRegisteredUids/'+uid]=null;
   });
-  const resetAt=Date.now();
   Object.keys(snap.customerPeopleByUid||{}).forEach(function(uid){
     const clearedPeople=normalizeCustomerPeopleList(snap.customerPeopleByUid[uid]).map(function(x){return {...x,deposit:0,items:[],updatedAt:resetAt};});
     payload['mystore/'+uid+'/customerPeople']=clearedPeople;
@@ -4328,7 +4354,7 @@ function buildResetPayload(snap,backupId){
   /* مبلغ التوصيل بيتصفّر هو كمان مع البنود والمقدمات. القيمة القديمة محفوظة في الأرشيف والنسخة الاحتياطية. */
   payload['mystore/'+(cloudUid||'unknown')+'/delivery']=0;
   payload['mystore/'+(cloudUid||'unknown')+'/lastReset']={
-    at:Date.now(),
+    at:resetAt,
     by:cloudUid||null,
     backupId:backupId,
     counts:snap.counts,
@@ -4802,7 +4828,7 @@ function showResetDone(snap,saved,check,archive){
   const sum=document.getElementById('resetDoneSummary');
   if(sum){
     sum.innerHTML='<div><span>بنود اتمسحت:</span> <b>'+c.itemsTotal+'</b></div>'+
-      '<div><span>طلبات اتمسحت:</span> <b>'+resetOrdersDisplayCount(c)+'</b></div>'+
+      '<div><span>طلبات اتنقلت للسابقة:</span> <b>'+resetOrdersDisplayCount(c)+'</b></div>'+
       '<div><span>عملاء اتأثروا:</span> <b>'+c.customersAffected+'</b></div>'+
       '<div><span>مقدم اتصفّر:</span> <b>'+moneyText(c.depositTotal)+' '+CURRENCY+'</b></div>'+
       '<div><span>مبلغ التوصيل اتصفّر (محفوظ في الأرشيف):</span> <b>'+moneyText(resetNumOr0(lastResetInfo&&lastResetInfo.delivery))+' '+CURRENCY+'</b></div>'+
@@ -4944,7 +4970,11 @@ async function runRestore(){
     Object.keys(orders).forEach(function(uid){
       const node=orders[uid];
       if(!node||typeof node!=='object')return;
-      Object.keys(node).forEach(function(key){payload['orders/'+uid+'/'+key]=node[key];});
+      Object.keys(node).forEach(function(key){
+        payload['orders/'+uid+'/'+key]=node[key];
+        /* الطلب المستعاد بقى حاليًا تاني، فنسخته في الطلبات السابقة تتشال. */
+        payload[previousOrdersPath(uid)+'/'+key]=null;
+      });
     });
     const deposits=data.deposits||{};
     Object.keys(deposits).forEach(function(uid){payload['deposits/'+uid]=deposits[uid];});
@@ -6063,12 +6093,6 @@ function startAdminOrdersLiveSync(user){
 }
 function refreshCustomerOrderViews(){
   const page=currentPageId();
-  if(page==='previousOrdersPage')renderPreviousOrdersList();
-  if(page==='previousOrderDetailPage'){
-    const key=history.state&&history.state.orderKey;
-    if(key&&previousOrdersByKey.has(key))renderPreviousOrderDetail(key);
-    else if(key)openCustomerPreviousOrders();
-  }
   if(['customerPeoplePage','customerPersonPage'].includes(currentPageId())||document.getElementById('customerPeopleSummaryModal')?.classList.contains('active')||document.getElementById('customerPeopleAggregatedModal')?.classList.contains('active'))loadCustomerPeopleData();
 }
 function startCustomerLiveSync(user){
@@ -6078,12 +6102,23 @@ function startCustomerLiveSync(user){
   const ordersRef=cloudDb.ref('orders/'+user.uid);
   ordersRef.on('value',snap=>{
     if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
-    const entries=Object.entries(snap.val()||{}).filter(([,order])=>order&&typeof order==='object');
-    entries.sort((a,b)=>(Number(b[1].createdAt)||0)-(Number(a[1].createdAt)||0)||b[0].localeCompare(a[0]));
-    previousOrdersByKey=new Map(entries);previousOrdersOwner=user.uid;
+    /* الطلبات الحالية بتظهر في «طلبات الأشخاص» بس، مش في السابقة. */
     refreshCustomerOrderViews();
   },err=>console.warn('تعذر متابعة طلبات العميل لحظيًا:',err));
   customerLiveSyncRefs.push(ordersRef);
+  const previousRef=cloudDb.ref(previousOrdersPath(user.uid));
+  previousRef.on('value',snap=>{
+    if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
+    previousOrdersByKey=new Map(previousOrderEntries(snap.val()));
+    previousOrdersOwner=user.uid;
+    if(currentPageId()==='previousOrdersPage')renderPreviousOrdersList();
+    if(currentPageId()==='previousOrderDetailPage'){
+      const key=history.state&&history.state.orderKey;
+      if(key&&previousOrdersByKey.has(key))renderPreviousOrderDetail(key);
+      else if(key)openCustomerPreviousOrders();
+    }
+  },err=>console.warn('تعذر متابعة الطلبات السابقة لحظيًا:',err));
+  customerLiveSyncRefs.push(previousRef);
   const catalogRef=cloudDb.ref('catalog/products');
   catalogRef.on('value',snap=>{
     if(customerLiveSyncUid!==user.uid||!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
@@ -6125,9 +6160,9 @@ function backToPreviousOrders(){
 function renderPreviousOrdersList(highlightKey){
   const host=document.getElementById('previousOrdersList');if(!host)return;
   const entries=Array.from(previousOrdersByKey.entries());
-  if(!entries.length){host.innerHTML='<p class="empty">لسه ما فيش طلبات سابقة.</p>';return;}
+  if(!entries.length){host.innerHTML='<p class="empty">لسه ما فيش طلبات سابقة. الطلبات الحالية بتظهر في طلبات الأشخاص، وبعد تصفيرها من الإدارة هتظهر هنا.</p>';return;}
   host.innerHTML=entries.map(([key,order])=>`<button type="button" class="previous-order-row${key===highlightKey?' recent-order':''}" data-saved-order-key="${esc(key)}" onclick="openPreviousOrderDetail(this.dataset.savedOrderKey)">
-      <span><span class="previous-order-id">طلب رقم: <bdi>${esc(order.orderId||key)}</bdi></span><span class="previous-order-date">${siteDateHtml(order.createdAt)}</span></span>
+      <span><span class="previous-order-id">طلب رقم: <bdi>${esc(order.orderId||key)}</bdi></span><span class="previous-order-date">${siteDateHtml(order.createdAt)}</span><span class="previous-order-date">تم تصفيره من الإدارة${order.resetAt?' • '+siteDateHtml(order.resetAt):''}</span></span>
       <strong class="previous-order-total">${savedOrderMoney(order.total)}</strong><span class="previous-order-arrow" aria-hidden="true">‹</span></button>`).join('');
   if(highlightKey&&currentPageId()==='previousOrdersPage'){
     const row=Array.from(host.querySelectorAll('[data-saved-order-key]')).find(el=>el.dataset.savedOrderKey===highlightKey);
@@ -6145,10 +6180,9 @@ async function openCustomerPreviousOrders(highlightKey){
   const request=++previousOrdersRequest;
   host.innerHTML='<p class="empty">جارٍ تحميل الطلبات السابقة...</p>';
   try{
-    const snap=await cloudDb.ref('orders/'+user.uid).once('value');
+    const snap=await cloudDb.ref(previousOrdersPath(user.uid)).once('value');
     if(previousOrdersUser()?.uid!==user.uid||request!==previousOrdersRequest)return;
-    const entries=Object.entries(snap.val()||{}).filter(([,order])=>order&&typeof order==='object');
-    entries.sort((a,b)=>(Number(b[1].createdAt)||0)-(Number(a[1].createdAt)||0)||b[0].localeCompare(a[0]));
+    const entries=previousOrderEntries(snap.val());
     previousOrdersByKey=new Map(entries);previousOrdersOwner=user.uid;
     renderPreviousOrdersList(highlightKey);
   }catch(e){
@@ -6180,6 +6214,7 @@ function renderPreviousOrderDetail(key){
   document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
     <h3 id="previousOrderHeading">طلب رقم: <bdi>${esc(order.orderId||key)}</bdi></h3>
     <p class="previous-order-date">${siteDateHtml(order.createdAt)}</p>
+    <p class="previous-order-date">تم تصفيره من الإدارة${order.resetAt?' • '+siteDateHtml(order.resetAt):''}</p>
     ${lines||'<p class="empty">لا توجد بنود في الطلب.</p>'}
     <div class="breakdown-row"><b>الإجمالي</b><strong>${savedOrderMoney(order.total)}</strong></div>
     ${paid?`<div class="breakdown-row"><span>حالة الدفع:</span><strong>${paid}</strong></div>`:''}</section>`;
@@ -6192,6 +6227,45 @@ function openPreviousOrderDetail(key){
   if(fromList)replacePreviousOrdersHistory({orderListScroll:window.scrollY});
   showPage('previousOrderDetailPage');
   replacePreviousOrdersHistory({page:'previousOrderDetailPage',historyOwner:user.uid,orderKey:key,fromPreviousOrdersList:fromList});
+}
+
+/* تصفيرات حصلت قبل ما الطلبات السابقة تبقى عند العميل: أول فتح بحساب
+   المدير بينقل طلبات كل أرشيف تصفير مطبق لطلبات العميل السابقة مرة واحدة،
+   من غير ما يلمس أي طلب حالي (المستعاد أو الجديد) بنفس الرقم. */
+let previousOrdersBackfillRunning=false,previousOrdersBackfillDoneFor=null;
+async function syncResetArchivesToCustomerPreviousOrders(){
+  const admin=resetArchiveAdmin();
+  if(!admin||previousOrdersBackfillRunning||previousOrdersBackfillDoneFor===admin.uid)return;
+  previousOrdersBackfillRunning=true;
+  try{
+    const metaSnap=await cloudDb.ref('mystore/'+admin.uid+'/resetArchives').once('value');
+    const pending=resetArchiveMetaList(metaSnap.val()).filter(meta=>!meta.customerPreviousSyncedAt);
+    if(!pending.length){previousOrdersBackfillDoneFor=admin.uid;return;}
+    const currentSnap=await cloudDb.ref('orders').once('value');
+    const currentOrders=currentSnap.val()||{};
+    for(const meta of pending){
+      if(resetArchiveAdmin()?.uid!==admin.uid)return;
+      const cache=await loadResetArchiveDocument(meta.archiveId);
+      const doc=(cache&&cache.doc)||{};
+      const payload={};
+      (Array.isArray(doc.customers)?doc.customers:[]).forEach(customer=>{
+        if(!customer||customer.kind!=='registered'||!customer.uid)return;
+        const uid=String(customer.uid);
+        (Array.isArray(customer.orders)?customer.orders:[]).forEach(entry=>{
+          if(!entry||!entry.key||!entry.order||typeof entry.order!=='object')return;
+          if(currentOrders[uid]&&currentOrders[uid][entry.key])return;
+          payload[previousOrdersPath(uid)+'/'+entry.key]=asPreviousOrder(entry.order,meta.createdAt||doc.createdAt,meta.archiveId);
+        });
+      });
+      payload[resetArchiveBase(meta.archiveId)+'/meta/customerPreviousSyncedAt']=Date.now();
+      await cloudDb.ref().update(payload);
+    }
+    previousOrdersBackfillDoneFor=admin.uid;
+  }catch(e){
+    console.warn('تعذر نقل أرشيف التصفير لطلبات العملاء السابقة:',e);
+  }finally{
+    previousOrdersBackfillRunning=false;
+  }
 }
 
 /* ===== الطلبات السابقة في حساب المدير: أرشيف التصفير ===== */
@@ -7168,7 +7242,7 @@ function applyBlockedState(){
   btn.style.opacity=accountBlocked?'0.6':'';
 }
 try{applySiteDarkMode(localStorage.getItem('store-site-dark-mode')==='1')}catch(e){applySiteDarkMode(false)}
-function showOrderSuccess(orderId,quantity,total){const old=document.getElementById('orderSuccessModal');if(old)old.remove();const box=document.createElement('div');box.id='orderSuccessModal';box.className='modal-overlay active';box.innerHTML=`<div class="modal" style="max-width:380px;text-align:center"><div style="font-size:44px;margin-bottom:6px">✅</div><h2 style="margin-bottom:12px">تم تسجيل طلبك</h2><div style="text-align:right;font-size:14px;line-height:2;background:#f7f9fc;border-radius:10px;padding:12px;margin-bottom:14px"><div>رقم الطلب: <b>${esc(orderId)}</b></div><div>عدد الوحدات: <b>${formatQty(quantity)}</b></div><div>الإجمالي: <b style="color:#27ae60">${moneyText(Number(total))} ${CURRENCY}</b></div><div>حالة الدفع: <b>غير مدفوع</b></div></div><button type="button" class="btn-primary" style="margin:0" data-saved-order-key="${esc(orderId)}" onclick="const key=this.dataset.savedOrderKey;document.getElementById('orderSuccessModal').remove();openCustomerPreviousOrders(key)">الطلبات السابقة</button><button type="button" class="btn-secondary" onclick="document.getElementById('orderSuccessModal').remove()">تم</button></div>`;document.body.appendChild(box);}
+function showOrderSuccess(orderId,quantity,total){const old=document.getElementById('orderSuccessModal');if(old)old.remove();const box=document.createElement('div');box.id='orderSuccessModal';box.className='modal-overlay active';box.innerHTML=`<div class="modal" style="max-width:380px;text-align:center"><div style="font-size:44px;margin-bottom:6px">✅</div><h2 style="margin-bottom:12px">تم تسجيل طلبك</h2><div style="text-align:right;font-size:14px;line-height:2;background:#f7f9fc;border-radius:10px;padding:12px;margin-bottom:14px"><div>رقم الطلب: <b>${esc(orderId)}</b></div><div>عدد الوحدات: <b>${formatQty(quantity)}</b></div><div>الإجمالي: <b style="color:#27ae60">${moneyText(Number(total))} ${CURRENCY}</b></div><div>حالة الدفع: <b>غير مدفوع</b></div></div><button type="button" class="btn-primary" style="margin:0" data-saved-order-key="${esc(orderId)}" onclick="document.getElementById('orderSuccessModal').remove();openCustomerPeoplePage()">طلبات الأشخاص</button><button type="button" class="btn-secondary" onclick="document.getElementById('orderSuccessModal').remove()">تم</button></div>`;document.body.appendChild(box);}
 
 </script>
 <script id="siteLangLayer">
@@ -7192,6 +7266,10 @@ Object.assign(DICT,{
   'سجّل الدخول لعرض طلباتك السابقة.':'Sign in to see your previous orders.',
   'جارٍ تحميل الطلبات السابقة...':'Loading your previous orders…',
   'لسه ما فيش طلبات سابقة.':'No previous orders yet.',
+  'لسه ما فيش طلبات سابقة. الطلبات الحالية بتظهر في طلبات الأشخاص، وبعد تصفيرها من الإدارة هتظهر هنا.':'No previous orders yet. Current orders appear in People orders, and after the admin resets them they will appear here.',
+  'تم تصفيره من الإدارة':'Reset by the admin',
+  '✅ أضيف الطلب للحساب وهيظهر عند العميل في طلبات الأشخاص':'Order added; it will appear in the customer’s People orders',
+  'طلبات اتنقلت للسابقة':'Orders moved to previous',
   'تعذر تحميل الطلبات السابقة. راجع الاتصال وجرب تاني.':'Could not load your previous orders. Check your connection and try again.',
   'حذف بيانات عميل':'Delete customer records',
   'سيتم حذف كل الطلبات والمقدم من قاعدة البيانات، وإزالة العميل من قائمة إدارة العملاء.':'All orders and the deposit will be deleted from the database, and the customer will be removed from Manage Customers.',
