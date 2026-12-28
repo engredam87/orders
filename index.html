@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-people-dedup-8 -->
+<!-- app-version:2026-12-28-summary-deposit-total-9 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1462,7 +1462,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-28-people-dedup-8';
+const APP_VERSION='2026-12-28-summary-deposit-total-9';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -5171,8 +5171,7 @@ function renderRegisteredCustomerSummary(){
       <div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText(t.sub)} ${CURRENCY}</span></div>
       <div class="breakdown-row delivery"><span>🚚 حصة التوصيل</span><span>+${t.deliveryLabel} ${CURRENCY}</span></div>
       <div class="breakdown-row"><span>الإجمالي</span><span>${moneyText(t.total)} ${CURRENCY}</span></div>
-      ${t.peopleDeposit>0?`<div class="breakdown-row deposit"><span>💵 مقدم الإدارة</span><span>-${moneyText(t.adminDeposit)} ${CURRENCY}</span></div><div class="breakdown-row deposit"><span>👥 مقدم الأشخاص</span><span>-${moneyText(t.peopleDeposit)} ${CURRENCY}</span></div>${(registeredPeopleByUid[c.uid]||[]).filter(x=>x.deposit>0).map(x=>`<div class="breakdown-row deposit"><span>• ${esc(x.name)}</span><span>${moneyText(x.deposit)} ${CURRENCY}</span></div>`).join('')}`:''}
-      <div class="breakdown-row deposit"><span>💵 ${t.peopleDeposit>0?'إجمالي المقدم':'المقدم'}</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
+      <div class="breakdown-row deposit"><span>💵 إجمالي المقدم</span><span>-${moneyText(t.deposit)} ${CURRENCY}</span></div>
       <div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}">
         <span>الصافي (${netStatus.label})</span>
         <span style="color:${netStatus.color}">${moneyText(netStatus.abs)} ${CURRENCY}</span>
