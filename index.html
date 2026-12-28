@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-reset-all-previous-summary-16 -->
+<!-- app-version:2026-12-28-previous-summary-backfill-17 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -6584,22 +6584,25 @@ function openPreviousOrderDetail(key){
 /* تصفيرات حصلت قبل ما الطلبات السابقة تبقى عند العميل: أول فتح بحساب
    المدير بينقل طلبات كل أرشيف تصفير مطبق لطلبات العميل السابقة مرة واحدة،
    من غير ما يلمس أي طلب حالي (المستعاد أو الجديد) بنفس الرقم. */
-let previousOrdersBackfillRunning=false,previousOrdersBackfillDoneFor=null;
+let previousOrdersBackfillRunning=false,previousOrdersBackfillDoneFor=null,previousOrdersBackfillLastTry=0;
 async function syncResetArchivesToCustomerPreviousOrders(){
   const admin=resetArchiveAdmin();
   if(!admin||previousOrdersBackfillRunning||previousOrdersBackfillDoneFor===admin.uid)return;
+  /* إعادة المحاولة لو التكميل فشل قبل كده، بس من غير إغراق مع كل مزامنة حية. */
+  if(Date.now()-previousOrdersBackfillLastTry<30000)return;
+  previousOrdersBackfillLastTry=Date.now();
   previousOrdersBackfillRunning=true;
+  let allDone=true;
   try{
-    const metaSnap=await cloudDb.ref('mystore/'+admin.uid+'/resetArchives').once('value');
-    const pending=resetArchiveMetaList(metaSnap.val()).filter(meta=>!meta.customerPreviousSyncedAt||!meta.customerPreviousSummarySyncedAt);
+    const metaSnap=await rawDbRef('mystore/'+admin.uid+'/resetArchives').once('value');
+    const pending=resetArchiveMetaList(metaSnap.val()).filter(meta=>!meta.customerPreviousSyncedAt||!meta.customerPreviousSummarySyncedAt||!meta.customerPreviousSummaryVerifiedAt);
     if(!pending.length){previousOrdersBackfillDoneFor=admin.uid;return;}
-    const currentSnap=await cloudDb.ref('orders').once('value');
+    const currentSnap=await rawDbRef('orders').once('value');
     const currentOrders=currentSnap.val()||{};
     for(const meta of pending){
-      if(resetArchiveAdmin()?.uid!==admin.uid)return;
+      if(resetArchiveAdmin()?.uid!==admin.uid){allDone=false;return;}
       const cache=await loadResetArchiveDocument(meta.archiveId);
       const doc=(cache&&cache.doc)||{};
-      const payload={};
       /* تكميل الطلبات السابقة القديمة بالتوصيل والمقدم من أرشيف التصفير نفسه. */
       const archiveOrders={};
       (Array.isArray(doc.customers)?doc.customers:[]).forEach(customer=>{
@@ -6610,38 +6613,67 @@ async function syncResetArchivesToCustomerPreviousOrders(){
         });
       });
       const archiveSummaries=accountSummariesAtReset(archiveOrders,(doc.raw&&doc.raw.deposits)||{},(doc.raw&&doc.raw.customerPeopleByUid)||{},(doc.raw&&doc.raw.localCustomers)||[],doc.delivery);
+      /* المقدم المحفوظ على العميل في الأرشيف (إدارة + أشخاص) هو المرجع،
+         حتى لو سجل الأشخاص ما كانش مقروء وقت التصفير. */
+      (Array.isArray(doc.customers)?doc.customers:[]).forEach(customer=>{
+        if(!customer||customer.kind!=='registered'||!customer.uid)return;
+        const uid=String(customer.uid),sum=archiveSummaries[uid];
+        if(sum&&Number.isFinite(Number(customer.depositAmount))){
+          sum.deposit=toPiastres(customer.depositAmount)/100;
+          sum.net=(toPiastres(sum.total)-toPiastres(sum.deposit))/100;
+        }
+      });
+      const byUid={};
       (Array.isArray(doc.customers)?doc.customers:[]).forEach(customer=>{
         if(!customer||customer.kind!=='registered'||!customer.uid)return;
         const uid=String(customer.uid);
         (Array.isArray(customer.orders)?customer.orders:[]).forEach(entry=>{
           if(!entry||!entry.key||!entry.order||typeof entry.order!=='object')return;
           if(currentOrders[uid]&&currentOrders[uid][entry.key])return;
-          payload[previousOrdersPath(uid)+'/'+entry.key]=asPreviousOrder(entry.order,meta.createdAt||doc.createdAt,meta.archiveId,archiveSummaries[uid]);
+          byUid[uid]=byUid[uid]||{};
+          byUid[uid][entry.key]=asPreviousOrder(entry.order,meta.createdAt||doc.createdAt,meta.archiveId,archiveSummaries[uid]);
         });
       });
-      payload[resetArchiveBase(meta.archiveId)+'/meta/customerPreviousSyncedAt']=Date.now();
-      payload[resetArchiveBase(meta.archiveId)+'/meta/customerPreviousSummarySyncedAt']=Date.now();
-      try{await cloudDb.ref().update(payload);}
-      catch(syncErr){
-        const byUid={};
-        Object.keys(payload).forEach(path=>{
-          const parts=path.split('/');
-          if(parts[0]==='mystore'&&parts[2]==='previousOrders'&&parts[3]){
-            byUid[parts[1]]=byUid[parts[1]]||{};
-            byUid[parts[1]][parts.slice(3).join('/')]=payload[path];
+      /* الكتابة في القناتين اللي العميل بيقراهم، كل عميل لوحده وبكتابة
+         موجهة ما تلمسش باقي عقدة المقدم: مساحة العميل، وdeposits اللي
+         الإدارة بتكتب فيها أصلًا. وبعدها قراءة تأكد، والعلامة ما تتكتبش
+         إلا لو الملخص وصل فعلًا، عشان ما تتقفلش المحاولة على الفاضي. */
+      let verified=true;
+      for(const uid of Object.keys(byUid)){
+        const entries=byUid[uid];
+        try{
+          const storePayload={};
+          Object.keys(entries).forEach(key=>{storePayload[previousOrdersPath(uid)+'/'+key]=entries[key];});
+          await rawDbRef().update(storePayload);
+        }catch(storeErr){console.warn('تعذرت كتابة الطلبات السابقة في مساحة العميل '+uid+':',storeErr);}
+        try{
+          const depPayload={};
+          Object.keys(entries).forEach(key=>{depPayload['previousOrders/'+key]=entries[key];});
+          await rawDbRef('deposits/'+uid).update(depPayload);
+        }catch(depErr){console.warn('تعذرت كتابة الطلبات السابقة في deposits للعميل '+uid+':',depErr);}
+        for(const key of Object.keys(entries)){
+          let ok=false;
+          try{
+            const depRead=await rawDbRef('deposits/'+uid+'/previousOrders/'+key+'/accountSummaryAtReset').once('value');
+            ok=!!(depRead.val()&&typeof depRead.val()==='object');
+          }catch(e){}
+          if(!ok){
+            try{
+              const storeRead=await rawDbRef(previousOrdersPath(uid)+'/'+key+'/accountSummaryAtReset').once('value');
+              ok=!!(storeRead.val()&&typeof storeRead.val()==='object');
+            }catch(e){}
           }
-        });
-        for(const uid of Object.keys(byUid)){
-          const depSnap=await cloudDb.ref('deposits/'+uid).once('value').catch(()=>({val:()=>null}));
-          const dep=depSnap.val()||{};
-          const amount=Number(dep&&typeof dep==='object'?dep.amount:dep)||0;
-          const prev={...((dep&&dep.previousOrders)||{}),...byUid[uid]};
-          await cloudDb.ref('deposits/'+uid).set({...(dep&&typeof dep==='object'?dep:{}),amount:amount,previousOrders:prev});
+          if(!ok)verified=false;
         }
-        await cloudDb.ref(resetArchiveBase(meta.archiveId)+'/meta').update({customerPreviousSyncedAt:Date.now(),customerPreviousSummarySyncedAt:Date.now()});
+      }
+      if(verified){
+        await rawDbRef(resetArchiveBase(meta.archiveId)+'/meta').update({customerPreviousSyncedAt:Date.now(),customerPreviousSummarySyncedAt:Date.now(),customerPreviousSummaryVerifiedAt:Date.now()});
+      }else{
+        allDone=false;
+        console.warn('تكميل الطلبات السابقة ما اتأكدش لأرشيف '+meta.archiveId+'، هيتعاد مع فتح الإدارة الجاي.');
       }
     }
-    previousOrdersBackfillDoneFor=admin.uid;
+    if(allDone)previousOrdersBackfillDoneFor=admin.uid;
   }catch(e){
     console.warn('تعذر نقل أرشيف التصفير لطلبات العملاء السابقة:',e);
   }finally{
@@ -6670,6 +6702,7 @@ function resetArchiveMetaList(node){
 }
 async function openResetArchives(){
   const admin=resetArchiveAdmin();
+  if(admin)syncResetArchivesToCustomerPreviousOrders();
   if(!admin)return toast('سجّل الدخول بحساب المدير لعرض أرشيف التصفير.',true);
   const fromPage=currentPageId(),host=document.getElementById('previousOrdersList');
   const returnable=(fromPage!=='previousOrdersPage'&&fromPage!=='previousOrderDetailPage')||!!(history.state&&history.state.previousOrdersFromPage);
