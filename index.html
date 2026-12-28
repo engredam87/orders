@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-registered-one-list-11 -->
+<!-- app-version:2026-12-28-restore-fix-12 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -4996,6 +4996,81 @@ function closeRestoreModal(){
   if(m)m.classList.remove('active');
   restoreData=null;
 }
+/* النسخة الاحتياطية ممكن تحوي أشكالًا قديمة (مقدم رقم لوحده، طلب من غير
+   total أو items ككائن) كانت موجودة قبل قواعد التحقق الحالية، فإعادة كتابتها
+   زي ما هي بتترفض PERMISSION_DENIED وبتوقّف الاستعادة كلها لأنها كانت عملية
+   واحدة. بنطبّع الشكل قبل الكتابة، وبنكتب على دفعات معزولة: عقدة واحدة
+   مرفوضة ما توقّفش باقي الاستعادة، وبتتقال في النتيجة. */
+function restoreCleanValue(v){
+  if(Array.isArray(v))return v.map(restoreCleanValue).filter(function(x){return x!==undefined;});
+  if(v&&typeof v==='object'){
+    const out={};
+    Object.keys(v).forEach(function(k){if(v[k]!==undefined)out[k]=restoreCleanValue(v[k]);});
+    return out;
+  }
+  return v;
+}
+function sanitizeRestoreOrder(raw){
+  if(!raw||typeof raw!=='object')return null;
+  const copy=restoreCleanValue(raw);
+  const items=registeredOrderItems(copy).filter(function(it){return it&&typeof it==='object';});
+  if(!items.length)return null;
+  copy.items=items;
+  let total=Number(copy.total);
+  if(!Number.isFinite(total)){
+    total=items.reduce(function(sum,it){
+      const lt=Number(it.lineTotal);
+      if(Number.isFinite(lt))return sum+lt;
+      const q=Number(it.quantity!==undefined&&it.quantity!==null?it.quantity:it.qty)||0;
+      const p=Number(it.effectivePrice!==undefined&&it.effectivePrice!==null?it.effectivePrice:it.unitPrice)||0;
+      return sum+q*p;
+    },0);
+  }
+  copy.total=+total.toFixed(2);
+  if(!Number.isFinite(Number(copy.itemCount))){
+    copy.itemCount=items.reduce(function(sum,it){return sum+(Number(it.quantity!==undefined&&it.quantity!==null?it.quantity:it.qty)||0);},0);
+  }
+  delete copy.previousOrder;
+  delete copy.resetAt;
+  delete copy.resetArchiveId;
+  return copy;
+}
+function sanitizeRestoreDeposit(raw){
+  if(raw===null||raw===undefined)return null;
+  if(typeof raw!=='object'){
+    const amt=Number(raw);
+    return {amount:Number.isFinite(amt)?amt:0};
+  }
+  const copy=restoreCleanValue(raw);
+  const amt=Number(copy.amount);
+  if(Number.isFinite(amt))copy.amount=amt;
+  else if(copy.deliveryShareInfo&&typeof copy.deliveryShareInfo==='object')delete copy.amount;
+  else copy.amount=0;
+  return copy;
+}
+async function writeRestoreGroup(payload,failures,label){
+  const keys=Object.keys(payload);
+  const done={};
+  if(!keys.length)return done;
+  try{
+    await cloudDb.ref().update(payload);
+    keys.forEach(function(k){done[k]=true;});
+    return done;
+  }catch(err){
+    /* الدفعة كلها اترفضت: جرّب كل مسار لوحده عشان اللي يعدّي يعدّي،
+       والمرفوض يتعرف مكانه بدل ما يوقّف الاستعادة كلها. */
+    for(const k of keys){
+      try{
+        const one={};one[k]=payload[k];
+        await cloudDb.ref().update(one);
+        done[k]=true;
+      }catch(e2){
+        failures.push({label:label,path:k,code:(e2&&e2.code)?String(e2.code):'unknown'});
+      }
+    }
+    return done;
+  }
+}
 async function runRestore(){
   if(restoring)return;
   if(!resetIsAdmin())return toast('هذه الوظيفة متاحة للمدير فقط',true);
@@ -5007,48 +5082,81 @@ async function runRestore(){
   const msg=function(t,e){resetSetMsg('restoreMessage',t,e);};
   try{
     const data=r.parsed.data||{};
-    const payload={};
+    const failures=[];
+    let skippedOrders=0;
+    const expectedOrders={},expectedDeposits={};
+    const ordersPayload={};
     const orders=data.orders||{};
     Object.keys(orders).forEach(function(uid){
       const node=orders[uid];
       if(!node||typeof node!=='object')return;
       Object.keys(node).forEach(function(key){
-        payload['orders/'+uid+'/'+key]=node[key];
-        /* الطلب المستعاد بقى حاليًا تاني، فنسخته في الطلبات السابقة تتشال. */
-        payload[previousOrdersPath(uid)+'/'+key]=null;
+        const clean=sanitizeRestoreOrder(node[key]);
+        if(!clean){skippedOrders++;return;}
+        expectedOrders[uid]=expectedOrders[uid]||{};
+        expectedOrders[uid][key]=clean;
+        ordersPayload['orders/'+uid+'/'+key]=clean;
       });
     });
+    const depositsPayload={};
     const deposits=data.deposits||{};
-    Object.keys(deposits).forEach(function(uid){payload['deposits/'+uid]=deposits[uid];});
+    Object.keys(deposits).forEach(function(uid){
+      const clean=sanitizeRestoreDeposit(deposits[uid]);
+      if(!clean)return;
+      expectedDeposits[uid]=clean;
+      depositsPayload['deposits/'+uid]=clean;
+    });
+    const peoplePayload={};
     const peopleByUid=data.customerPeopleByUid||{};
     Object.keys(peopleByUid).forEach(function(uid){
       const people=normalizeCustomerPeopleList(peopleByUid[uid]).map(function(x){return {...x,updatedAt:Date.now()};});
-      payload['mystore/'+uid+'/customerPeople']=people;
-      payload['mystore/'+uid+'/customerPeopleDepositsTotal']=customerPeopleDepositsTotal(people);
-      payload['mystore/'+uid+'/customerPeopleUpdatedAt']=Date.now();
+      peoplePayload['mystore/'+uid+'/customerPeople']=people;
+      peoplePayload['mystore/'+uid+'/customerPeopleDepositsTotal']=customerPeopleDepositsTotal(people);
+      peoplePayload['mystore/'+uid+'/customerPeopleUpdatedAt']=Date.now();
     });
+    const ownPayload={};
     const localCustomers=Array.isArray(data.localCustomers)?data.localCustomers:[];
-    if(localCustomers.length)payload['mystore/'+(cloudUid||'unknown')+'/customers']=localCustomers;
+    if(localCustomers.length)ownPayload['mystore/'+(cloudUid||'unknown')+'/customers']=restoreCleanValue(localCustomers);
     /* التصفير بيصفّر التوصيل، فالاستعادة بترجّع قيمة التوصيل اللي كانت في نفس النسخة. */
     const restoredDelivery=(data.delivery!==undefined&&data.delivery!==null)?resetNumOr0(data.delivery):null;
-    if(restoredDelivery!==null)payload['mystore/'+(cloudUid||'unknown')+'/delivery']=restoredDelivery;
-    payload['mystore/'+(cloudUid||'unknown')+'/lastRestore']={at:Date.now(),by:cloudUid||null,backupId:r.id};
-    if(!Object.keys(payload).length)throw new Error('nothing-to-restore');
+    if(restoredDelivery!==null)ownPayload['mystore/'+(cloudUid||'unknown')+'/delivery']=restoredDelivery;
+    ownPayload['mystore/'+(cloudUid||'unknown')+'/lastRestore']={at:Date.now(),by:cloudUid||null,backupId:r.id};
+    if(!Object.keys(ordersPayload).length&&!Object.keys(depositsPayload).length&&
+       !Object.keys(peoplePayload).length&&!localCustomers.length)throw new Error('nothing-to-restore');
     msg('١/٢ — استعادة البيانات...');
     clearTimeout(cloudSaveTimer);
-    await cloudDb.ref().update(payload);
+    const doneOrders=await writeRestoreGroup(ordersPayload,failures,'طلبات');
+    const doneDeposits=await writeRestoreGroup(depositsPayload,failures,'مقدمات');
+    await writeRestoreGroup(peoplePayload,failures,'أشخاص العملاء');
+    const doneOwn=await writeRestoreGroup(ownPayload,failures,'بيانات الإدارة');
+    /* الطلب المستعاد بقى حاليًا تاني، فنسخته في الطلبات السابقة تتشال —
+       للطلبات اللي رجعت فعلًا بس، وفشل الحذف ما يلغيش الاستعادة. */
+    const previousPayload={};
+    Object.keys(doneOrders).forEach(function(path){
+      const parts=path.split('/');
+      previousPayload[previousOrdersPath(parts[1])+'/'+parts.slice(2).join('/')]=null;
+    });
+    await writeRestoreGroup(previousPayload,failures,'الطلبات السابقة');
     msg('٢/٢ — التأكد من الاستعادة...');
-    const check=await verifyRestore(r.parsed);
-    customers=localCustomers.map(function(c){const copy={};Object.keys(c).forEach(function(k){copy[k]=c[k];});return copy;});
-    try{localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));}catch(e){}
+    const check=await verifyRestore(r.parsed,{orders:expectedOrders,deposits:expectedDeposits});
+    if(localCustomers.length&&doneOwn['mystore/'+(cloudUid||'unknown')+'/customers']){
+      customers=localCustomers.map(function(c){const copy={};Object.keys(c).forEach(function(k){copy[k]=c[k];});return copy;});
+      try{localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));}catch(e){}
+    }
     registeredDeposits={};
-    Object.keys(deposits).forEach(function(uid){const v=deposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;});
-    if(restoredDelivery!==null){try{localStorage.setItem(LS_DELIVERY,JSON.stringify(restoredDelivery));}catch(e){}}
+    Object.keys(expectedDeposits).forEach(function(uid){
+      if(!doneDeposits['deposits/'+uid])return;
+      const v=expectedDeposits[uid];
+      registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;
+    });
+    if(restoredDelivery!==null&&doneOwn['mystore/'+(cloudUid||'unknown')+'/delivery']){
+      try{localStorage.setItem(LS_DELIVERY,JSON.stringify(restoredDelivery));}catch(e){}
+    }
     renderCustomers();
     renderHomeSummary();
     renderAggregatedItems();
     try{await loadRegisteredCustomersInManage();}catch(e){}
-    showRestoreDone(r,check);
+    showRestoreDone(r,check,failures,skippedOrders);
   }catch(err){
     const code=(err&&err.code)?String(err.code):(err&&err.message?String(err.message):'unknown');
     msg('تعذرت الاستعادة ('+code+'). النسخة لسه محفوظة زي ما هي.',true);
@@ -5076,7 +5184,7 @@ function projectDepositsFrom(backupDeposits,actual){
   });
   return out;
 }
-async function verifyRestore(parsed){
+async function verifyRestore(parsed,expected){
   const data=parsed.data||{};
   const out={orders:false,deposits:false,customers:false,readOk:false,ordersBack:0,depositsBack:0,customersBack:0};
   try{
@@ -5084,11 +5192,11 @@ async function verifyRestore(parsed){
     const dSnap=await cloudDb.ref('deposits').once('value');
     const cSnap=await cloudDb.ref('mystore/'+(cloudUid||'unknown')+'/customers').once('value');
     const actualOrders=oSnap.val()||{},actualDeposits=dSnap.val()||{},actualCustomers=cSnap.val();
-    const wantOrders=data.orders||{},wantDeposits=data.deposits||{};
+    const wantOrders=(expected&&expected.orders)||data.orders||{},wantDeposits=(expected&&expected.deposits)||data.deposits||{};
     const wantLocal=Array.isArray(data.localCustomers)?data.localCustomers:[];
     out.orders=resetSha256(resetCanon(projectOrdersFrom(wantOrders,actualOrders)))===resetSha256(resetCanon(wantOrders));
     out.deposits=resetSha256(resetCanon(projectDepositsFrom(wantDeposits,actualDeposits)))===resetSha256(resetCanon(wantDeposits));
-    out.customers=resetSha256(resetCanon(actualCustomers||[]))===resetSha256(resetCanon(wantLocal));
+    out.customers=!wantLocal.length||resetSha256(resetCanon(actualCustomers||[]))===resetSha256(resetCanon(wantLocal));
     out.ordersBack=Object.keys(projectOrdersFrom(wantOrders,actualOrders)).length;
     out.depositsBack=Object.keys(projectDepositsFrom(wantDeposits,actualDeposits)).length;
     out.customersBack=Array.isArray(actualCustomers)?actualCustomers.length:0;
@@ -5096,14 +5204,24 @@ async function verifyRestore(parsed){
   }catch(e){out.readOk=false;}
   return out;
 }
-function showRestoreDone(r,check){
+function showRestoreDone(r,check,failures,skippedOrders){
   const msg=document.getElementById('restoreMessage');
-  const ok=check&&check.readOk&&check.orders===true&&check.deposits===true&&check.customers===true;
+  const failed=Array.isArray(failures)?failures:[];
+  const skipped=Number(skippedOrders)||0;
+  const ok=check&&check.readOk&&check.orders===true&&check.deposits===true&&check.customers===true&&!failed.length&&!skipped;
   if(msg){
     if(ok){
       msg.style.color='#16845d';
       msg.style.fontWeight='bold';
       msg.textContent='تمت الاستعادة واتأكدنا منها: الطلبات والمقدمات وبنود العملاء رجعوا زي ما كانوا في النسخة بالحرف.';
+    }else if(failed.length||skipped){
+      msg.style.color='#c0392b';
+      msg.style.fontWeight='bold';
+      const byLabel={};
+      failed.forEach(function(f){byLabel[f.label]=(byLabel[f.label]||0)+1;});
+      const parts=Object.keys(byLabel).map(function(k){return k+': '+byLabel[k];});
+      if(skipped)parts.push('طلبات من غير بنود اتخطت: '+skipped);
+      msg.textContent='الاستعادة رجّعت اللي قدرت عليه، وفيه حاجات اترفضت ('+parts.join('، ')+'). النسخة لسه محفوظة، وشغّل الاستعادة تاني بعد الإصلاح وهتكمل من غير تكرار.';
     }else{
       msg.style.color='#c0392b';
       msg.style.fontWeight='bold';
@@ -5111,12 +5229,11 @@ function showRestoreDone(r,check){
     }
   }
   const btn=document.getElementById('restoreRunBtn');
-  if(btn)btn.style.display='none';
+  if(btn&&ok)btn.style.display='none';
   const cancel=document.getElementById('restoreCancelBtn');
-  if(cancel)cancel.textContent='إغلاق';
+  if(cancel&&ok)cancel.textContent='إغلاق';
   try{renderResetZone();}catch(e){}
 }
-
 
 
 function groupItemsByCategory(items,getCat){
