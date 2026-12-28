@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-account-card-reset-5 -->
+<!-- app-version:2026-12-28-room5-open-fix-6 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1493,7 +1493,16 @@ let cloudAuth=null, cloudDb=null, cloudUid=null, cloudReady=false, accountBlocke
 const ADMIN_EMAILS=['engredam10@gmail.com'];
 let products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||getDefaults();
 let cart=JSON.parse(localStorage.getItem(LS_CART))||[];
-let customers=JSON.parse(localStorage.getItem(LS_CUSTOMERS))||[];
+function normalizeCustomerList(list){
+  const rows=Array.isArray(list)?list:Object.values(list||{});
+  return rows.filter(c=>c&&typeof c==='object').map(c=>{
+    const copy={...c};
+    if(typeof copy.id==='string'&&/^\d+$/.test(copy.id))copy.id=Number(copy.id);
+    copy.items=Array.isArray(c.items)?c.items:Object.values(c.items||{});
+    return copy;
+  });
+}
+let customers=normalizeCustomerList(JSON.parse(localStorage.getItem(LS_CUSTOMERS))||[]);
 let currentCustomerId=null;
 let currentRegisteredUid=null;
 let pendingImport=null;
@@ -2101,7 +2110,7 @@ function showCustomers(){renderCustomers();showPage('customersPage');if(isAdminA
 function openRoom5(){renderRoom5();showPage('room5Page');}
 function backFromRoom5(){if(history.state&&history.state.page==='room5Page')history.back();else showCustomers();}
 function backFromCustomerSummary(){if(history.state&&history.state.page==='customerSummaryPage')history.back();else showCustomers();}
-function openCustomerSummary(id){const c=customers.find(x=>x.id===id);if(!c)return;currentCustomerId=id;currentRegisteredUid=null;document.getElementById('customerSummaryTitle').textContent=c.name;renderCustomerSummary();showPage('customerSummaryPage')}
+function openCustomerSummary(id){customers=normalizeCustomerList(customers);const c=customers.find(x=>String(x.id)===String(id));if(!c)return;currentCustomerId=c.id;currentRegisteredUid=null;document.getElementById('customerSummaryTitle').textContent=c.name;renderCustomerSummary();showPage('customerSummaryPage')}
 function openRegisteredCustomerSummary(uid){const c=(registeredCustomers||[]).find(x=>String(x.uid)===String(uid));if(!c)return;currentCustomerId=null;currentRegisteredUid=String(uid);document.getElementById('customerSummaryTitle').textContent=c.name||'اسم غير مسجل';renderCustomerSummary();showPage('customerSummaryPage')}
 function customerSummaryOpen(){return !!(currentCustomerId||currentRegisteredUid)}
 
@@ -3313,7 +3322,7 @@ function visibleRegisteredCustomers(){
 }
 function accountCardHtml(o){
   const cs=getNetStatus(o.net);
-  return `<div class="customer-card"><div class="customer-info" onclick="${o.openAction}"><h3>👤 ${esc(o.name)}</h3><p>${o.phone?'📱 <span class="phone-ltr" dir="ltr">'+esc(o.phone)+'</span> • ':''}${o.countLabel} • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="${o.openAction}" aria-label="ملخص">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="${o.editAction}" aria-label="تعديل">✏️</button><button type="button" class="icon-btn btn-delete" onclick="${o.deleteAction}" aria-label="حذف">🗑️</button></div></div>`;
+  return `<div class="customer-card" onclick="${o.openAction}" style="cursor:pointer"><div class="customer-info"><h3>👤 ${esc(o.name)}</h3><p>${o.phone?'📱 <span class="phone-ltr" dir="ltr">'+esc(o.phone)+'</span> • ':''}${o.countLabel} • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="event.stopPropagation();${o.openAction}" aria-label="ملخص">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="event.stopPropagation();${o.editAction}" aria-label="تعديل">✏️</button><button type="button" class="icon-btn btn-delete" onclick="event.stopPropagation();${o.deleteAction}" aria-label="حذف">🗑️</button></div></div>`;
 }
 function ordinaryCustomerCardHtml(c,grandSubtotal){
   const t=getCustomerTotals(c,grandSubtotal);
@@ -3930,6 +3939,7 @@ async function confirmAddProductToCustomer(){
   saveCustomers();closeAddProductToCustomerModal();renderCustomerSummary();toast('✅ أضيف للحساب');
 }
 function addItemToCustomer(customer,product,qty){
+  if(!Array.isArray(customer.items))customer.items=Object.values(customer.items||{});
   const existing=customer.items.find(i=>String(i.productId)===String(product.id));
   if(existing){
     const next=addQty(existing.qty,qty);
@@ -5016,8 +5026,9 @@ function renderCustomerSummary(){
   if(currentRegisteredUid){renderRegisteredCustomerSummary();return;}
   const addBtn=document.getElementById('customerSummaryAddProductBtn');
   if(addBtn)addBtn.style.display='';
-  const c=customers.find(x=>x.id===currentCustomerId);
+  const c=customers.find(x=>String(x.id)===String(currentCustomerId));
   if(!c)return;
+  if(!Array.isArray(c.items))c.items=Object.values(c.items||{});
   document.getElementById('customerSummaryTitle').textContent=c.name;
   const grandSubtotal=getGrandSubtotal();
   const t=getCustomerTotals(c,grandSubtotal);
@@ -6400,7 +6411,7 @@ function toast(msg,isError){
 
 window.addEventListener('storage',e=>{
   if(e.key===LS_PRODUCTS){products=JSON.parse(e.newValue)||[];renderHomeSummary();renderItems();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
-  if(e.key===LS_CUSTOMERS){customers=JSON.parse(e.newValue)||[];renderHomeSummary();renderCustomers();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
+  if(e.key===LS_CUSTOMERS){customers=normalizeCustomerList(JSON.parse(e.newValue)||[]);renderHomeSummary();renderCustomers();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
   if(e.key===LS_DELIVERY){renderHomeSummary();renderCustomers();if(customerSummaryOpen())renderCustomerSummary();scheduleCloudSave()}
 });
 /* لا نشر دوري لحصة التوصيل: الكتابة فقط عند تغيير حقيقي في البيانات. */
@@ -6417,7 +6428,7 @@ window.addEventListener('storage',e=>{
 })();
 window.addEventListener('focus',()=>{
   products=JSON.parse(localStorage.getItem(LS_PRODUCTS))||products;
-  customers=JSON.parse(localStorage.getItem(LS_CUSTOMERS))||customers;
+  customers=normalizeCustomerList(JSON.parse(localStorage.getItem(LS_CUSTOMERS))||customers);
   renderHomeSummary();renderItems();renderCustomers();
   if(customerSummaryOpen())renderCustomerSummary();
   updateCart();
@@ -6837,7 +6848,7 @@ async function loadCloudForUser(user){
     }
     if(sharedProducts.length||navigator.onLine)products=sharedProducts;
     if(Array.isArray(ownData.cart)&&(ownData.cart.length||navigator.onLine))cart=ownData.cart;
-    if(Array.isArray(ownData.customers)&&(ownData.customers.length||navigator.onLine))customers=ownData.customers;
+    if((Array.isArray(ownData.customers)||(ownData.customers&&typeof ownData.customers==='object'))&&(normalizeCustomerList(ownData.customers).length||navigator.onLine))customers=normalizeCustomerList(ownData.customers);
     localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));
     localStorage.setItem(LS_CART,JSON.stringify(cart));
     localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
