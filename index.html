@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-customer-header-2 -->
+<!-- app-version:2026-12-28-multi-clear-3 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -5310,7 +5310,7 @@ function openPeopleOrderModal(){
   if(!products.length)return toast('لا توجد بنود متاحة حالياً',true);
   restorePeopleOrderDraft();
   const sel=document.getElementById('personOrderProduct');
-  sel.innerHTML=products.map(p=>`<option value="${Number(p.id)}">${esc(p.name)} — ${numText(effPrice(p))} ${CURRENCY}/${esc(p.unit||'وحدة')}</option>`).join('');
+  sel.innerHTML='<option value="">اختر البند</option>'+products.map(p=>`<option value="${Number(p.id)}">${esc(p.name)} — ${numText(effPrice(p))} ${CURRENCY}/${esc(p.unit||'وحدة')}</option>`).join('');
   document.getElementById('personOrderName').value='';
   document.getElementById('personOrderQty').value='1';
   renderPersonQuantityPresets();
@@ -5344,7 +5344,12 @@ function commitPeopleOrdersToCart(){
     // Preserve the draft's priced lines; merging here can change the total by a piastre.
     cart.push({lineKey:'L'+Date.now()+Math.random().toString(36).slice(2,8),id:p.id,name:p.name,price:Number(p.price)||0,discount:Number(p.discount)||0,unit:p.unit||'',emoji:p.emoji||'📦',qty:x.qty,personName:x.personName});
   });
-  savePeopleOrderDraft();saveCart();updateCart();renderCustomerPeopleSummaryLocal();closePeopleOrderModal();toggleCartIfClosed();toast('تمت إضافة الطلبات للسلة مع الاحتفاظ بملخص الأشخاص');
+  peopleOrderDraft=[];savePeopleOrderDraft();saveCart();updateCart();renderCustomerPeopleSummaryLocal();
+  document.getElementById('personOrderName').value='';
+  document.getElementById('personOrderProduct').value='';
+  document.getElementById('personOrderQty').value='1';
+  renderPersonQuantityPresets();renderPeopleOrderDraft();
+  toast('تمت إضافة الطلبات للسلة');
 }
 function toggleCartIfClosed(){const el=document.getElementById('cartSidebar');if(!el.classList.contains('open'))toggleCart();}
 function updateCartQuantity(index,value){
