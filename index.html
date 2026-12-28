@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-disable-account-18 -->
+<!-- app-version:2026-12-28-sync-stuck-19 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -7150,12 +7150,14 @@ function queueOfflineOp(path,method,data){
   saveOfflineQueue(compactOfflineQueue(offlineQueue().concat([op])));return op;
 }
 function syncHeaderClick(){
-  if(offlineSyncing)return;
+  if(offlineSyncing){if(typeof toast==='function')toast('⏳ المزامنة شغالة دلوقتي، استنى ثواني');return;}
   if(!navigator.onLine){if(typeof toast==='function')toast('📴 مفيش نت — الشغل محفوظ على التليفون لحد ما تضغط مزامنة والنت شغال',true);return;}
+  if(!cloudAuth||!cloudAuth.currentUser){if(typeof toast==='function')toast('سجّل الدخول الأول عشان المزامنة تشتغل',true);return;}
   pruneOfflineQueue();
   const q=offlineQueue();
   if(!q.length){if(typeof toast==='function')toast('✅ مفيش عمليات في انتظار المزامنة');updateOfflinePill();return;}
-  q.forEach(o=>{o.parked=false;o.attempts=0;});saveOfflineQueue(q);
+  q.forEach(o=>{o.parked=false;});saveOfflineQueue(q);
+  if(typeof toast==='function')toast('⏳ جارٍ مزامنة '+q.length+' عملية...');
   replayOfflineQueue(true);
 }
 function updateOfflinePill(){
@@ -7176,17 +7178,83 @@ function updateOfflinePill(){
   else if(pending)label='مزامنة الآن ('+pending+' عملية'+(parked?'، '+parked+' واقفة':'')+')';
   btn.title=label;btn.setAttribute('aria-label',label);
 }
+function isPermissionError(e){return /permission|PERMISSION_DENIED/i.test(String((e&&e.message)||e||''));}
+function saveRejectedOp(op,err){
+  /* عملية رفضتها قواعد Firebase نهائيًا: تطلع من قائمة الانتظار عشان ما
+     تعلّقش الزر للأبد، وتتحفظ نسختها محليًا بدل ما تضيع. */
+  try{
+    const key='orders-offline-rejected-v1';
+    const list=JSON.parse(localStorage.getItem(key)||'[]');
+    list.push({...op,rejectedAt:Date.now(),rejectedError:String((err&&err.message)||err||'').slice(0,160)});
+    localStorage.setItem(key,JSON.stringify(list.slice(-20)));
+  }catch(e){}
+}
+async function rawWriteWithTimeout(path,method,data){
+  const ref=path?cloudDb.__rawRef(path):cloudDb.__rawRef();
+  let write;
+  if(method==='set')write=ref.set(data);
+  else if(method==='update')write=ref.update(data);
+  else if(method==='remove')write=ref.remove();
+  else throw new Error('unknown offline method: '+method);
+  await Promise.race([write,new Promise((_,rej)=>setTimeout(()=>rej(new Error('offline-sync-timeout')),20000))]);
+}
+/* بديل لعملية مرفوضة بصلاحيات: الإدارة ما بتكتبش في مساحة عميل تاني
+   (mystore/{uid})، فالطلبات السابقة بتروح deposits/{uid}/previousOrders
+   اللي العميل بيقراها، وتصفير الأشخاص بيتحول لعلامة peopleResetAt.
+   وكتابة deposits من غير amount بتترفض بقاعدة التحقق، فبتتعاد ومعاها
+   مبلغ المقدم الحالي زي ما هو. بيرجع true لو العملية اتعالجت. */
+async function tryRerouteDeniedOp(op){
+  const me=cloudAuth&&cloudAuth.currentUser&&cloudAuth.currentUser.uid;
+  const path=String(op.path||'');
+  let m=path.match(/^mystore\/([^/]+)\/previousOrders\/(.+)$/);
+  if(m&&m[1]!==me){await rawWriteWithTimeout('deposits/'+m[1]+'/previousOrders/'+m[2],op.method==='remove'?'remove':'set',op.data);return true;}
+  m=path.match(/^mystore\/([^/]+)\/(customerPeople|customerPeopleDepositsTotal|customerPeopleUpdatedAt|customerPeopleDeleted)$/);
+  if(m&&m[1]!==me){
+    const cleared=op.data===0||op.data===null||(Array.isArray(op.data)&&op.data.every(x=>!x||(!(x.items||[]).length&&!(Number(x.deposit)||0))))||(op.data&&typeof op.data==='object'&&!Array.isArray(op.data)&&Object.keys(op.data).length===0);
+    if(cleared){await rawWriteWithTimeout('deposits/'+m[1],'update',{peopleResetAt:op.ts||Date.now()});return true;}
+    return false;
+  }
+  m=path.match(/^deposits\/([^/]+)$/);
+  if(m&&op.method==='update'&&op.data&&typeof op.data==='object'&&!Object.prototype.hasOwnProperty.call(op.data,'amount')){
+    const snap=await Promise.race([cloudDb.__rawRef(path).once('value'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('offline-sync-timeout')),20000))]);
+    const cur=snap.val();
+    const amount=cur&&typeof cur==='object'?Number(cur.amount)||0:0;
+    await rawWriteWithTimeout(path,'update',{amount,...op.data});
+    return true;
+  }
+  if(!path&&op.method==='update'&&op.data&&typeof op.data==='object'){
+    /* تحديث جذر فيه مسارات مختلطة: مسار واحد مرفوض كان بيوقع العملية
+       كلها. كل مسار يتنفذ لوحده، والمرفوض يتحول لبديله أو يتحفظ محليًا. */
+    let handledAny=false;
+    for(const key of Object.keys(op.data)){
+      const sub={...op,path:key,method:op.data[key]===null?'remove':'set',data:op.data[key]};
+      try{await rawWriteWithTimeout('', 'update', {[key]:op.data[key]});handledAny=true;}
+      catch(e){
+        if(!isPermissionError(e))throw e;
+        try{if(await tryRerouteDeniedOp(sub)){handledAny=true;continue;}}catch(e2){if(!isPermissionError(e2))throw e2;}
+        saveRejectedOp(sub,e);
+      }
+    }
+    return handledAny||Object.keys(op.data).length>0;
+  }
+  return false;
+}
 async function replayOfflineQueue(force){
-  if(offlineSyncing||!navigator.onLine||!cloudDb||!cloudAuth||!cloudAuth.currentUser)return;
+  if(offlineSyncing)return;
+  if(!navigator.onLine||!cloudDb||!cloudAuth||!cloudAuth.currentUser){
+    if(force&&typeof toast==='function')toast(!navigator.onLine?'📴 مفيش نت، العمليات لسه محفوظة على التليفون':'سجّل الدخول الأول عشان المزامنة تشتغل',true);
+    return;
+  }
   const q=compactOfflineQueue(offlineQueue());
   if(!q.length){saveOfflineQueue(q);return;}
   offlineSyncing=true;updateOfflinePill();
-  const remaining=[];let synced=0,stopped=false;
+  const remaining=[];let synced=0,stopped=false,dropped=0,otherAccount=0,failed=0;
   try{
     for(let i=0;i<q.length;i++){
       const op=q[i];
       /* عملية واقفة أو بتاعة حساب تاني ما تعطّلش باقي العمليات، وبتفضل محفوظة في القائمة */
-      if(stopped||(op.uid&&cloudAuth.currentUser.uid!==op.uid)||(op.parked&&!force)){remaining.push(op);continue;}
+      if(stopped||(op.parked&&!force)){remaining.push(op);continue;}
+      if(op.uid&&cloudAuth.currentUser.uid!==op.uid){otherAccount++;remaining.push(op);continue;}
       try{
         const ref=op.path?cloudDb.__rawRef(op.path):cloudDb.__rawRef();
         /* عملية set اتطبقت خلاص (الكتابة الأصلية نجحت بعد ما اتعلقت في القائمة)
@@ -7197,36 +7265,47 @@ async function replayOfflineQueue(force){
             const cur=await Promise.race([ref.once('value'),new Promise((_,rej)=>setTimeout(()=>rej(new Error('offline-sync-timeout')),20000))]);
             const curVal=cur.val();
             const already=op.method==='set'?offlineDeepEqual(curVal,op.data):(curVal&&typeof curVal==='object'&&op.data&&typeof op.data==='object'&&Object.keys(op.data).every(k=>offlineDeepEqual(curVal[k],op.data[k])));
-            /* عملية مشتقة قديمة: حصة توصيل بس على طلب/عقدة اتمسحت. دي مش
-               تغيير حقيقي من رضا، وإعادة كتابتها بتترفض بقواعد التحقق
-               وتفضل واقفة للأبد، فتتشال. أي عملية فيها بيانات حقيقية
-               تفضل محفوظة حتى لو اترفضت. */
             const derivedOnly=op.method==='update'&&curVal===null&&op.data&&typeof op.data==='object'&&Object.keys(op.data).length===1&&Object.prototype.hasOwnProperty.call(op.data,'deliveryShareInfo');
             if(already||derivedOnly){synced++;saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}
           }catch(readErr){if(String((readErr&&readErr.message)||readErr).includes('timeout'))throw readErr;}
         }
-        let write;
-        if(op.method==='set')write=ref.set(op.data);
-        else if(op.method==='update')write=ref.update(op.data);
-        else if(op.method==='remove')write=ref.remove();
-        else throw new Error('unknown offline method: '+op.method);
-        await Promise.race([write,new Promise((_,rej)=>setTimeout(()=>rej(new Error('offline-sync-timeout')),20000))]);
+        await rawWriteWithTimeout(op.path,op.method,op.data);
         synced++;
       }catch(e){
         op.attempts=(op.attempts||0)+1;
         op.lastError=(op.path||'(root)')+' '+op.method+': '+String((e&&e.message)||e).slice(0,160);
         lastOfflineError=op.lastError;
-        remaining.push(op);
         const msg=op.lastError.toLowerCase();
-        if(msg.includes('timeout')||msg.includes('network')||msg.includes('disconnected'))stopped=true;
-        else if(op.attempts>=3)op.parked=true;
-        console.warn('offline op failed, kept in queue',op.path,op.method,e);
+        if(isPermissionError(e)){
+          /* مرفوضة بصلاحيات: جرّب القناة البديلة، ولو مفيش بديل تطلع من
+             القائمة وتتحفظ محليًا بدل ما تفضل واقفة والضغط مالوش فايدة. */
+          let rerouted=false;
+          try{rerouted=await tryRerouteDeniedOp(op);}catch(e2){if(String((e2&&e2.message)||e2).toLowerCase().includes('timeout')){remaining.push(op);stopped=true;failed++;saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}}
+          if(rerouted)synced++;
+          else{saveRejectedOp(op,e);dropped++;}
+          console.warn('offline op permission-denied, rerouted or parked locally',op.path,op.method,e);
+        }else{
+          remaining.push(op);failed++;
+          if(msg.includes('timeout')||msg.includes('network')||msg.includes('disconnected'))stopped=true;
+          else if(op.attempts>=3)op.parked=true;
+          console.warn('offline op failed, kept in queue',op.path,op.method,e);
+        }
       }
       saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));
     }
   }finally{offlineSyncing=false;saveOfflineQueue(compactOfflineQueue(remaining));}
-  if(synced&&!remaining.length&&typeof toast==='function')toast('✅ تمت مزامنة كل الشغل اللي اتسجل أوفلاين');
-  else if(synced&&typeof toast==='function')toast('✅ اتزامنت '+synced+' عملية، وباقي '+remaining.length+' في الانتظار');
+  if(typeof toast==='function'){
+    if(!remaining.length&&synced&&!dropped)toast('✅ تمت مزامنة كل الشغل اللي اتسجل أوفلاين');
+    else if(!remaining.length&&dropped)toast('✅ القائمة فضيت: '+synced+' اتزامنت و'+dropped+' كانت مرفوضة بصلاحيات واتحفظت محليًا، مش هتعلّق الزر تاني');
+    else if(force||dropped){
+      const parts=[];
+      if(synced)parts.push('اتزامنت '+synced);
+      if(dropped)parts.push(dropped+' مرفوضة اتحفظت محليًا');
+      if(otherAccount)parts.push(otherAccount+' بتاعة حساب تاني، ادخل بنفس الحساب عشان تتزامن');
+      if(failed)parts.push(failed+' لسه مستنية، النت بيقطع أو السيرفر مش بيرد');
+      toast((parts.length?parts.join('، '):'العمليات لسه في الانتظار')+' — باقي '+remaining.length+' في الانتظار',true);
+    }
+  }
 }
 function readCacheGet(path){try{const c=JSON.parse(localStorage.getItem(LS_READ_CACHE)||'{}');return c[path]}catch(e){return undefined}}
 function readCacheSet(path,val){try{const s=JSON.stringify(val);if(s&&s.length>1500000)return;const c=JSON.parse(localStorage.getItem(LS_READ_CACHE)||'{}');c[path]=val;localStorage.setItem(LS_READ_CACHE,JSON.stringify(c));}catch(e){}}
