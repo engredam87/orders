@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-26-maintenance-6 -->
+<!-- app-version:2026-12-28-qty-presets-1 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -270,9 +270,11 @@ body.dark-mode .previous-order-row.recent-order{border-color:#ffb64b}
 .qty-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:4px 0 7px}
 .qty-presets .qty-preset{padding:4px 1px;border:1px solid #cbd6e7;border-radius:6px;background:transparent;color:#314c75;font:inherit;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;line-height:1.25;min-height:34px}
 .qty-presets .qty-preset:active{background:#dceafc;border-color:#5075af;color:#183861}
+.qty-presets .qty-preset.selected{background:#20a464;border-color:#20a464;color:#fff}
 .qty-presets .qty-preset:focus-visible{outline:2px solid #5075af;outline-offset:1px}
 body.dark-mode .qty-presets .qty-preset{background:#202d42!important;border-color:#657c9d;color:#e2edff}
 body.dark-mode .qty-presets .qty-preset:active{background:#354c71!important;color:white}
+body.dark-mode .qty-presets .qty-preset.selected{background:#20a464!important;border-color:#20a464;color:#fff}
 .qty-controls button{background:#f0f0f0;border:none;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:15px;font-weight:bold}
 .cart-footer{padding:15px;border-top:2px solid #eee}
 .total{display:flex;justify-content:space-between;font-size:17px;font-weight:bold;margin-bottom:12px}
@@ -1357,7 +1359,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-26-sync-blue-icon-5';
+const APP_VERSION='2026-12-28-qty-presets-1';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1509,7 +1511,7 @@ function quantityPresets(product,addToCart=false){
   if(!allowsQuantityPresets(product))return '';
   return '<div class="qty-presets" role="group" aria-label="كميات جاهزة">'+
     ['0.25','0.50','0.125'].map(value=>
-      `<button class="qty-preset" type="button" data-no-i18n dir="ltr" data-qty="${value}" ${addToCart?`data-preset-product-id="${esc(product.id)}"`:''} onclick="addQuantityPreset(this)">${quantityPresetLabel(value)}</button>`).join('')+'</div>';
+      `<button class="qty-preset" type="button" data-no-i18n dir="ltr" aria-pressed="false" data-qty="${value}" ${addToCart?`data-preset-product-id="${esc(product.id)}"`:''} onclick="addQuantityPreset(this)">${quantityPresetLabel(value)}</button>`).join('')+'</div>';
 }
 function renderPersonQuantityPresets(){
   const select=document.getElementById('personOrderProduct');
@@ -1521,7 +1523,17 @@ function addQuantityPreset(button){
   const addToCart=button.hasAttribute('data-preset-product-id');
   const id=addToCart?button.dataset.presetProductId:document.getElementById('personOrderProduct').value;
   if(!allowsQuantityPresets(products.find(p=>String(p.id)===id)))return;
-  if(addToCart)addProductToCart(id,qty);else addPersonOrderLine(qty);
+  const entry=button.closest('.qty-entry');
+  const input=addToCart?entry?.querySelector('input'):document.getElementById('personOrderQty');
+  if(!input)return;
+  input.value=quantityPresetLabel(qty);
+  entry?.querySelectorAll('.qty-preset').forEach(preset=>{
+    const selected=preset===button;
+    preset.classList.toggle('selected',selected);
+    preset.setAttribute('aria-pressed',selected?'true':'false');
+  });
+  input.dispatchEvent(new Event('input',{bubbles:true}));
+  input.dispatchEvent(new Event('change',{bubbles:true}));
 }
 document.addEventListener('sitelangchange',()=>{
   document.querySelectorAll('.qty-preset').forEach(button=>{button.textContent=quantityPresetLabel(button.dataset.qty);});
