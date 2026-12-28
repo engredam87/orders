@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-people-deposit-admin-7 -->
+<!-- app-version:2026-12-28-people-dedup-8 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1462,7 +1462,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-28-account-card-reset-5';
+const APP_VERSION='2026-12-28-people-dedup-8';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -5462,6 +5462,10 @@ let peopleOrderDraft=[];
 function peopleDraftStorageKey(){const u=cloudAuth&&cloudAuth.currentUser;return u?'mystore_people_draft_'+u.uid:'mystore_people_draft_guest';}
 function savePeopleOrderDraft(){try{localStorage.setItem(peopleDraftStorageKey(),JSON.stringify(peopleOrderDraft.map(x=>({personName:x.personName,productId:Number(x.product?.id),qty:Number(x.qty)||0}))))}catch(e){}}
 function clearSubmittedPeopleDraft(items){
+  /* خصم بنود الأشخاص المجهزة لازم يحصل دايمًا، حتى لو مسودة
+     «طلبات أكثر من شخص» القديمة فاضية؛ غير كده البند يفضل مجهز
+     ويظهر تاني كطلب مؤكد في حساب الشخص (تكرار). */
+  if(typeof deductCustomerPeopleSubmitted==='function')deductCustomerPeopleSubmitted(items);
   restorePeopleOrderDraft();
   if(!peopleOrderDraft.length)return;
   (items||[]).forEach(it=>{
@@ -5477,7 +5481,6 @@ function clearSubmittedPeopleDraft(items){
   });
   peopleOrderDraft=peopleOrderDraft.filter(x=>(Number(x.qty)||0)>0.000001);
   savePeopleOrderDraft();renderPeopleOrderDraft();
-  if(typeof deductCustomerPeopleSubmitted==='function')deductCustomerPeopleSubmitted(items);
 }
 function restorePeopleOrderDraft(){try{const raw=JSON.parse(localStorage.getItem(peopleDraftStorageKey())||'[]');peopleOrderDraft=(Array.isArray(raw)?raw:[]).map(x=>({personName:String(x.personName||''),product:products.find(p=>Number(p.id)===Number(x.productId)),qty:Number(x.qty)||0})).filter(x=>x.personName&&x.product&&x.qty>0)}catch(e){peopleOrderDraft=[]}}
 function openPeopleOrderModal(){
@@ -5650,6 +5653,7 @@ async function loadCustomerPeopleData(){
     customerPeopleOrders=Object.keys(raw).map(id=>({...raw[id],orderId:raw[id]?.orderId||id})).filter(o=>o&&typeof o==='object').sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
     customerPeopleOrders.forEach(o=>{const inf=o.deliveryShareInfo;if(inf&&typeof inf==='object'&&(Number(inf.updatedAt)||0)>=(Number(ownDeliveryShareInfo&&ownDeliveryShareInfo.updatedAt)||0))ownDeliveryShareInfo=inf;registeredOrderItems(o).forEach(it=>cpEnsurePerson(it.personName));});
     (cart||[]).forEach(i=>cpEnsurePerson(i.personName));
+    reconcileCustomerPeopleDuplicates(u.uid);
     saveCustomerPeople();
     renderCustomerPeopleViews();
   }catch(e){console.warn('loadCustomerPeopleData failed:',e);}
@@ -5961,7 +5965,47 @@ function deductCustomerPeopleSubmitted(items){
     });
     person.items=(person.items||[]).filter(i=>(Number(i.qty)||0)>0.000001);
   });
-  if(changed){saveCustomerPeople();renderCustomerPeopleViews();}
+  if(changed){
+    const now=Date.now();
+    customerPeople.forEach(person=>{person.updatedAt=Math.max(Number(person.updatedAt)||0,now);});
+    saveCustomerPeople();renderCustomerPeopleViews();
+  }
+}
+/* تنضيف مرة واحدة للتكرار اللي حصل قبل إصلاح الخصم: البند المجهز
+   اللي اتقدم خلاص وظهر كطلب مؤكد بيتخصم من المجهز، فالشاي مثلًا
+   ما يظهرش مرتين في حساب الشخص. بيشتغل مرة واحدة لكل حساب،
+   وعلى الطلبات المؤكدة من وقت إطلاق سجل الأشخاص بس. */
+function reconcileCustomerPeopleDuplicates(uid){
+  const key='mystore_customer_people_dedup8_'+uid;
+  try{if(localStorage.getItem(key))return;}catch(e){return;}
+  const cutoff=Date.UTC(2026,11,28,14,40,0);
+  const confirmedQty={};
+  (customerPeopleOrders||[]).forEach(order=>{
+    if((Number(order.createdAt)||0)<cutoff)return;
+    registeredOrderItems(order).forEach(it=>{
+      const name=String(it.personName||'').trim();
+      if(!name||name==='طلب عام')return;
+      const k=name+'|'+String(it.productId);
+      confirmedQty[k]=(confirmedQty[k]||0)+(Number(it.quantity)||0);
+    });
+  });
+  let changed=false;
+  customerPeople.forEach(person=>{
+    (person.items||[]).forEach(line=>{
+      const k=person.name+'|'+String(line.productId);
+      const conf=confirmedQty[k]||0;
+      if(conf<=0)return;
+      const take=Math.min(Number(line.qty)||0,conf);
+      if(take>0){line.qty=(Number(line.qty)||0)-take;confirmedQty[k]=conf-take;changed=true;}
+    });
+    person.items=(person.items||[]).filter(i=>(Number(i.qty)||0)>0.000001);
+  });
+  try{localStorage.setItem(key,'1');}catch(e){}
+  if(changed){
+    const now=Date.now();
+    customerPeople.forEach(person=>{person.updatedAt=Math.max(Number(person.updatedAt)||0,now);});
+    saveCustomerPeople();
+  }
 }
 function exportCustomerPersonPDF(){
   const data=computeCustomerPeople();
