@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-qty-presets-1 -->
+<!-- app-version:2026-12-28-customer-header-2 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -456,7 +456,10 @@ body.dark-mode .reset-swipe.done .reset-swipe-label{color:#7ee2a8!important}
 #authLoginFields button:disabled{opacity:.55;cursor:not-allowed}
 #authRecoveryLogout{background:#e8ebf6;color:#2d3e79}
 #cloudAccountBtn{position:fixed;bottom:14px;left:14px;z-index:9000;border:0;border-radius:24px;background:#384a9b;color:white;padding:9px 13px;font-weight:bold;box-shadow:0 3px 12px #0002}
-#customerProfileBtn{position:fixed;bottom:14px;left:145px;z-index:9000;border:0;border-radius:24px;background:#16845d;color:white;padding:9px 13px;font-weight:bold;box-shadow:0 3px 12px #0002;display:none}
+header #customerProfileBtn{display:none;align-items:center;gap:7px;border:0;border-radius:999px;background:#0a6b4f;color:#fff;padding:9px 16px;font-family:inherit;font-size:14px;font-weight:800;line-height:1;cursor:pointer;box-shadow:0 3px 10px rgba(0,0,0,.25);white-space:nowrap}
+header #customerProfileBtn:active{background:#08573f}
+header #customerProfileBtn svg{width:18px;height:18px;display:block;flex:0 0 18px}
+body.dark-mode header #customerProfileBtn{background:#0a6b4f!important;color:#fff!important}
 .home-catalog-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 14px}
 .home-catalog-tools input,.home-catalog-tools select{width:100%;min-width:0;padding:11px;border:1px solid #dfe3eb;border-radius:9px;background:#fff;font-size:13px;font-family:inherit}
 @media(max-width:480px){.home-catalog-tools{grid-template-columns:1fr}}
@@ -734,7 +737,6 @@ function showAuthStartupRecovery(){
 const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 </script>
 <button id="cloudAccountBtn" type="button" onclick="logoutCloud()" style="display:none">☁️ خروج من الحساب</button>
-<button id="customerProfileBtn" type="button" onclick="openCustomerProfile()">👤 حسابي</button>
 <button id="adminOpenBtn" type="button" onclick="openAdminPanel()">🛡️ لوحة الإدارة</button>
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
@@ -777,9 +779,10 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
       </div>
     </div>
     <div class="header-actions">
-      <button type="button" id="syncHeaderBtn" class="header-btn sync-header-btn" onclick="syncHeaderClick()" aria-label="مزامنة" title="مزامنة"><span class="sync-icon"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7.5 3 3 7.5 7.5 12V9h9V6h-9V3z"/><path d="M16.5 21 21 16.5 16.5 12v3h-9v3h9v3z"/></svg></span><span id="syncBadge" class="sync-badge"></span></button>
-      <button class="header-btn" onclick="showItems()">📋</button>
-      <button class="header-btn" onclick="toggleCart()">🛒<span id="cartCount">0</span></button>
+      <button type="button" id="syncHeaderBtn" class="header-btn sync-header-btn" style="display:none" onclick="syncHeaderClick()" aria-label="مزامنة" title="مزامنة"><span class="sync-icon"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M7.5 3 3 7.5 7.5 12V9h9V6h-9V3z"/><path d="M16.5 21 21 16.5 16.5 12v3h-9v3h9v3z"/></svg></span><span id="syncBadge" class="sync-badge"></span></button>
+      <button id="customerProfileBtn" type="button" onclick="openCustomerProfile()"><svg viewBox="0 0 24 24" fill="#2196f3" aria-hidden="true"><circle cx="12" cy="8" r="4.2"/><path d="M3.5 20.5c.8-3.6 4.2-5.5 8.5-5.5s7.7 1.9 8.5 5.5c.1.5-.3 1-.9 1H4.4c-.6 0-1-.5-.9-1z"/></svg><span>حسابي</span></button>
+      <button class="header-btn" data-admin-only onclick="showItems()">📋</button>
+      <button class="header-btn" data-admin-only onclick="toggleCart()">🛒<span id="cartCount">0</span></button>
     </div>
   </header>
   <div id="adminHomeTools" data-admin-only aria-label="أدوات الإدارة على الصفحة الرئيسية">
@@ -5998,7 +6001,7 @@ function applyRoleUI(user){
   document.body.classList.toggle('admin-mode',isAdmin);
   document.body.classList.toggle('customer-mode',!!user&&!isAdmin);
   document.getElementById('adminOpenBtn').style.display='none';
-  const profileBtn=document.getElementById('customerProfileBtn');if(profileBtn)profileBtn.style.display=(user&&!isAdmin)?'block':'none';
+  const profileBtn=document.getElementById('customerProfileBtn');if(profileBtn)profileBtn.style.display=(user&&!isAdmin)?'inline-flex':'none';
   return isAdmin;
 }
 let authIsRegister=false, cloudSaveTimer=null, hadCloudUser=false;
@@ -6073,6 +6076,7 @@ function updateOfflinePill(){
   const q=offlineQueue();const pending=q.length;const parked=q.filter(o=>o.parked).length;
   badge.textContent=pending?pending.toLocaleString('ar-EG'):'';
   badge.style.display=pending?'block':'none';
+  btn.style.display=(pending||offlineSyncing)?'inline-flex':'none';
   btn.classList.toggle('syncing',!!offlineSyncing);
   let label='مزامنة';
   if(offlineSyncing)label='جارٍ المزامنة ('+pending+')';
