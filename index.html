@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-reset-permission-14 -->
+<!-- app-version:2026-12-28-delivery-perf-15 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1462,7 +1462,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-28-reset-permission-14';
+const APP_VERSION='2026-12-28-delivery-perf-15';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1687,9 +1687,18 @@ function cartLinePiastres(item){return linePiastres(effPrice(getCurrentCartProdu
 function draftLinePiastres(item){return linePiastres(effPrice(getCurrentCartProduct(item.product)),item.qty);}
 
 function effPrice(p){const d=parseFloat(p.discount)||0;return +(parseFloat(p.price)*(1-d/100)).toFixed(2)}
-function getCurrentCartProduct(item){return products.find(p=>String(p.id)===String(item&&item.id))||item||{};}
+let productIndexCache=null,productIndexSource=null,productIndexLength=-1;
+function productById(id){
+  if(id===undefined||id===null)return null;
+  if(productIndexSource!==products||productIndexLength!==(products||[]).length){
+    productIndexSource=products;productIndexLength=(products||[]).length;
+    productIndexCache=new Map((products||[]).map(x=>[String(x&&x.id),x]));
+  }
+  return productIndexCache.get(String(id))||null;
+}
+function getCurrentCartProduct(item){return productById(item&&item.id)||item||{};}
 function getDeliveryAmount(){return parseFloat(localStorage.getItem(LS_DELIVERY))||0}
-function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(v)||0));scheduleCloudSave()}
+function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(v)||0));scheduleCloudSave();if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))publishDeliverySummary(true);}
 var MIN_CUSTOMER_DELIVERY=5;
 function customerDeliverySplit(rawShare,sub,delivery){
   var share=Number(rawShare)||0,items=Number(sub)||0,del=Number(delivery)||0;
@@ -1704,7 +1713,7 @@ function deliveryShareText(split){
 function getCurrentProductForCustomerItem(item){
   if(!item)return null;
   const id=item.productId;
-  let product=id!==undefined&&id!==null?products.find(p=>String(p.id)===String(id)):null;
+  let product=productById(id);
   if(!product&&item.nameSnapshot){
     const name=String(item.nameSnapshot).trim();
     const unit=String(item.unitSnapshot||'').trim();
@@ -1728,7 +1737,7 @@ function customerSubtotal(customer){
 function registeredOrderItems(order){return Array.isArray(order.items)?order.items:Object.values(order.items||{});}
 function getCurrentProductForRegisteredItem(item){
   const id=item&&item.productId;
-  let product=id!==undefined&&id!==null?products.find(p=>String(p.id)===String(id)):null;
+  let product=productById(id);
   if(!product&&item&&item.name){
     const itemName=String(item.name).trim();
     const itemUnit=String(item.unit||'').trim();
@@ -1817,9 +1826,9 @@ let registeredCustomersLoaded=false,ownDeliveryShareInfo=null;
 const DELIVERY_META_ID=999999999;
 const MAINT_META_ID=999999998;
 let maintenanceInfo=null;
-let catalogDeliveryInfo=null,lastCatalogDeliverySig='';
+let catalogDeliveryInfo=null,lastCatalogDeliverySig='',deliveryMetaIndex=-1;
 function extractDeliveryMeta(list){
-  return (list||[]).filter(item=>{
+  return (list||[]).filter((item,itemIndex)=>{
     if(item&&(Number(item.id)===MAINT_META_ID||item.name==='__maintenance__')){
       try{const info=JSON.parse(item.desc||'{}');
         if(info&&typeof info==='object'&&(Number(info.updatedAt)||0)>=(Number(maintenanceInfo&&maintenanceInfo.updatedAt)||0))maintenanceInfo=info;
@@ -1827,6 +1836,7 @@ function extractDeliveryMeta(list){
       return false;
     }
     if(item&&(Number(item.id)===DELIVERY_META_ID||item.name==='__delivery_summary__')){
+      deliveryMetaIndex=itemIndex;
       try{const info=JSON.parse(item.desc||'{}');
         if(info&&typeof info==='object'&&(Number(info.updatedAt)||0)>=(Number(catalogDeliveryInfo&&catalogDeliveryInfo.updatedAt)||0))catalogDeliveryInfo=info;
       }catch(e){}
@@ -1838,8 +1848,9 @@ function extractDeliveryMeta(list){
 function catalogPayload(){
   const list=(products||[]).filter(item=>Number(item&&item.id)!==DELIVERY_META_ID&&Number(item&&item.id)!==MAINT_META_ID);
   if(catalogDeliveryInfo&&typeof catalogDeliveryInfo==='object'){
+    deliveryMetaIndex=list.length;
     list.push({id:DELIVERY_META_ID,name:'__delivery_summary__',desc:JSON.stringify(catalogDeliveryInfo),price:0,discount:0,unit:'',cat:'',emoji:'🚚'});
-  }
+  }else deliveryMetaIndex=-1;
   if(maintenanceInfo&&typeof maintenanceInfo==='object'){
     list.push({id:MAINT_META_ID,name:'__maintenance__',desc:JSON.stringify(maintenanceInfo),price:0,discount:0,unit:'',cat:'',emoji:'🛠️'});
   }
@@ -1920,14 +1931,14 @@ setInterval(()=>{
   }
   applyMaintenanceState();
 },60000);
-let deliveryPublishTimer=null,lastPublishedDeliveryShares={};
+let deliveryPublishTimer=null,lastPublishedDeliveryShares={},pendingDeliveryPublish=false,pendingDeliveryForce=false;
 /* حصة التوصيل توصل للعميل داخل عقدته deposits/{uid}: العميل يقرأ عقدته فقط
    والمدير وحده يكتب فيها (نفس صلاحيات المقدم). مسار catalog/deliverySummary
    مرفوض بقواعد RTDB (401) فلا يُستخدم. */
 function publishDeliverySummary(force){
   const user=cloudAuth&&cloudAuth.currentUser;
   if(!isAdminAccount(user)||!cloudDb||!cloudReady)return;
-  if(!registeredCustomersLoaded){loadRegisteredCustomersInManage();return;}
+  if(!registeredCustomersLoaded){pendingDeliveryPublish=true;pendingDeliveryForce=pendingDeliveryForce||!!force;loadRegisteredCustomersInManage();return;}
   clearTimeout(deliveryPublishTimer);
   deliveryPublishTimer=setTimeout(()=>{
     const current=cloudAuth&&cloudAuth.currentUser;
@@ -1937,7 +1948,19 @@ function publishDeliverySummary(force){
     const aggSig=JSON.stringify({...agg,updatedAt:0});
     if(force||lastCatalogDeliverySig!==aggSig){
       lastCatalogDeliverySig=aggSig;catalogDeliveryInfo=agg;
-      cloudDb.ref('catalog/products').set(catalogPayload()).catch(err=>{lastCatalogDeliverySig='';console.warn('تعذر نشر ملخص التوصيل في الكتالوج:',err);});
+      const metaItem={id:DELIVERY_META_ID,name:'__delivery_summary__',desc:JSON.stringify(agg),price:0,discount:0,unit:'',cat:'',emoji:'🚚'};
+      const writeFullCatalog=()=>cloudDb.ref('catalog/products').set(catalogPayload()).then(()=>{lastCatalogProductsSig=JSON.stringify(products||[]);});
+      if(deliveryMetaIndex>=0){
+        /* تحديث بند الميتا بس بدل كتابة الكتالوج كله، بعد التأكد إن الخانة دي هي بند التوصيل فعلًا. */
+        const metaRef=cloudDb.ref('catalog/products/'+deliveryMetaIndex);
+        metaRef.once('value').then(snap=>{
+          const cur=snap.val();
+          if(cur&&(Number(cur.id)===DELIVERY_META_ID||cur.name==='__delivery_summary__'))return metaRef.set(metaItem);
+          return writeFullCatalog();
+        }).catch(err=>{lastCatalogDeliverySig='';console.warn('تعذر نشر ملخص التوصيل في الكتالوج:',err);});
+      }else{
+        writeFullCatalog().catch(err=>{lastCatalogDeliverySig='';console.warn('تعذر نشر ملخص التوصيل في الكتالوج:',err);});
+      }
     }
     registeredCustomers.forEach(c=>{
       if(!c||!c.uid||!(c.orders&&c.orders.length))return;
@@ -1955,6 +1978,9 @@ function publishDeliverySummary(force){
 }
 function customerDeliveryShareFor(sub){
   const info=ownDeliveryShareInfo;
+  const aggNew=catalogDeliveryInfo;
+  if(aggNew&&(Number(aggNew.updatedAt)||0)>(Number(info&&info.updatedAt)||0)&&Number(aggNew.grandSubtotal)>0&&sub>0)
+    return customerDeliverySplit(Number(aggNew.delivery)*Math.min(sub/Number(aggNew.grandSubtotal),1),sub,Number(aggNew.delivery));
   if(!info||typeof info!=='object'||!(Number(info.delivery)>0)){
     const agg=catalogDeliveryInfo;
     if(agg&&Number(agg.delivery)>0&&Number(agg.grandSubtotal)>0&&sub>0)
@@ -2089,8 +2115,8 @@ window.addEventListener('popstate',function(e){
   const run=function(){initPageHistory()};
   try{if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',run);else run()}catch(e){}
 })();
-function showStore(){renderHomeSummary();showPage('storePage')}
-function showItems(){renderItems();showPage('itemsPage')}
+function showStore(){showPage('storePage');renderHomeSummary()}
+function showItems(){showPage('itemsPage');renderItems()}
 function backFromItems(){if(history.state&&history.state.catalogJump)history.back();else showStore();}
 const catalogSourceModals=new Set(['registeredOrderEditorModal','peopleOrderModal','customerPeopleSummary','aggregatedItemsModal','customerPeopleSummaryModal','customerPeopleAggregatedModal']);
 let catalogRevealTimer=null;
@@ -2127,7 +2153,7 @@ function openCatalogFromEmoji(event,button){
   visible.scrollIntoView({block:'center',inline:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   catalogRevealTimer=setTimeout(()=>targets.forEach(el=>el.classList.remove('catalog-reveal')),3200);
 }
-function showCustomers(){renderCustomers();showPage('customersPage');if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))loadRegisteredCustomersInManage();}
+function showCustomers(){showPage('customersPage');renderCustomers();if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))loadRegisteredCustomersInManage();}
 function openRoom5(){renderRoom5();showPage('room5Page');}
 function backFromRoom5(){if(history.state&&history.state.page==='room5Page')history.back();else showCustomers();}
 function backFromCustomerSummary(){if(history.state&&history.state.page==='customerSummaryPage')history.back();else showCustomers();}
@@ -2149,7 +2175,7 @@ function renderHomeCatalogCategories(){
 }
 function renderCustomerHomeCatalog(){
   const host=document.getElementById('homeCustomerProducts');
-  if(!host)return;
+  if(!host||currentPageId()!=='storePage')return;
   const isCustomer=!!(cloudAuth&&cloudAuth.currentUser&&!isAdminAccount(cloudAuth.currentUser));
   if(!isCustomer){host.innerHTML='';return;}
   renderHomeCatalogCategories();
@@ -2171,6 +2197,7 @@ function renderCustomerHomeCatalog(){
 }
 
 function renderHomeSummary(){
+  if(currentPageId()!=='storePage')return;
   renderCustomerHomeCatalog();
   const grid=document.getElementById('homeSummary');
   const breakdown=document.getElementById('homeBreakdown');
@@ -2505,6 +2532,7 @@ function renderDatalists(){
 }
 
 function renderItems(){
+  if(currentPageId()!=='itemsPage')return;
   renderFilterBar();renderDatalists();
   const isAdmin=isAdminAccount(cloudAuth&&cloudAuth.currentUser);
   const list=document.getElementById('itemsList');
@@ -3358,6 +3386,7 @@ function renderRoom5(){
   list.innerHTML=customers.length?customers.map(c=>ordinaryCustomerCardHtml(c,grandSubtotal)).join(''):'<div style="text-align:center;padding:40px;color:#999">لا يوجد عملاء عاديين</div>';
 }
 function renderCustomers(){
+  if(!['customersPage','room5Page','customerSummaryPage'].includes(currentPageId()))return;
   const list=document.getElementById('customersList');
   const grandSubtotal=getGrandSubtotal();
   const delivery=getDeliveryAmount();
@@ -3418,9 +3447,14 @@ async function loadRegisteredCustomersInManage(){
     }).filter(c=>c.orders.length>0||c.cleared||!removedUids[c.uid]).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
     registeredCustomersLoaded=true;
     syncResetArchivesToCustomerPreviousOrders();
-    renderCustomers();
-    if(customerSummaryOpen())renderCustomerSummary();
-    renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
+    const pageNow=currentPageId();
+    if(pageNow==='customersPage'||pageNow==='room5Page')renderCustomers();
+    if(customerSummaryOpen()&&pageNow==='customerSummaryPage')renderCustomerSummary();
+    if(document.getElementById('customersSummaryModal')?.classList.contains('active'))renderCustomersSummary();
+    if(document.getElementById('aggregatedItemsModal')?.classList.contains('active'))renderAggregatedItems();
+    if(pageNow==='storePage')renderHomeSummary();
+    if(pendingDeliveryPublish){pendingDeliveryPublish=false;const f=pendingDeliveryForce;pendingDeliveryForce=false;publishDeliverySummary(f);}
+    else if(!catalogDeliveryInfo||Number(catalogDeliveryInfo.delivery)!==getDeliveryAmount()||Math.abs((Number(catalogDeliveryInfo.grandSubtotal)||0)-getGrandSubtotal())>0.005)publishDeliverySummary(false);
     /* لا نشر حصة توصيل عند التحميل/التنقل/المزامنة الحية: النشر المشتق
        بيحصل بس مع تعديل فعلي، وإلا كل فتح يعمل
        عمليات مزامنة من غير ما رضا يعدّل حاجة. */
@@ -5895,10 +5929,10 @@ async function loadCustomerPeopleData(){
   loadCustomerPeopleRegistry();
   const req=++customerPeopleRequest;
   try{
-    const [snap,deliverySnap,peopleSnap]=await Promise.all([cloudDb.ref('orders/'+u.uid).once('value'),cloudDb.ref('deposits/'+u.uid).once('value').catch(()=>null),cloudDb.ref('mystore/'+u.uid).once('value').catch(()=>null)]);
+    const [snap,deliverySnap,peopleListSnap,peopleDeletedSnap,peopleUpdatedSnap]=await Promise.all([cloudDb.ref('orders/'+u.uid).once('value'),cloudDb.ref('deposits/'+u.uid).once('value').catch(()=>null),cloudDb.ref('mystore/'+u.uid+'/customerPeople').once('value').catch(()=>null),cloudDb.ref('mystore/'+u.uid+'/customerPeopleDeleted').once('value').catch(()=>null),cloudDb.ref('mystore/'+u.uid+'/customerPeopleUpdatedAt').once('value').catch(()=>null)]);
     if(req!==customerPeopleRequest||!cpUser()||cpUser().uid!==u.uid)return;
     if(deliverySnap)ownDeliveryShareInfo=(deliverySnap.val()||{}).deliveryShareInfo||null;
-    const cloudStore=peopleSnap?(peopleSnap.val()||{}):{};mergeCustomerPeopleFromCloud(cloudStore.customerPeople,cloudStore.customerPeopleDeleted);
+    const cloudStore={customerPeople:peopleListSnap?peopleListSnap.val():null,customerPeopleDeleted:peopleDeletedSnap?peopleDeletedSnap.val():null,customerPeopleUpdatedAt:peopleUpdatedSnap?peopleUpdatedSnap.val():null};mergeCustomerPeopleFromCloud(cloudStore.customerPeople,cloudStore.customerPeopleDeleted);
     const depNode=deliverySnap?(deliverySnap.val()||{}):{};
     const peopleResetAt=Number(depNode.peopleResetAt)||0;
     if(peopleResetAt&&(Number(cloudStore.customerPeopleUpdatedAt)||0)<=peopleResetAt&&customerPeople.some(x=>(Number(x.deposit)||0)>0||(x.items||[]).length)){
@@ -5907,7 +5941,7 @@ async function loadCustomerPeopleData(){
     }
     const raw=snap.val()||{};
     customerPeopleOrders=Object.keys(raw).map(id=>({...raw[id],orderId:raw[id]?.orderId||id})).filter(o=>o&&typeof o==='object').sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
-    customerPeopleOrders.forEach(o=>{const inf=o.deliveryShareInfo;if(inf&&typeof inf==='object'&&(Number(inf.updatedAt)||0)>=(Number(ownDeliveryShareInfo&&ownDeliveryShareInfo.updatedAt)||0))ownDeliveryShareInfo=inf;registeredOrderItems(o).forEach(it=>cpEnsurePerson(it.personName));});
+    customerPeopleOrders.forEach(o=>{const inf=o.deliveryShareInfo;if(inf&&typeof inf==='object'&&(Number(inf.updatedAt)||0)>(Number(ownDeliveryShareInfo&&ownDeliveryShareInfo.updatedAt)||0))ownDeliveryShareInfo=inf;registeredOrderItems(o).forEach(it=>cpEnsurePerson(it.personName));});
     (cart||[]).forEach(i=>cpEnsurePerson(i.personName));
     reconcileCustomerPeopleDuplicates(u.uid);
     saveCustomerPeople();
@@ -6312,7 +6346,7 @@ function startAdminOrdersLiveSync(user){
   if(!user||!cloudDb||!isAdminAccount(user))return;
   if(adminOrdersLiveRef){try{adminOrdersLiveRef.off('value');}catch(e){}}(adminLiveRefs||[]).forEach(r=>{try{r.off('value');}catch(e){}});adminLiveRefs=[];
   adminOrdersLiveRef=cloudDb.ref('orders');
-  const refresh=()=>{if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;clearTimeout(adminOrdersLiveTimer);adminOrdersLiveTimer=setTimeout(()=>{loadRegisteredCustomersInManage();},1200);};
+  const refresh=()=>{if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;clearTimeout(adminOrdersLiveTimer);adminOrdersLiveTimer=setTimeout(()=>{loadRegisteredCustomersInManage();},3000);};
   adminOrdersLiveRef.on('value',refresh,err=>console.warn('تعذر متابعة طلبات العملاء لحظيًا عند المدير:',err));
   /* مقدم الأشخاص بيتزامن في mystore/{uid} ومقدم الإدارة في deposits،
      فالمدير يسمع الاتنين ويحدّث حساب العميل لحظيًا. */
@@ -6356,11 +6390,12 @@ function startCustomerLiveSync(user){
     const fresh=normalizeProductList(snap.val());
     applyMaintenanceState();
     const deliveryChanged=JSON.stringify(catalogDeliveryInfo)!==prevDelivery;
-    if(JSON.stringify(fresh)===JSON.stringify(products)){
+    const freshSig=JSON.stringify(fresh);
+    if(freshSig===lastCatalogProductsSig){
       if(deliveryChanged)refreshCustomerOrderViews();
       return;
     }
-    products=fresh;
+    products=fresh;lastCatalogProductsSig=freshSig;
     try{localStorage.setItem(LS_PRODUCTS,JSON.stringify(products));}catch(e){}
     refreshStoreViews();refreshCustomerOrderViews();
   },err=>console.warn('تعذر متابعة قائمة البنود لحظيًا:',err));
@@ -7215,7 +7250,7 @@ function normalizeProductList(value){
   }
   return [];
 }
-let lastCloudSaveSig='';
+let lastCloudSaveSig='',lastCatalogProductsSig='';
 function scheduleCloudSave(){
   if(!cloudReady||!cloudUid||!cloudDb)return;
   clearTimeout(cloudSaveTimer);
@@ -7223,21 +7258,28 @@ function scheduleCloudSave(){
     try{
       const user=cloudAuth&&cloudAuth.currentUser;
       const payload=cloudPayload();
-      const catalog=isAdminAccount(user)?catalogPayload():null;
-      const sig=JSON.stringify({uid:cloudUid,cart:payload.cart,customers:payload.customers,delivery:payload.delivery,catalog:catalog?JSON.stringify(products||[])+JSON.stringify({...catalogDeliveryInfo,updatedAt:0}):null});
+      const isAdmin=isAdminAccount(user);
+      const productsSig=isAdmin?JSON.stringify(products||[]):'';
+      const catalogNeeded=isAdmin&&productsSig!==lastCatalogProductsSig;
+      const sig=JSON.stringify({uid:cloudUid,cart:payload.cart,customers:payload.customers,delivery:payload.delivery,catalog:catalogNeeded?productsSig:null});
       if(sig===lastCloudSaveSig)return;
       lastCloudSaveSig=sig;
       await cloudDb.ref('mystore/'+cloudUid).update(payload);
-      if(catalog){
-        await cloudDb.ref('catalog/products').set(catalog);
+      if(catalogNeeded){
+        await cloudDb.ref('catalog/products').set(catalogPayload());
+        lastCatalogProductsSig=productsSig;
         publishDeliverySummary();
       }
     }catch(e){lastCloudSaveSig='';toast('⚠️ تعذر حفظ التغييرات في السحابة. تحقق من الاتصال.',true);}
   },650);
 }
 function refreshStoreViews(){
-  renderHomeSummary();renderItems();renderCustomers();updateCart();
-  if(customerSummaryOpen())renderCustomerSummary();
+  const page=currentPageId();
+  if(page==='storePage')renderHomeSummary();
+  if(page==='itemsPage')renderItems();
+  if(page==='customersPage'||page==='room5Page')renderCustomers();
+  updateCart();
+  if(customerSummaryOpen()&&page==='customerSummaryPage')renderCustomerSummary();
 }
 function showCloudGate(mode,message){
   document.getElementById('authGate').style.display='flex';
@@ -7313,7 +7355,7 @@ async function loadCloudForUser(user){
     if(!cloudAuth.currentUser||cloudAuth.currentUser.uid!==user.uid)return;
     cloudReady=true;
     try{pruneOfflineQueue();if(navigator.onLine)replayOfflineQueue(false);}catch(e){}
-    try{lastCloudSaveSig=JSON.stringify({uid:user.uid,cart,customers,delivery:getDeliveryAmount(),catalog:isAdmin?JSON.stringify(products||[])+JSON.stringify({...catalogDeliveryInfo,updatedAt:0}):null});}catch(e){}
+    try{lastCatalogProductsSig=JSON.stringify(products||[]);lastCloudSaveSig=JSON.stringify({uid:user.uid,cart,customers,delivery:getDeliveryAmount(),catalog:null});}catch(e){}
     updateOfflinePill();
     startCustomerLiveSync(user);
     if(!isAdmin){loadCustomerPeopleRegistry();loadCustomerPeopleData();}
