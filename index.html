@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-28-sync-stuck-19 -->
+<!-- app-version:2026-12-29-disable-switch-20 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -509,10 +509,19 @@ body.admin-mode #adminHomeTools{display:grid}
 #adminPanel .admin-account-state.enabled{background:#e3f6ec;color:#0d7a4a}
 #adminPanel .admin-account-state.disabled{background:#fde8e5;color:#b42318}
 body.dark-mode #adminPanel .admin-account-state{background:transparent!important;border:1px solid #8a94a6}
-#adminPanel .admin-disable-btn{display:block;width:100%;margin-top:10px;padding:11px!important;border-radius:9px!important;color:#fff!important;font-size:14px}
-#adminPanel .admin-disable-btn.disable{background:#c0392b!important}
-#adminPanel .admin-disable-btn.enable{background:#16845d!important}
-#adminPanel .admin-disable-btn:disabled{opacity:.6;cursor:wait}
+#adminPanel .admin-account-switch-row{display:flex;align-items:center;gap:14px;margin-top:10px;padding-top:10px;border-top:1px solid #e5e8ef}
+#adminPanel .admin-account-switch-label{font-weight:bold;font-size:15px;color:#16324f}
+#adminPanel .admin-account-switch-state{font-weight:bold;font-size:14px}
+#adminPanel .admin-account-switch-state.enabled{color:#0d7a4a}
+#adminPanel .admin-account-switch-state.disabled{color:#c0392b}
+#adminPanel .admin-account-switch{margin-inline-start:auto;position:relative;flex:0 0 auto;width:68px;height:38px;padding:0!important;border:0;border-radius:999px;cursor:pointer;transition:background .2s}
+#adminPanel .admin-account-switch.on{background:#0aa06e!important}
+#adminPanel .admin-account-switch.off{background:#1d2b4f!important}
+#adminPanel .admin-account-switch .knob{position:absolute;top:4px;width:30px;height:30px;border-radius:50%;background:#eef2f8;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:left .2s}
+#adminPanel .admin-account-switch.on .knob{left:34px}
+#adminPanel .admin-account-switch.off .knob{left:4px}
+#adminPanel .admin-account-switch:disabled{opacity:.6;cursor:wait}
+body.dark-mode #adminPanel .admin-account-switch-label{color:#fff}
 </style>
 
 <style id="siteDarkModeStyles">
@@ -750,7 +759,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
-    <div class="admin-note">بيانات الحسابات المسجلة في قاعدة متجري. من هنا تقدر تعطّل أي حساب عميل أو تفعّله: العميل المعطّل مش هيقدر يطلب، ويرجع يشتغل بزر التفعيل.</div>
+    <div class="admin-note">بيانات الحسابات المسجلة في قاعدة متجري. من هنا تقدر تحظر أي حساب عميل أو تفعّله بالمفتاح: المفتاح شغال يعني الحساب مفعّل ويقدر يطلب، والمفتاح مطفي يعني الحساب محظور وما يقدرش يطلب.</div>
     <div class="maint-admin-card">
       <h3>🛠️ وضع الصيانة</h3>
       <p>لما تشغّله، كل عميل مسجل هيشوف شاشة «الموقع تحت الصيانة» ومش هيقدر يطلب. حسابك كمدير يفضل شغال عادي. وبعد تاريخ الانتهاء الصيانة تقف لوحدها.</p>
@@ -1471,7 +1480,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-28-disable-account-18';
+const APP_VERSION='2026-12-29-disable-switch-20';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -7704,13 +7713,8 @@ async function loadAdminUsers(){
       const phone=esc(p.phone||legacy.phone||'غير مسجل');
       const created=p.createdAt?siteDateHtml(p.createdAt):'غير متاح';
       const updated=p.updatedAt?siteDateHtml(p.updatedAt):(legacy.updatedAt?siteDateHtml(legacy.updatedAt):'غير متاح');
-      const stateBadge=disabled
-        ?'<span class="admin-account-state disabled">معطّل</span>'
-        :'<span class="admin-account-state enabled">مفعّل</span>';
-      const toggleBtn=disabled
-        ?`<button type="button" class="admin-disable-btn enable" onclick="toggleAdminAccountDisabled('${esc(uid)}',false,this)">✅ تفعيل الحساب</button>`
-        :`<button type="button" class="admin-disable-btn disable" onclick="toggleAdminAccountDisabled('${esc(uid)}',true,this)">⛔ تعطيل الحساب</button>`;
-      return `<div class="admin-user${disabled?' disabled':''}"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b>${stateBadge}<br>📱 <span class="phone-ltr" dir="ltr">${phone}</span><br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div>${toggleBtn}</div>`;
+      const switchRow=`<div class="admin-account-switch-row"><span class="admin-account-switch-label">حالة الحساب</span><span class="admin-account-switch-state ${disabled?'disabled':'enabled'}">${disabled?'محظور':'مفعّل'}</span><button type="button" dir="ltr" role="switch" aria-checked="${disabled?'false':'true'}" aria-label="حالة الحساب" class="admin-account-switch ${disabled?'off':'on'}" onclick="toggleAdminAccountDisabled('${esc(uid)}',${disabled?'false':'true'},this)"><span class="knob"></span></button></div>`;
+      return `<div class="admin-user${disabled?' disabled':''}"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 <span class="phone-ltr" dir="ltr">${phone}</span><br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div>${switchRow}</div>`;
     }).join('');
   }catch(e){
     console.error('loadAdminUsers failed:',e);
@@ -7723,9 +7727,8 @@ async function loadAdminUsers(){
 async function toggleAdminAccountDisabled(uid,disabled,btn){
   const user=cloudAuth&&cloudAuth.currentUser;
   if(!user||!isAdminAccount(user)||!cloudDb)return toast('هذه الوظيفة متاحة للمدير فقط',true);
-  if(!confirm(disabled?'تعطيل حساب العميل ده؟ مش هيقدر يطلب لحد ما تفعّله تاني.':'تفعيل حساب العميل ده؟ هيرجع يقدر يطلب.'))return;
-  const originalText=btn?btn.textContent:'';
-  if(btn){btn.disabled=true;btn.textContent='جارٍ الحفظ...';}
+  if(!confirm(disabled?'حظر حساب العميل ده؟ مش هيقدر يطلب لحد ما تفعّله تاني.':'تفعيل حساب العميل ده؟ هيرجع يقدر يطلب.'))return;
+  if(btn)btn.disabled=true;
   const info={disabled:!!disabled,updatedAt:Date.now(),updatedBy:cloudUid||null};
   const withTimeout=promise=>{let timer;return Promise.race([promise,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new Error('write-timeout')),20000);})]).finally(()=>clearTimeout(timer));};
   let amount=Number(registeredDeposits[uid])||0;
@@ -7742,10 +7745,10 @@ async function toggleAdminAccountDisabled(uid,disabled,btn){
   const saved=results.some(r=>r.status==='fulfilled');
   if(!saved){
     console.error('toggleAdminAccountDisabled failed:',results.map(r=>r.reason));
-    if(btn){btn.disabled=false;btn.textContent=originalText;}
+    if(btn)btn.disabled=false;
     return toast('تعذر حفظ حالة الحساب. تأكد من الاتصال وصلاحيات Firebase.',true);
   }
-  toast(disabled?'⛔ تم تعطيل الحساب، العميل مش هيقدر يطلب.':'✅ تم تفعيل الحساب، العميل يقدر يطلب تاني.');
+  toast(disabled?'⛔ تم حظر الحساب، العميل مش هيقدر يطلب.':'✅ تم تفعيل الحساب، العميل يقدر يطلب تاني.');
   await loadAdminUsers();
 }
 function toggleAdminDetails(i){
@@ -7831,6 +7834,8 @@ Object.assign(DICT,{
   'تفعيل الحساب':'Enable account',
   'مفعّل':'Enabled',
   'معطّل':'Disabled',
+  'حالة الحساب':'Account status',
+  'محظور':'Blocked',
   'تفاصيل الطلب':'Order details',
   'تعذر فتح الطلب. حدّث قائمة الطلبات وجرب تاني.':'Could not open the order. Refresh the list and try again.',
   'سجّل الدخول لعرض طلباتك السابقة.':'Sign in to see your previous orders.',
