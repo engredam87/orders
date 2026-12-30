@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-30-delivery-default-23 -->
+<!-- app-version:2026-12-30-delivery-min-items-24 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1480,7 +1480,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-30-delivery-default-23';
+const APP_VERSION='2026-12-30-delivery-min-items-24';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1564,16 +1564,17 @@ function mergePreviousOrderNodes(depNode,storeNode){
 }
 function accountSummariesAtReset(orders,deposits,peopleByUid,localCustomers,deliveryAmount){
   const delivery=Number(deliveryAmount)||0;
-  const subByUid={};
+  const subByUid={},itemsByUid={};
   Object.keys(orders||{}).forEach(function(uid){
     const node=orders[uid];if(!node||typeof node!=='object')return;
-    let cents=0;
+    let cents=0,itemCount=0;
     Object.keys(node).forEach(function(key){
       const o=node[key];if(!o||typeof o!=='object')return;
+      itemCount+=registeredOrderItems(o).filter(function(it){return it&&typeof it==='object';}).length;
       const total=Number(o.total);
       cents+=Number.isFinite(total)?toPiastres(total):toPiastres(registeredOrderSubtotal(o));
     });
-    subByUid[uid]=cents/100;
+    subByUid[uid]=cents/100;itemsByUid[uid]=itemCount;
   });
   let grandCents=Object.keys(subByUid).reduce(function(n,uid){return n+toPiastres(subByUid[uid]);},0);
   (Array.isArray(localCustomers)?localCustomers:[]).forEach(function(c){
@@ -1596,8 +1597,8 @@ function accountSummariesAtReset(orders,deposits,peopleByUid,localCustomers,deli
     const deposit=adminDeposit+peopleDeposit;
     const info=depNode&&typeof depNode==='object'?depNode.deliveryShareInfo:null;
     let deliveryShare;
-    if(info&&typeof info==='object'&&Number.isFinite(Number(info.share)))deliveryShare=customerDeliverySplit(Number(info.share),sub,delivery).share;
-    else deliveryShare=customerDeliverySplit(grand>0?delivery*(sub/grand):0,sub,delivery).share;
+    if(info&&typeof info==='object'&&Number.isFinite(Number(info.share)))deliveryShare=customerDeliverySplit(Number(info.share),sub,delivery,(itemsByUid[uid]||0)>0).share;
+    else deliveryShare=customerDeliverySplit(grand>0?delivery*(sub/grand):0,sub,delivery,(itemsByUid[uid]||0)>0).share;
     const totalCents=toPiastres(sub)+toPiastres(deliveryShare);
     out[uid]={
       subtotal:toPiastres(sub)/100,
@@ -1783,13 +1784,17 @@ var DEFAULT_DELIVERY_AMOUNT=5;
 function normalizeDeliveryAmount(v){var n=parseFloat(v);return (Number.isFinite(n)&&n>0)?n:DEFAULT_DELIVERY_AMOUNT;}
 function getDeliveryAmount(){return normalizeDeliveryAmount(localStorage.getItem(LS_DELIVERY));}
 function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(normalizeDeliveryAmount(v)));scheduleCloudSave();if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))publishDeliverySummary(true);}
-/* قاعدة رضا 2026-12-30: حصة توصيل أي عميل عنده بنود حد أدنى ٥ جنيه،
-   لو الحصة صفر أو أقل من ٥ تبقى ٥، حتى لو مبلغ التوصيل الكلي صفر.
-   العميل اللي ما عندوش بنود حصته صفر. وحدة واحدة بمسؤولية واحدة (SOLID). */
+/* قاعدة رضا 2026-12-30: العميل لو عنده بنود وإجمالي مبلغ التوصيل صفر
+   يتحسب له ٥ جنيه توصيل كحد أدنى، بشرط يكون عنده بنود فعلًا.
+   الشرط وجود بنود لا قيمة البنود: بنود قيمتها صفر تاخد الحد الأدنى،
+   والعميل اللي ما عندوش بنود حصته صفر حتى لو فيه حصة قديمة محفوظة.
+   وحدة واحدة بمسؤولية واحدة (SOLID) وكل الشاشات تمرر hasItems صراحة. */
 var MIN_CUSTOMER_DELIVERY=5;
-function customerDeliverySplit(rawShare,sub,delivery){
-  var share=Number(rawShare)||0,items=Number(sub)||0;
-  if(items>0&&share<MIN_CUSTOMER_DELIVERY)return{share:MIN_CUSTOMER_DELIVERY,original:share,floored:true};
+function customerDeliverySplit(rawShare,sub,delivery,hasItems){
+  var share=Number(rawShare)||0;
+  var withItems=(hasItems===undefined)?(Number(sub)||0)>0:!!hasItems;
+  if(!withItems)return{share:0,original:share,floored:false};
+  if(share<MIN_CUSTOMER_DELIVERY)return{share:MIN_CUSTOMER_DELIVERY,original:share,floored:true};
   return{share:share,original:share,floored:false};
 }
 function deliveryShareText(split){
@@ -1899,7 +1904,7 @@ function getAllDeposits(){return customers.reduce((s,c)=>s+(parseFloat(c.deposit
 function getCustomerTotals(customer,grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
   const sub=customerSubtotal(customer),delivery=getDeliveryAmount();
-  const deliverySplit=customerDeliverySplit(grandSubtotal>0?delivery*(sub/grandSubtotal):0,sub,delivery);
+  const deliverySplit=customerDeliverySplit(grandSubtotal>0?delivery*(sub/grandSubtotal):0,sub,delivery,(customer.items||[]).length>0);
   const deliveryShare=deliverySplit.share,deliveryShareRaw=deliverySplit.original,deliveryFloored=deliverySplit.floored,deliveryLabel=deliveryShareText(deliverySplit);
   const total=sub+deliveryShare,deposit=parseFloat(customer.deposit)||0,net=total-deposit;
   let totalQty=0;(customer.items||[]).forEach(i=>{totalQty+=Number(i.qty)||0});
@@ -1908,7 +1913,7 @@ function getCustomerTotals(customer,grandSubtotal){
 function getRegisteredTotals(customer,grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
   const sub=registeredCustomerSubtotal(customer),delivery=getDeliveryAmount();
-  const deliverySplit=customerDeliverySplit(grandSubtotal>0?delivery*(sub/grandSubtotal):0,sub,delivery);
+  const deliverySplit=customerDeliverySplit(grandSubtotal>0?delivery*(sub/grandSubtotal):0,sub,delivery,(customer.orders||[]).some(function(o){return registeredOrderItems(o).length>0;}));
   const deliveryShare=deliverySplit.share,deliveryShareRaw=deliverySplit.original,deliveryFloored=deliverySplit.floored,deliveryLabel=deliveryShareText(deliverySplit);
   const total=sub+deliveryShare,adminDeposit=parseFloat(registeredDeposits[customer.uid])||0,peopleDeposit=parseFloat(registeredPeopleDeposits[customer.uid])||0,deposit=adminDeposit+peopleDeposit;
   let totalQty=0;(customer.orders||[]).forEach(o=>registeredOrderItems(o).forEach(i=>{totalQty+=Number(i.quantity??i.qty)||0}));return{sub,deliveryShare,deliveryShareRaw,deliveryFloored,deliveryLabel,total,deposit,adminDeposit,peopleDeposit,net:total-deposit,totalQty,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
@@ -2061,7 +2066,7 @@ function publishDeliverySummary(force){
     registeredCustomers.forEach(c=>{
       if(!c||!c.uid||!(c.orders&&c.orders.length))return;
       const t=getRegisteredTotals(c,grand);
-      const info={share:t.deliveryShare,original:t.deliveryShareRaw,floored:!!t.deliveryFloored,delivery,grandSubtotal:grand,subtotal:t.sub,updatedAt:Date.now(),updatedBy:cloudUid||null};
+      const info={share:t.deliveryShare,original:t.deliveryShareRaw,floored:!!t.deliveryFloored,delivery,grandSubtotal:grand,subtotal:t.sub,itemsCount:t.itemsCount,updatedAt:Date.now(),updatedBy:cloudUid||null};
       const sig=JSON.stringify({...info,updatedAt:0});
       if(!force&&lastPublishedDeliveryShares[c.uid]===sig)return;
       lastPublishedDeliveryShares[c.uid]=sig;
@@ -2072,26 +2077,29 @@ function publishDeliverySummary(force){
     });
   },300);
 }
-function customerDeliveryShareFor(sub){
+function customerDeliveryShareFor(sub,hasItems){
+  const withItems=(hasItems===undefined)?(Number(sub)||0)>0:!!hasItems;
+  if(!withItems)return customerDeliverySplit(0,sub,0,false);
   const info=ownDeliveryShareInfo;
   const aggNew=catalogDeliveryInfo;
-  if(aggNew&&(Number(aggNew.updatedAt)||0)>(Number(info&&info.updatedAt)||0)&&Number(aggNew.grandSubtotal)>0&&sub>0)
-    return customerDeliverySplit(Number(aggNew.delivery)*Math.min(sub/Number(aggNew.grandSubtotal),1),sub,Number(aggNew.delivery));
+  if(aggNew&&(Number(aggNew.updatedAt)||0)>(Number(info&&info.updatedAt)||0)&&Number(aggNew.grandSubtotal)>0)
+    return customerDeliverySplit(Number(aggNew.delivery)*Math.min(sub/Number(aggNew.grandSubtotal),1),sub,Number(aggNew.delivery),true);
   if(!info||typeof info!=='object'||!(Number(info.delivery)>0)){
     const agg=catalogDeliveryInfo;
-    if(agg&&Number(agg.delivery)>0&&Number(agg.grandSubtotal)>0&&sub>0)
-      return customerDeliverySplit(Number(agg.delivery)*Math.min(sub/Number(agg.grandSubtotal),1),sub,Number(agg.delivery));
-    return customerDeliverySplit(0,sub,0);
+    if(agg&&Number(agg.delivery)>0&&Number(agg.grandSubtotal)>0)
+      return customerDeliverySplit(Number(agg.delivery)*Math.min(sub/Number(agg.grandSubtotal),1),sub,Number(agg.delivery),true);
+    /* إجمالي التوصيل صفر أو غير منشور: الحد الأدنى ٥ ما دام عنده بنود. */
+    return customerDeliverySplit(0,sub,0,true);
   }
   const delivery=Number(info.delivery)||0;
   const storedSub=Number(info.subtotal)||0,storedGrand=Number(info.grandSubtotal)||0;
   /* نفس رقم المدير بالحرف ما دامت طلبات العميل لم تتغير منذ النشر. */
   if(Math.abs(sub-storedSub)<0.005&&Number.isFinite(Number(info.share)))
-    return customerDeliverySplit(Number(info.share)||0,sub,delivery);
+    return customerDeliverySplit(Number(info.share)||0,sub,delivery,true);
   /* طلب جديد من العميل قبل ما المدير يفتح: عدّل الإجمالي العام بفرق طلباته هو. */
   const adjustedGrand=storedGrand-storedSub+sub;
-  const raw=adjustedGrand>0&&sub>0?delivery*Math.min(sub/adjustedGrand,1):0;
-  return customerDeliverySplit(raw,sub,delivery);
+  const raw=adjustedGrand>0?delivery*Math.min(sub/adjustedGrand,1):0;
+  return customerDeliverySplit(raw,sub,delivery,true);
 }
 function allocatePiastresByWeights(totalCents,weights){
   const total=Math.round(Number(totalCents)||0),sum=weights.reduce((a,w)=>a+(Number(w)||0),0);
@@ -5723,7 +5731,7 @@ function archiveCustomerStatementHtml(archive, customer){
   const sub=sumPiastres(lines,function(line){return toPiastres(line.lineTotal);})/100;
   const deliveryAmount=(archive&&archive.delivery!==undefined&&archive.delivery!==null&&Number.isFinite(Number(archive.delivery)))?Number(archive.delivery):0;
   const grandSubtotal=archiveGrandSubtotal(archive);
-  const split=customerDeliverySplit(grandSubtotal>0?deliveryAmount*(sub/grandSubtotal):0,sub,deliveryAmount);
+  const split=customerDeliverySplit(grandSubtotal>0?deliveryAmount*(sub/grandSubtotal):0,sub,deliveryAmount,lines.length>0);
   const deposit=Number(customer&&customer.depositAmount)||0;
   const total=sub+split.share;
   const rowLines=lines.map(function(line){
@@ -6081,9 +6089,11 @@ function computeCustomerPeople(){
   });
   const subCents=rows.reduce((s,r)=>s+r.subCents,0);
   const confirmedCents=rows.reduce((s,r)=>s+r.confCents,0);
-  const deliverySplit=customerDeliveryShareFor(confirmedCents/100);
+  const confirmedItemsCount=rows.reduce((s,r)=>s+r.confLines.length,0);
+  const deliverySplit=customerDeliveryShareFor(confirmedCents/100,confirmedItemsCount>0);
   const deliveryCents=toPiastres(deliverySplit.share);
-  const shares=allocatePiastresByWeights(deliveryCents,rows.map(r=>r.subCents));
+  const deliveryWeights=rows.some(r=>r.subCents>0)?rows.map(r=>r.subCents):rows.map(r=>r.confLines.length);
+  const shares=allocatePiastresByWeights(deliveryCents,deliveryWeights);
   rows.forEach((r,i)=>{r.deliveryCents=shares[i];r.totalCents=r.subCents+r.deliveryCents;r.netCents=r.totalCents-r.depositCents;});
   const depositCents=rows.reduce((s,r)=>s+r.depositCents,0);
   return {rows,subCents,confirmedCents,deliveryCents,deliverySplit,depositCents,totalCents:subCents+deliveryCents,netCents:subCents+deliveryCents-depositCents};
@@ -6892,7 +6902,7 @@ function renderResetArchiveDetail(cache){
   let anyFloored=false,archiveSharesCents=0;
   const tableRows=customers.map(function(c){
     const figure=resetArchiveCustomerFigure(c);
-    const split=customerDeliverySplit(archiveGrand>0?archiveDelivery*(figure.money/archiveGrand):0,figure.money,archiveDelivery);
+    const split=customerDeliverySplit(archiveGrand>0?archiveDelivery*(figure.money/archiveGrand):0,figure.money,archiveDelivery,archiveCustomerStatementEntries(c).length>0);
     if(split&&split.floored)anyFloored=true;
     archiveSharesCents+=toPiastres(split?split.share:0);
     const rowTotal=figure.money+(split?split.share:0);
@@ -6903,7 +6913,7 @@ function renderResetArchiveDetail(cache){
   const sections=customers.map(function(c,ci){
     const orders=Array.isArray(c.orders)?c.orders:[];
     const figure=resetArchiveCustomerFigure(c);
-    const split=customerDeliverySplit(archiveGrand>0?archiveDelivery*(figure.money/archiveGrand):0,figure.money,archiveDelivery);
+    const split=customerDeliverySplit(archiveGrand>0?archiveDelivery*(figure.money/archiveGrand):0,figure.money,archiveDelivery,archiveCustomerStatementEntries(c).length>0);
     const customerTotal=figure.money+split.share;
     const customerNet=customerTotal-(resetNumOr0(c.depositAmount));
     const customerNetStatus=getNetStatus(customerNet);
