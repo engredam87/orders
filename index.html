@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-30-export-download-21 -->
+<!-- app-version:2026-12-30-delivery-min-22 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1480,7 +1480,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-29-disable-switch-20';
+const APP_VERSION='2026-12-30-delivery-min-22';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1596,7 +1596,7 @@ function accountSummariesAtReset(orders,deposits,peopleByUid,localCustomers,deli
     const deposit=adminDeposit+peopleDeposit;
     const info=depNode&&typeof depNode==='object'?depNode.deliveryShareInfo:null;
     let deliveryShare;
-    if(info&&typeof info==='object'&&Number.isFinite(Number(info.share)))deliveryShare=Number(info.share);
+    if(info&&typeof info==='object'&&Number.isFinite(Number(info.share)))deliveryShare=customerDeliverySplit(Number(info.share),sub,delivery).share;
     else deliveryShare=customerDeliverySplit(grand>0?delivery*(sub/grand):0,sub,delivery).share;
     const totalCents=toPiastres(sub)+toPiastres(deliveryShare);
     out[uid]={
@@ -1778,15 +1778,27 @@ function productById(id){
 function getCurrentCartProduct(item){return productById(item&&item.id)||item||{};}
 function getDeliveryAmount(){return parseFloat(localStorage.getItem(LS_DELIVERY))||0}
 function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(v)||0));scheduleCloudSave();if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))publishDeliverySummary(true);}
+/* قاعدة رضا 2026-12-30: حصة توصيل أي عميل عنده بنود حد أدنى ٥ جنيه،
+   لو الحصة صفر أو أقل من ٥ تبقى ٥، حتى لو مبلغ التوصيل الكلي صفر.
+   العميل اللي ما عندوش بنود حصته صفر. وحدة واحدة بمسؤولية واحدة (SOLID). */
 var MIN_CUSTOMER_DELIVERY=5;
 function customerDeliverySplit(rawShare,sub,delivery){
-  var share=Number(rawShare)||0,items=Number(sub)||0,del=Number(delivery)||0;
-  if(del>0&&items>0&&share<MIN_CUSTOMER_DELIVERY)return{share:MIN_CUSTOMER_DELIVERY,original:share,floored:true};
+  var share=Number(rawShare)||0,items=Number(sub)||0;
+  if(items>0&&share<MIN_CUSTOMER_DELIVERY)return{share:MIN_CUSTOMER_DELIVERY,original:share,floored:true};
   return{share:share,original:share,floored:false};
 }
 function deliveryShareText(split){
   if(!split)return moneyText(0);
-  return split.floored?moneyText(split.share)+' ('+moneyText(split.original)+')':moneyText(split.share);
+  return moneyText(split.share);
+}
+/* إجمالي حصص التوصيل الفعلية بعد الحد الأدنى، عشان الإجمالي العام
+   يطابق مجموع حصص العملاء لا مبلغ التوصيل المدخل وحده. */
+function totalDeliveryShares(grandSubtotal){
+  if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
+  var cents=0;
+  (customers||[]).forEach(function(c){cents+=toPiastres(getCustomerTotals(c,grandSubtotal).deliveryShare);});
+  (registeredCustomers||[]).forEach(function(c){cents+=toPiastres(getRegisteredTotals(c,grandSubtotal).deliveryShare);});
+  return cents/100;
 }
 
 function getCurrentProductForCustomerItem(item){
@@ -2070,7 +2082,7 @@ function customerDeliveryShareFor(sub){
   const storedSub=Number(info.subtotal)||0,storedGrand=Number(info.grandSubtotal)||0;
   /* نفس رقم المدير بالحرف ما دامت طلبات العميل لم تتغير منذ النشر. */
   if(Math.abs(sub-storedSub)<0.005&&Number.isFinite(Number(info.share)))
-    return{share:Number(info.share)||0,original:Number(info.original??info.share)||0,floored:!!info.floored};
+    return customerDeliverySplit(Number(info.share)||0,sub,delivery);
   /* طلب جديد من العميل قبل ما المدير يفتح: عدّل الإجمالي العام بفرق طلباته هو. */
   const adjustedGrand=storedGrand-storedSub+sub;
   const raw=adjustedGrand>0&&sub>0?delivery*Math.min(sub/adjustedGrand,1):0;
@@ -2286,7 +2298,7 @@ function renderHomeSummary(){
   const cartItems=cart.reduce((s,i)=>s+i.qty,0);
   const cartValue=sumPiastres(cart,cartLinePiastres)/100;
   const grandSubtotal=getGrandSubtotal();
-  const delivery=getDeliveryAmount();
+  const delivery=totalDeliveryShares(grandSubtotal);
   const totalDeposits=getAllDeposits();
   const grandTotal=grandSubtotal+delivery;
   const netTotal=grandTotal-totalDeposits;
@@ -2328,7 +2340,7 @@ function renderHomeSummary(){
 function openCustomersSummary(){renderCustomersSummary();document.getElementById('customersSummaryModal').classList.add('active');if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))loadRegisteredCustomersInManage();}
 function closeCustomersSummary(){document.getElementById('customersSummaryModal').classList.remove('active')}
 function renderCustomersSummary(){
-  const grandSubtotal=getGrandSubtotal(),delivery=getDeliveryAmount(),totalDeposits=getAllDeposits();
+  const grandSubtotal=getGrandSubtotal(),delivery=totalDeliveryShares(grandSubtotal),totalDeposits=getAllDeposits();
   const grandTotal=grandSubtotal+delivery,netTotal=grandTotal-totalDeposits,netStatus=getNetStatus(netTotal);
   let html=`<div class="summary-card" style="margin-bottom:12px;padding:12px"><h3 style="font-size:14px;margin-bottom:6px;border-bottom:none;padding-bottom:0">💰 الإجمالي العام</h3><div class="breakdown-row"><span>إجمالي البنود</span><span>${moneyText(grandSubtotal)} ${CURRENCY}</span></div><div class="breakdown-row delivery"><span>🚚 التوصيل</span><span>${moneyText(delivery)} ${CURRENCY}</span></div><div class="breakdown-row"><span>الإجمالي</span><span>${moneyText(grandTotal)} ${CURRENCY}</span></div><div class="breakdown-row deposit"><span>💵 المقدم</span><span>-${moneyText(totalDeposits)} ${CURRENCY}</span></div><div class="breakdown-row final" style="color:${netStatus.color};border-top-color:${netStatus.color}"><span>الصافي (${netStatus.label})</span><span style="color:${netStatus.color}">${moneyText(netStatus.abs)} ${CURRENCY}</span></div></div>`;
   const registeredWithOrders=registeredCustomers.filter(c=>Array.isArray(c.orders)&&c.orders.length>0);
@@ -2415,7 +2427,7 @@ function renderAggregatedItems(){
     grandTotal += r.total;
   }));
 
-  const deliveryAmount = getDeliveryAmount();
+  const deliveryAmount = totalDeliveryShares(grandTotal/100);
   const totalDeposits = getAllDeposits();
   const totalWithDelivery = grandTotal/100 + deliveryAmount;
   const netBalance = totalWithDelivery - totalDeposits;
@@ -3475,7 +3487,7 @@ function renderCustomers(){
   if(!['customersPage','room5Page','customerSummaryPage'].includes(currentPageId()))return;
   const list=document.getElementById('customersList');
   const grandSubtotal=getGrandSubtotal();
-  const delivery=getDeliveryAmount();
+  const delivery=totalDeliveryShares(grandSubtotal);
   const totalDeposits=getAllDeposits();
   const grandTotal=grandSubtotal+delivery;
   const netTotal=grandTotal-totalDeposits;
@@ -6871,11 +6883,12 @@ function renderResetArchiveDetail(cache){
   const archiveDelivery=(doc.delivery!==undefined&&doc.delivery!==null)?resetNumOr0(doc.delivery):((cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?resetNumOr0(cache.meta.delivery):0);
   const archiveGrand=archiveGrandSubtotal(doc);
   /* جدول الأرشيف بالأعمدة اللي طلبها: العميل، عدد الطلبات، قيمة الطلبات، حصة التوصيل، الإجمالي، المقدم، الصافي */
-  let anyFloored=false;
+  let anyFloored=false,archiveSharesCents=0;
   const tableRows=customers.map(function(c){
     const figure=resetArchiveCustomerFigure(c);
     const split=customerDeliverySplit(archiveGrand>0?archiveDelivery*(figure.money/archiveGrand):0,figure.money,archiveDelivery);
     if(split&&split.floored)anyFloored=true;
+    archiveSharesCents+=toPiastres(split?split.share:0);
     const rowTotal=figure.money+(split?split.share:0);
     const rowNet=rowTotal-(resetNumOr0(c.depositAmount));
     const rowStatus=getNetStatus(rowNet);
@@ -6934,13 +6947,13 @@ function renderResetArchiveDetail(cache){
   const ordersCountAll=registeredOrdersCount+localTabsCount;
   const ordersMoneyAll=resetNumOr0(allSubCents/100);
   /* قاعدته: في الأرشيف كله متحسب مدفوع، والمبلغ = إجمالي الطلبات + مبلغ التوصيل، وغير المدفوع صفر. */
-  const paidAll=resetNumOr0(ordersMoneyAll+archiveDelivery);
+  const paidAll=resetNumOr0(ordersMoneyAll+archiveSharesCents/100);
   const savedDelivery=(doc.delivery!==undefined&&doc.delivery!==null)||(cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?archiveDelivery:null;
   const deliveryTile=Number.isFinite(savedDelivery)
     ?`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>${savedOrderMoney(savedDelivery)}</strong></div>`
     :`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>—</strong></div>`;
   const deliveryNote=Number.isFinite(savedDelivery)
-    ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير. المدفوع = إجمالي الطلبات + مبلغ التوصيل، وغير المدفوع صفر.</p>'
+    ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير. المدفوع = إجمالي الطلبات + مجموع حصص التوصيل بالحد الأدنى ٥ ج.م، وغير المدفوع صفر.</p>'
     :'';
   document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
     <h3 id="previousOrderHeading">🧾 ${archiveTitleHtml(doc.createdAt,doc.label||doc.archiveId||'')}</h3>
