@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-30-delivery-min-22 -->
+<!-- app-version:2026-12-30-delivery-default-23 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -911,7 +911,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="delivery-info-card" data-admin-only>
       <div>
         <div class="di-label">🚚 مبلغ التوصيل الإجمالي</div>
-        <div class="di-value" id="deliveryAmountDisplay">0 ج.م</div>
+        <div class="di-value" id="deliveryAmountDisplay">5 ج.م</div>
       </div>
       <button onclick="openDeliveryModal()">✏️ تعديل</button>
     </div>
@@ -1252,7 +1252,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="rc-summary" id="resetReviewSummary"></div>
     <div class="reset-counts" id="resetReviewCounts"></div>
     <div id="resetReviewList"></div>
-    <div class="rc-danger-box">اللي هيتصفّر نهائي: البنود والمقدمات، وطلبات العملاء هتتنقل لطلباتهم السابقة. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.<br>🚚 <b>مبلغ التوصيل هيتصفّر هو كمان</b>، وقيمته وقت التصفير بتتحفظ في أرشيف الطلبات السابقة.</div>
+    <div class="rc-danger-box">اللي هيتصفّر نهائي: البنود والمقدمات، وطلبات العملاء هتتنقل لطلباتهم السابقة. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.<br>🚚 <b>مبلغ التوصيل هيرجع للافتراضي ٥ ج.م</b>، وقيمته وقت التصفير بتتحفظ في أرشيف الطلبات السابقة.</div>
     <div id="resetReviewMessage" style="font-size:12px;margin:8px 0;min-height:16px"></div>
     <div class="modal-btns">
       <button type="button" class="cancel-btn" onclick="closeResetModals()">إلغاء</button>
@@ -1307,7 +1307,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <h2>🚚 مبلغ التوصيل الإجمالي</h2>
     <div class="form-group">
       <label>المبلغ (ج.م)</label>
-      <input type="number" id="deliveryAmountInput" min="0" step="0.01" placeholder="0">
+      <input type="number" id="deliveryAmountInput" min="0" step="0.01" placeholder="5" value="5">
       <div style="font-size:11px;color:#888;margin-top:6px">يتم توزيع هذا المبلغ على العملاء بنسبة إجمالي كل عميل من الإجمالي العام.</div>
     </div>
     <div class="modal-btns">
@@ -1480,7 +1480,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-30-delivery-min-22';
+const APP_VERSION='2026-12-30-delivery-default-23';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1776,8 +1776,13 @@ function productById(id){
   return productIndexCache.get(String(id))||null;
 }
 function getCurrentCartProduct(item){return productById(item&&item.id)||item||{};}
-function getDeliveryAmount(){return parseFloat(localStorage.getItem(LS_DELIVERY))||0}
-function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(parseFloat(v)||0));scheduleCloudSave();if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))publishDeliverySummary(true);}
+/* قاعدة رضا 2026-12-30: القيمة الافتراضية لمبلغ التوصيل الإجمالي ٥ جنيه مش صفر.
+   لو مفيش قيمة محفوظة أو المحفوظ صفر/غير صالح، الافتراضي ٥، ويقدر المدير يغيّره لأي مبلغ موجب.
+   وحدة واحدة بمسؤولية واحدة (SOLID): التطبيع هنا بس وكل الشاشات بتقرأ منه. */
+var DEFAULT_DELIVERY_AMOUNT=5;
+function normalizeDeliveryAmount(v){var n=parseFloat(v);return (Number.isFinite(n)&&n>0)?n:DEFAULT_DELIVERY_AMOUNT;}
+function getDeliveryAmount(){return normalizeDeliveryAmount(localStorage.getItem(LS_DELIVERY));}
+function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(normalizeDeliveryAmount(v)));scheduleCloudSave();if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))publishDeliverySummary(true);}
 /* قاعدة رضا 2026-12-30: حصة توصيل أي عميل عنده بنود حد أدنى ٥ جنيه،
    لو الحصة صفر أو أقل من ٥ تبقى ٥، حتى لو مبلغ التوصيل الكلي صفر.
    العميل اللي ما عندوش بنود حصته صفر. وحدة واحدة بمسؤولية واحدة (SOLID). */
@@ -2503,13 +2508,14 @@ function renderAggregatedItems(){
 }
 
 function openDeliveryModal(){
-  document.getElementById('deliveryAmountInput').value=getDeliveryAmount()||'';
+  document.getElementById('deliveryAmountInput').value=getDeliveryAmount();
   document.getElementById('deliveryModal').classList.add('active');
 }
 function closeDeliveryModal(){document.getElementById('deliveryModal').classList.remove('active')}
 function saveDeliveryAmount(){
-  const val=parseFloat(document.getElementById('deliveryAmountInput').value)||0;
-  if(val<0)return toast('مبلغ غير صحيح',true);
+  const rawVal=document.getElementById('deliveryAmountInput').value;
+  const val=rawVal===''?DEFAULT_DELIVERY_AMOUNT:parseFloat(rawVal);
+  if(!Number.isFinite(val)||val<0)return toast('مبلغ غير صحيح',true);
   setDeliveryAmount(val);
   closeDeliveryModal();renderCustomers();renderHomeSummary();
   if(customerSummaryOpen())renderCustomerSummary();
@@ -2994,7 +3000,7 @@ function handleFullBackupFile(event){
       const productsArr = Array.isArray(data.products) ? data.products : [];
       const cartArr = Array.isArray(data.cart) ? data.cart : [];
       const customersArr = Array.isArray(data.customers) ? data.customers : [];
-      const deliveryVal = parseFloat(data.delivery) || 0;
+      const deliveryVal = normalizeDeliveryAmount(data.delivery);
       
       if(productsArr.length === 0 && customersArr.length === 0){
         return showFullBackupError('❌ الملف لا يحتوي على بيانات صالحة');
@@ -4534,8 +4540,8 @@ function buildResetPayload(snap,backupId){
     clearedUids[uid]=true;
   });
   if(snap.localCustomers.length)payload['mystore/'+(cloudUid||'unknown')+'/customers']=cleared;
-  /* مبلغ التوصيل بيتصفّر هو كمان مع البنود والمقدمات. القيمة القديمة محفوظة في الأرشيف والنسخة الاحتياطية. */
-  payload['mystore/'+(cloudUid||'unknown')+'/delivery']=0;
+  /* مبلغ التوصيل بيرجع للافتراضي ٥ جنيه مع تصفير البنود والمقدمات. القيمة القديمة محفوظة في الأرشيف والنسخة الاحتياطية. */
+  payload['mystore/'+(cloudUid||'unknown')+'/delivery']=DEFAULT_DELIVERY_AMOUNT;
   payload['mystore/'+(cloudUid||'unknown')+'/lastReset']={
     at:resetAt,
     by:cloudUid||null,
@@ -4843,9 +4849,9 @@ function applyResetLocally(snap,backupId,check){
     return copy;
   });
   currentCustomerId=null;currentRegisteredUid=null;
-  /* بنحفظ القيمة القديمة للتوصيل في سطر «آخر تصفير»، وبعدين بنصفّر التوصيل زي البنود والمقدمات. */
+  /* بنحفظ القيمة القديمة للتوصيل في سطر «آخر تصفير»، وبعدين بنرجّع التوصيل للافتراضي ٥ جنيه. */
   const keptDelivery=resetNumOr0(getDeliveryAmount());
-  try{localStorage.setItem(LS_DELIVERY,JSON.stringify(0));}catch(e){}
+  try{localStorage.setItem(LS_DELIVERY,JSON.stringify(DEFAULT_DELIVERY_AMOUNT));}catch(e){}
   lastResetInfo={at:Date.now(),backupId:backupId,counts:snap.counts,delivery:keptDelivery,clearedUids:clearedUids};
   resetSnapshot=null;
   renderResetZone();
@@ -4862,7 +4868,7 @@ async function openResetReview(){
   try{
     resetSnapshot=await collectResetSnapshot();
     const c=resetSnapshot.counts;
-    if(!c.itemsTotal&&!c.ordersTotal&&!c.depositTotal&&resetNumOr0(getDeliveryAmount())<=0){
+    if(!c.itemsTotal&&!c.ordersTotal&&!c.depositTotal&&getDeliveryAmount()===DEFAULT_DELIVERY_AMOUNT){
       resetSnapshot=null;
       return toast('مفيش بنود ولا مقدمات ولا مبلغ توصيل عشان يتصفّر',true);
     }
@@ -4894,7 +4900,7 @@ function renderResetReview(){
       '<div><b>'+resetOrdersDisplayCount(c)+'</b><span>طلب</span></div>'+
       '<div><b>'+c.customersAffected+'</b><span>عميل متأثر</span></div>'+
       '<div><b>'+moneyText(c.depositTotal)+'</b><span>مقدم هيتصفّر ('+CURRENCY+')</span></div>'+
-      '<div><b>'+moneyText(getDeliveryAmount())+'</b><span>توصيل هيتصفّر ('+CURRENCY+')</span></div>';
+      '<div><b>'+moneyText(getDeliveryAmount())+'</b><span>توصيل هيرجع للافتراضي ٥ ('+CURRENCY+')</span></div>';
   }
   const listBox=document.getElementById('resetReviewList');
   if(listBox){
@@ -5309,7 +5315,7 @@ async function runRestore(){
     const localCustomers=Array.isArray(data.localCustomers)?data.localCustomers:[];
     if(localCustomers.length)ownPayload['mystore/'+(cloudUid||'unknown')+'/customers']=restoreCleanValue(localCustomers);
     /* التصفير بيصفّر التوصيل، فالاستعادة بترجّع قيمة التوصيل اللي كانت في نفس النسخة. */
-    const restoredDelivery=(data.delivery!==undefined&&data.delivery!==null)?resetNumOr0(data.delivery):null;
+    const restoredDelivery=(data.delivery!==undefined&&data.delivery!==null)?normalizeDeliveryAmount(data.delivery):null;
     if(restoredDelivery!==null)ownPayload['mystore/'+(cloudUid||'unknown')+'/delivery']=restoredDelivery;
     ownPayload['mystore/'+(cloudUid||'unknown')+'/lastRestore']={at:Date.now(),by:cloudUid||null,backupId:r.id};
     if(!Object.keys(ordersPayload).length&&!Object.keys(depositsPayload).length&&
@@ -7589,9 +7595,9 @@ async function loadCloudForUser(user){
     localStorage.setItem(LS_CART,JSON.stringify(cart));
     localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));
     // استرجاع مبلغ التوصيل المحفوظ في حساب Firebase؛ لا تصفّره عند تسجيل الدخول.
-    const savedDelivery = ownData.delivery !== undefined && ownData.delivery !== null
-      ? (parseFloat(ownData.delivery) || 0)
-      : (parseFloat(localStorage.getItem(LS_DELIVERY)) || 0);
+    const savedDelivery = normalizeDeliveryAmount(ownData.delivery !== undefined && ownData.delivery !== null
+      ? ownData.delivery
+      : localStorage.getItem(LS_DELIVERY));
     localStorage.setItem(LS_DELIVERY, String(savedDelivery));
 
     // لا نكتب بيانات افتراضية أو قائمة منتجات خاصة بالعميل إلى قاعدة البيانات.
