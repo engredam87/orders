@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-account-details-dark-33 -->
+<!-- app-version:2026-12-31-summary-name-only-34 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -189,7 +189,8 @@ table.reset-table.archive-cols td.ac-net small{display:block;font-size:8px;font-
 .cust-calc-table{width:100%;min-width:560px;border-collapse:collapse;font-size:12px}
 .cust-calc-table thead{background:linear-gradient(135deg,#667eea,#764ba2);color:white}
 .cust-calc-table th{padding:9px 6px;font-weight:bold;font-size:11px;text-align:center;white-space:nowrap}
-.cust-calc-table td{padding:9px 6px;text-align:center;border-bottom:1px solid #f5f5f5;white-space:nowrap;font-size:12px}
+.cust-calc-table td{height:46px;box-sizing:border-box;padding:6px;text-align:center;vertical-align:middle;border-bottom:1px solid #f5f5f5;white-space:nowrap;font-size:12px}
+.cust-calc-table td.deposit-cell input{height:32px;box-sizing:border-box;vertical-align:middle;font:inherit;text-align:center}
 .cust-calc-table tbody tr{cursor:pointer;transition:0.15s}
 .cust-calc-table tbody tr:hover{background:#f7f9ff}
 .cust-calc-table tbody tr:last-child td{border-bottom:none}
@@ -1556,7 +1557,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-account-details-dark-33';
+const APP_VERSION='2026-12-31-summary-name-only-34';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -2452,7 +2453,7 @@ function renderCustomersSummary(){
   const count=customers.length+registeredWithOrders.length;
   if(count){html+=`<div style="font-size:13px;color:#555;font-weight:bold;margin-bottom:4px">👥 تفاصيل العملاء (${count})</div><div class="cust-calc-wrap"><table class="cust-calc-table"><thead><tr><th>العميل</th><th>البنود</th><th>التوصيل</th><th>الإجمالي</th><th>المقدم</th><th>الصافي</th></tr></thead><tbody>`;
     customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr onclick="closeCustomersSummary();openCustomerSummary(${c.id})"><td class="name-cell">👤 ${esc(c.name)}</td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell">${moneyText(t.deposit)}</td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
-    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}<br><small class="email-ltr" dir="ltr">${esc(c.email)}</small></td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.adminDeposit}" style="width:78px" title="مقدم الإدارة" onchange="saveRegisteredDeposit('${c.uid}',this.value)">${t.peopleDeposit>0?`<br><small>👥 مقدم الأشخاص: ${moneyText(t.peopleDeposit)}<br>الإجمالي: ${moneyText(t.deposit)}</small>`:''}</td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
+    registeredWithOrders.forEach(c=>{const t=getRegisteredTotals(c,grandSubtotal),cs=getNetStatus(t.net);html+=`<tr><td class="name-cell">🌐 ${esc(c.name)}</td><td>${moneyText(t.sub)}</td><td class="delivery-cell">${t.deliveryLabel}</td><td>${moneyText(t.total)}</td><td class="deposit-cell"><input type="number" min="0" step="0.01" value="${t.adminDeposit}" style="width:78px" title="مقدم الإدارة" onchange="saveRegisteredDeposit('${c.uid}',this.value)">${t.peopleDeposit>0?` <small>👥 مقدم الأشخاص: ${moneyText(t.peopleDeposit)} | الإجمالي: ${moneyText(t.deposit)}</small>`:''}</td><td style="color:${cs.color};font-weight:bold">${moneyText(cs.abs)} (${cs.label})</td></tr>`;});
     html+='</tbody></table></div>';
   }else html+='<p style="text-align:center;color:#999;padding:20px">لا يوجد عملاء</p>';
   document.getElementById('customersSummaryContent').innerHTML=html;
