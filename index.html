@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-dark-toggle-29 -->
+<!-- app-version:2026-12-31-admin-row-design-30 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -499,54 +499,56 @@ body.admin-mode #adminHomeTools{display:grid}
 #adminPanel .admin-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #adminPanel button{border:0;border-radius:8px;padding:9px 12px;font-weight:bold;cursor:pointer;background:#eef1f8;color:#243b63}
 #adminPanel .admin-close{background:#fbe9e7;color:#a93226}
-/* حسابات العملاء في لوحة الإدارة: كل عميل سطر واحد مقفول على شبكة
-   ثابتة الأعمدة (الاسم | الحالة | الحذف | السهم)، والضغط على السطر
-   يفتح التفاصيل تحته. كل السطور نفس الارتفاع والمحور مهما اختلف
-   طول الاسم أو الحالة، والاسم الطويل يتقص من غير ما يحرّك الأعمدة. */
+/* حسابات العملاء في لوحة الإدارة: كل عميل سطر واحد بخلفية زرقاء
+   فاتحة متدرجة على شبكة ثابتة الأعمدة (الاسم | كبسولة الحالة |
+   مفتاح التفعيل | الحذف أقصى الشمال)، من غير أيقونة جنب الاسم
+   ومن غير سهم، والضغط على السطر يفتح التفاصيل تحته. كل السطور
+   نفس الارتفاع والمحور، والاسم الطويل يتقص من غير إزاحة. */
 #adminPanel .admin-status{font-size:13px;color:#555;margin:8px 0}
-#adminPanel .admin-user{border:1px solid #e5e8ef;border-radius:12px;margin:8px 0;background:#fbfcff;overflow:hidden}
-#adminPanel .admin-user.open{border-color:#b9c2ff}
-#adminPanel .admin-user-row{display:grid;grid-template-columns:minmax(0,1fr) 118px 40px 24px;align-items:center;gap:8px;min-height:56px;padding:8px 12px;cursor:pointer}
-#adminPanel .admin-user.open .admin-user-row{background:#eef0ff}
-#adminPanel .admin-user-name{font-weight:bold;font-size:16px;color:#16324f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#adminPanel .admin-user.disabled .admin-user-name{color:#8a94a6}
-#adminPanel .admin-user-state{display:flex;align-items:center;gap:8px;width:118px}
-#adminPanel .admin-account-switch-state{font-weight:bold;font-size:14px;white-space:nowrap}
-#adminPanel .admin-account-switch-state.enabled{color:#0d7a4a}
-#adminPanel .admin-account-switch-state.disabled{color:#8a94a6}
-#adminPanel .admin-account-switch{position:relative;flex:0 0 auto;width:54px;height:30px;padding:0!important;border:0;border-radius:999px;cursor:pointer;transition:background .2s}
-#adminPanel .admin-account-switch.on{background:#0aa06e!important}
-#adminPanel .admin-account-switch.off{background:#c9cedb!important}
-#adminPanel .admin-account-switch .knob{position:absolute;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .2s}
-#adminPanel .admin-account-switch.on .knob{left:27px}
+#adminPanel .admin-user{border:1px solid #bcd6f5;border-radius:16px;margin:10px 0;background:linear-gradient(to left,#cfe4fb,#e8f2fd 55%,#ffffff);box-shadow:0 2px 8px rgba(31,78,140,.10);overflow:hidden}
+#adminPanel .admin-user.open{border-color:#8fb8ec}
+#adminPanel .admin-user-row{display:grid;grid-template-columns:minmax(0,1fr) 76px 60px 44px;align-items:center;gap:8px;min-height:64px;padding:8px 12px;cursor:pointer}
+#adminPanel .admin-user.open .admin-user-row{background:linear-gradient(to left,#c2dcfa,#e2eefc 55%,#f7fbff)}
+#adminPanel .admin-user-name{font-weight:bold;font-size:17px;color:#16324f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#adminPanel .admin-user.disabled .admin-user-name{color:#7c8798}
+#adminPanel .admin-state-capsule{width:76px;height:38px;padding:0!important;border:0;border-radius:999px;font-family:inherit;font-weight:bold;font-size:15px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(22,50,79,.06)}
+#adminPanel .admin-state-capsule.enabled{background:#d3f0d8!important;color:#087a2e!important}
+#adminPanel .admin-state-capsule.disabled{background:#e6e9f2!important;color:#1c2b4a!important}
+#adminPanel .admin-state-capsule:disabled{opacity:.6;cursor:wait}
+#adminPanel .admin-account-switch{position:relative;flex:0 0 auto;width:60px;height:34px;padding:0!important;border:0;border-radius:999px;cursor:pointer;transition:background .2s;box-shadow:inset 0 1px 3px rgba(22,50,79,.18)}
+#adminPanel .admin-account-switch.on{background:#12a150!important}
+#adminPanel .admin-account-switch.off{background:#aeb8c6!important}
+#adminPanel .admin-account-switch .knob{position:absolute;top:3px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .2s}
+#adminPanel .admin-account-switch.on .knob{left:29px}
 #adminPanel .admin-account-switch.off .knob{left:3px}
 #adminPanel .admin-account-switch:disabled{opacity:.6;cursor:wait}
-#adminPanel .admin-delete-account{width:40px;height:40px;padding:0!important;border:1px solid #f3c2bd;border-radius:10px;background:#fdf0ef!important;color:#d92d20!important;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center}
+#adminPanel .admin-delete-account{width:44px;height:44px;padding:0!important;border:0;border-radius:12px;background:linear-gradient(180deg,#e53935,#c62828)!important;color:#fff!important;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(198,40,40,.35)}
 #adminPanel .admin-delete-account:disabled{opacity:.6;cursor:wait}
-#adminPanel .admin-user-chevron{width:24px;text-align:center;color:#7a8699;font-size:15px;transition:transform .2s}
-#adminPanel .admin-user.open .admin-user-chevron{transform:rotate(180deg);color:#3f51c9}
-#adminPanel .admin-user-details{display:none;padding:4px 16px 12px;border-top:1px solid #e5e8ef;font-size:14px}
+#adminPanel .admin-user-details{display:none;padding:4px 16px 12px;border-top:1px solid #c9def6;background:#f7fbff;font-size:14px}
 #adminPanel .admin-user.open .admin-user-details{display:block}
-#adminPanel .admin-detail-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;border-bottom:1px solid #edf0f6}
+#adminPanel .admin-detail-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;border-bottom:1px solid #dce9f7}
 #adminPanel .admin-detail-row:last-child{border-bottom:0}
 #adminPanel .admin-detail-label{color:#4a5578;font-weight:bold;flex:0 0 auto}
 #adminPanel .admin-detail-value{text-align:left;overflow-wrap:anywhere;word-break:break-word;color:#243b63}
-#adminPanel .admin-account-state{display:inline-block;border-radius:999px;padding:2px 14px;font-size:13px;font-weight:bold}
-#adminPanel .admin-account-state.enabled{background:#e3f6ec;color:#0d7a4a}
-#adminPanel .admin-account-state.disabled{background:#fde8e5;color:#b42318}
-body.dark-mode #adminPanel .admin-user{background:#1b2230!important;border-color:#354052!important}
-body.dark-mode #adminPanel .admin-user.open{border-color:#4a5a8a!important}
-body.dark-mode #adminPanel .admin-user.open .admin-user-row{background:#232c42!important}
+#adminPanel .admin-account-state{display:inline-block;border-radius:999px;padding:3px 16px;font-size:13px;font-weight:bold}
+#adminPanel .admin-account-state.enabled{background:#d3f0d8;color:#087a2e}
+#adminPanel .admin-account-state.disabled{background:#e6e9f2;color:#1c2b4a}
+body.dark-mode #adminPanel .admin-user{background:linear-gradient(to left,#1d2a44,#172136)!important;border-color:#334763!important;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+body.dark-mode #adminPanel .admin-user.open{border-color:#4a6a9a!important}
+body.dark-mode #adminPanel .admin-user.open .admin-user-row{background:linear-gradient(to left,#24365a,#1a2740)!important}
 body.dark-mode #adminPanel .admin-user-name{color:#fff!important}
-body.dark-mode #adminPanel .admin-user.disabled .admin-user-name{color:#8a94a6!important}
-body.dark-mode #adminPanel .admin-user-details{border-top-color:#354052!important}
-body.dark-mode #adminPanel .admin-detail-row{border-bottom-color:#354052!important}
+body.dark-mode #adminPanel .admin-user.disabled .admin-user-name{color:#93a0b4!important}
+body.dark-mode #adminPanel .admin-state-capsule.enabled{background:#173d2a!important;color:#7ee2a8!important}
+body.dark-mode #adminPanel .admin-state-capsule.disabled{background:#2a3448!important;color:#c7d2e6!important}
+body.dark-mode #adminPanel .admin-user-details{background:#141d2e!important;border-top-color:#334763!important}
+body.dark-mode #adminPanel .admin-detail-row{border-bottom-color:#2c3c58!important}
 body.dark-mode #adminPanel .admin-detail-label{color:#c9d2e3!important}
 body.dark-mode #adminPanel .admin-detail-value{color:#fff!important}
-body.dark-mode #adminPanel .admin-delete-account{background:transparent!important;border-color:#8a4a44!important;color:#ff9d94!important}
-body.dark-mode #adminPanel .admin-account-state{background:transparent!important;border:1px solid #8a94a6}
+body.dark-mode #adminPanel .admin-delete-account{background:linear-gradient(180deg,#d32f2f,#b71c1c)!important;color:#fff!important}
+body.dark-mode #adminPanel .admin-account-state.enabled{background:#173d2a!important;color:#7ee2a8!important}
+body.dark-mode #adminPanel .admin-account-state.disabled{background:#2a3448!important;color:#c7d2e6!important}
 body.dark-mode #adminPanel .admin-account-switch.off{background:#4a5568!important}
-@media(max-width:420px){#adminPanel .admin-user-row{grid-template-columns:minmax(0,1fr) 104px 40px 20px;gap:6px;padding:8px}#adminPanel .admin-user-state{width:104px;gap:6px}#adminPanel .admin-account-switch-state{font-size:13px}}
+@media(max-width:420px){#adminPanel .admin-user-row{grid-template-columns:minmax(0,1fr) 68px 54px 40px;gap:6px;padding:8px}#adminPanel .admin-state-capsule{width:68px;height:36px;font-size:14px}#adminPanel .admin-account-switch{width:54px;height:32px}#adminPanel .admin-account-switch .knob{width:26px;height:26px}#adminPanel .admin-account-switch.on .knob{left:25px}#adminPanel .admin-delete-account{width:40px;height:40px}#adminPanel .admin-user-name{font-size:16px}}
 #adminPanel .admin-self-card{border:1.5px solid #b9c2ff;border-radius:14px;padding:14px;margin:10px 0 14px;background:#eef0ff;color:#243b63}
 #adminPanel .admin-self-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #adminPanel .admin-self-title{font-size:19px;font-weight:bold;color:#3f51c9}
@@ -1531,7 +1533,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-dark-toggle-29';
+const APP_VERSION='2026-12-31-admin-row-design-30';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -7899,14 +7901,14 @@ const AdminCustomerRow=(()=>{
   }
   function render(d){
     const open=isOpen(d.uid);
-    const stateWord=d.disabled?'محظور':'مفعّل';
+    const stateWord=d.disabled?'محظور':'مفعل';
     const stats=d.stats;
     return `<div class="admin-user${d.disabled?' disabled':''}${open?' open':''}" data-uid="${esc(d.uid)}">`
       +`<div class="admin-user-row" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" aria-label="تفاصيل حساب ${esc(d.name)}" onclick="AdminCustomerRow.toggle(this)" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();AdminCustomerRow.toggle(this);}">`
       +`<span class="admin-user-name" title="${esc(d.name)}">${esc(d.name)}</span>`
-      +`<span class="admin-user-state"><button type="button" dir="ltr" role="switch" aria-checked="${d.disabled?'false':'true'}" aria-label="حالة الحساب" class="admin-account-switch ${d.disabled?'off':'on'}" onclick="event.stopPropagation();toggleAdminAccountDisabled('${esc(d.uid)}',${d.disabled?'false':'true'},this)"><span class="knob"></span></button><span class="admin-account-switch-state ${d.disabled?'disabled':'enabled'}">${stateWord}</span></span>`
-      +`<button type="button" class="admin-delete-account" aria-label="حذف حساب العميل" title="حذف حساب العميل" onclick="event.stopPropagation();confirmDeleteAdminCustomer('${esc(d.uid)}')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`
-      +`<span class="admin-user-chevron" aria-hidden="true">⌄</span>`
+      +`<button type="button" class="admin-state-capsule ${d.disabled?'disabled':'enabled'}" aria-label="تبديل حالة الحساب" title="تبديل حالة الحساب" onclick="event.stopPropagation();toggleAdminAccountDisabled('${esc(d.uid)}',${d.disabled?'false':'true'},this)">${stateWord}</button>`
+      +`<button type="button" dir="ltr" role="switch" aria-checked="${d.disabled?'false':'true'}" aria-label="حالة الحساب" class="admin-account-switch ${d.disabled?'off':'on'}" onclick="event.stopPropagation();toggleAdminAccountDisabled('${esc(d.uid)}',${d.disabled?'false':'true'},this)"><span class="knob"></span></button>`
+      +`<button type="button" class="admin-delete-account" aria-label="حذف حساب العميل" title="حذف حساب العميل" onclick="event.stopPropagation();confirmDeleteAdminCustomer('${esc(d.uid)}')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`
       +`</div>`
       +`<div class="admin-user-details">`
       +detailRow('البريد',`<span class="email-ltr" dir="ltr">${esc(d.email)}</span>`)
