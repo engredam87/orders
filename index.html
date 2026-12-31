@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-maintenance-dark-31 -->
+<!-- app-version:2026-12-31-admin-row-32 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -549,26 +549,16 @@ body.dark-mode #adminPanel .admin-account-state.enabled{background:#173d2a!impor
 body.dark-mode #adminPanel .admin-account-state.disabled{background:#2a3448!important;color:#c7d2e6!important}
 body.dark-mode #adminPanel .admin-account-switch.off{background:#4a5568!important}
 @media(max-width:420px){#adminPanel .admin-user-row{grid-template-columns:minmax(0,1fr) 68px 54px 40px;gap:6px;padding:8px}#adminPanel .admin-state-capsule{width:68px;height:36px;font-size:14px}#adminPanel .admin-account-switch{width:54px;height:32px}#adminPanel .admin-account-switch .knob{width:26px;height:26px}#adminPanel .admin-account-switch.on .knob{left:25px}#adminPanel .admin-delete-account{width:40px;height:40px}#adminPanel .admin-user-name{font-size:16px}}
-#adminPanel .admin-self-card{border:1.5px solid #b9c2ff;border-radius:14px;padding:14px;margin:10px 0 14px;background:#eef0ff;color:#243b63}
-#adminPanel .admin-self-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-#adminPanel .admin-self-title{font-size:19px;font-weight:bold;color:#3f51c9}
-#adminPanel .admin-self-badge{display:inline-block;border-radius:999px;padding:2px 12px;font-size:12px;font-weight:bold;color:#fff}
-#adminPanel .admin-self-badge.role{background:#5b4bd6}
-#adminPanel .admin-self-badge.current{background:#0b9fd8}
-#adminPanel .admin-self-rows{margin-top:10px;font-size:14px;line-height:1.7}
-#adminPanel .admin-self-row{display:flex;justify-content:space-between;gap:14px;padding:5px 0;border-bottom:1px solid #d5dbff}
-#adminPanel .admin-self-row:last-child{border-bottom:0}
-#adminPanel .admin-self-label{color:#4a5578;font-weight:bold;flex:0 0 auto}
-#adminPanel .admin-self-value{text-align:left;word-break:break-all}
-#adminPanel .admin-self-state{display:inline-block;border:1px solid #7fd6a8;background:#e3f6ec;color:#0d7a4a;border-radius:999px;padding:1px 14px;font-weight:bold}
-#adminPanel .admin-self-note{margin-top:10px;background:#fff;border-radius:10px;padding:9px;text-align:center;font-weight:bold;color:#3f51c9;font-size:13px}
-body.dark-mode #adminPanel .admin-self-card{background:#1b2230!important;color:#fff!important;border-color:#4a5a8a!important}
-body.dark-mode #adminPanel .admin-self-title{color:#fff!important}
-body.dark-mode #adminPanel .admin-self-badge{background:transparent!important;border:1px solid #8a94a6;color:#fff!important}
-body.dark-mode #adminPanel .admin-self-row{border-bottom-color:#354052!important}
-body.dark-mode #adminPanel .admin-self-label{color:#c9d2e3!important}
-body.dark-mode #adminPanel .admin-self-state{background:transparent!important;border-color:#7fd6a8;color:#7fd6a8!important}
-body.dark-mode #adminPanel .admin-self-note{background:transparent!important;border:1px solid #354052;color:#fff!important}
+/* حساب المدير سطر واحد مقفول في أول اللوحة بنفس هوية سطور
+   العملاء ونفس الارتفاع، وكبسولة «مفعل» على نفس محور كبسولات
+   العملاء (عمود الشارة عرضه = المفتاح + الحذف + المسافة بينهما)،
+   والضغط على السطر يفتح التفاصيل تحته. مفيش مفتاح ولا حذف ولا سهم. */
+#adminPanel .admin-self{margin:10px 0 14px}
+#adminPanel .admin-self .admin-user-row{grid-template-columns:minmax(0,1fr) 76px 112px}
+#adminPanel .admin-self-capsule{cursor:default}
+#adminPanel .admin-self-current{display:flex;align-items:center;justify-content:center;height:38px;padding:0 8px;border:1.5px solid #7db3ec;border-radius:999px;background:#fff;color:#1763c7;font-size:13.5px;font-weight:bold;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(22,50,79,.04)}
+body.dark-mode #adminPanel .admin-self-current{background:#172136!important;border-color:#4a6a9a!important;color:#9cc4f5!important}
+@media(max-width:420px){#adminPanel .admin-self .admin-user-row{grid-template-columns:minmax(0,1fr) 68px 100px}#adminPanel .admin-self-current{height:36px;font-size:12px;padding:0 4px}}
 /* كارت وضع الصيانة في الداكن: خلفية داكنة دافئة متناسقة مع إطاره
    الذهبي بدل الكريمي الفاتح، عشان النص الأبيض في الداكن يبان. */
 body.dark-mode #adminPanel .maint-admin-card{background:#2a2118!important;border-color:#8a6a2f!important;color:#fff!important}
@@ -1543,7 +1533,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-maintenance-dark-31';
+const APP_VERSION='2026-12-31-admin-row-32';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -7798,14 +7788,14 @@ async function saveCustomerProfile(){
 async function logoutCloud(){
   if(!cloudAuth)return;
   if(!confirm('هل تريد تسجيل الخروج؟ البيانات المحفوظة في Firebase ستظل موجودة.'))return;
+  AdminAccountCard.reset();
   cloudReady=false;cloudUid=null;
   try{await cloudAuth.signOut();}catch(e){toast('تعذر تسجيل الخروج',true);}
 }
 function closeAdminPanel(){
   const panel=document.getElementById('adminPanel');
   if(panel)panel.style.display='none';
-  const card=document.getElementById('adminAccountCard');
-  if(card)card.innerHTML='';
+  AdminAccountCard.reset();
 }
 async function openAdminPanel(){
   const user=cloudAuth&&cloudAuth.currentUser;
@@ -7813,17 +7803,22 @@ async function openAdminPanel(){
   if(!isAdminAccount(user)){
     toast('هذه الصفحة مخصصة لحساب المدير فقط',true);return;
   }
+  AdminAccountCard.reset();
   document.getElementById('adminPanel').style.display='block';
   renderAdminMaintenance();
   await loadAdminUsers();
 }
 let adminUsersCache={};
 
-/* كارت حساب المدير: وحدة واحدة مسؤولة عن تجميع بيانات المدير الحالي وعرضها
-   في أول لوحة الإدارة. للمدير بس، ومفيهاش مفتاح حظر ولا زر حذف لحسابه نفسه.
+/* حساب المدير سطر واحد: وحدة واحدة مسؤولة عن تجميع بيانات المدير الحالي
+   وعرضها سطرًا مقفولًا في أول لوحة الإدارة يفتح بالضغط عليه. للمدير بس،
+   ومفيهاش مفتاح حظر ولا زر حذف لحسابه نفسه وكبسولة الحالة مش زر تبديل.
    كل قيمة من مصدر حقيقي: حساب الدخول الحالي، أو users/{uid}، أو mystore/{uid}
-   (ومنه customerProfiles لو موجودة للمدير)، والناقص يظهر «غير متاح/غير مسجل». */
+   (ومنه customerProfiles لو موجودة للمدير)، والناقص يظهر «غير متاح/غير مسجل».
+   حالة الفتح محفوظة هنا فتفضل ثابتة بعد إعادة رسم اللوحة، وreset عند
+   فتح اللوحة من جديد أو قفلها أو الخروج بيرجعها مقفولة وبيمسح البيانات. */
 const AdminAccountCard=(()=>{
+  let open=false;
   const text=v=>{const t=String(v==null?'':v).trim();return t||null;};
   const stamp=v=>{
     if(v==null||v==='')return null;
@@ -7855,34 +7850,49 @@ const AdminAccountCard=(()=>{
       updated,
       lastSignIn,
       uid:text(user.uid),
-      status:'مفعّل'
+      status:'مفعل'
     };
   }
   function render(user,sources){
     const d=collect(user,sources);
     if(!d)return '';
-    const row=(label,valueHtml)=>`<div class="admin-self-row"><span class="admin-self-label">${label}</span><span class="admin-self-value">${valueHtml}</span></div>`;
+    const row=(label,valueHtml)=>`<div class="admin-detail-row"><span class="admin-detail-label">${label}</span><span class="admin-detail-value">${valueHtml}</span></div>`;
     const updatedRow=d.updated?row('آخر تحديث',dateHtml(d.updated))
       :(d.lastSignIn?row('آخر دخول',dateHtml(d.lastSignIn)):row('آخر تحديث','غير متاح'));
-    return `<div class="admin-self-card" data-admin-self-card="1">
-      <div class="admin-self-head"><span class="admin-self-title">🛡️ حساب المدير</span><span class="admin-self-badge role">مدير</span><span class="admin-self-badge current">الحساب الحالي</span></div>
-      <div class="admin-self-rows">
-        ${row('الاسم',d.name?esc(d.name):'غير متاح')}
-        ${row('البريد',d.email?`<span class="email-ltr" dir="ltr">${esc(d.email)}</span>`:'غير متاح')}
-        ${row('رقم الجوال',d.phone?`<span class="phone-ltr" dir="ltr">${esc(d.phone)}</span>`:'غير مسجل')}
-        ${row('تاريخ التسجيل',dateHtml(d.created))}
-        ${updatedRow}
-        ${row('معرّف الحساب',d.uid?`<span dir="ltr">${esc(d.uid)}</span>`:'غير متاح')}
-        ${row('حالة الحساب',`<span class="admin-self-state">${esc(d.status)}</span>`)}
-      </div>
-      <div class="admin-self-note">مفيش مفتاح حظر ولا زر حذف لحساب المدير نفسه</div>
-    </div>`;
+    return `<div class="admin-user admin-self${open?' open':''}" data-admin-self-card="1">`
+      +`<div class="admin-user-row" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" aria-label="تفاصيل حساب المدير" onclick="AdminAccountCard.toggle(this)" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();AdminAccountCard.toggle(this);}">`
+      +`<span class="admin-user-name">حساب المدير</span>`
+      +`<span class="admin-state-capsule enabled admin-self-capsule">${esc(d.status)}</span>`
+      +`<span class="admin-self-current">الحساب الحالي</span>`
+      +`</div>`
+      +`<div class="admin-user-details">`
+      +row('الاسم',d.name?esc(d.name):'غير متاح')
+      +row('البريد',d.email?`<span class="email-ltr" dir="ltr">${esc(d.email)}</span>`:'غير متاح')
+      +row('رقم الجوال',d.phone?`<span class="phone-ltr" dir="ltr">${esc(d.phone)}</span>`:'غير مسجل')
+      +row('تاريخ التسجيل',dateHtml(d.created))
+      +updatedRow
+      +row('معرّف الحساب',d.uid?`<span dir="ltr">${esc(d.uid)}</span>`:'غير متاح')
+      +row('حالة الحساب',`<span class="admin-account-state enabled">${esc(d.status)}</span>`)
+      +`</div></div>`;
+  }
+  function toggle(rowEl){
+    const card=rowEl&&rowEl.closest?rowEl.closest('.admin-self'):null;
+    if(!card)return;
+    open=!card.classList.contains('open');
+    card.classList.toggle('open',open);
+    const row=card.querySelector('.admin-user-row');
+    if(row)row.setAttribute('aria-expanded',open?'true':'false');
+  }
+  function reset(){
+    open=false;
+    const box=document.getElementById('adminAccountCard');
+    if(box)box.innerHTML='';
   }
   function mount(user,sources){
     const box=document.getElementById('adminAccountCard');
     if(box)box.innerHTML=render(user,sources);
   }
-  return {collect,render,mount};
+  return {collect,render,mount,toggle,reset,isOpen:()=>open};
 })();
 /* سطر حساب العميل في لوحة الإدارة (SOLID): وحدة واحدة مسؤولة عن عرض
    كل عميل سطرًا واحدًا مقفولًا وفتح تفاصيله وقفلها، وحالة الفتح لكل
