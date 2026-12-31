@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-customer-row-28 -->
+<!-- app-version:2026-12-31-dark-toggle-29 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -748,12 +748,17 @@ body.dark-mode .rc-danger-box b,
 </style>
 
 <style id="siteLangStyles">
-#langToggle{position:fixed;right:14px;bottom:70px;z-index:100001;border:0;border-radius:24px;min-width:46px;height:46px;padding:0 12px;display:flex;align-items:center;justify-content:center;background:#26344f;color:#fff;font-weight:800;font-size:15px;letter-spacing:.5px;box-shadow:0 3px 14px #0003;cursor:pointer;font-family:inherit}
-body.dark-mode #langToggle{background:#f0c75e!important;color:#202634!important}
+#langToggle,#darkModeToggle{position:fixed;right:16px;z-index:100001;box-sizing:border-box;width:46px;height:46px;min-width:46px;padding:0;border:1px solid rgba(255,255,255,.16);border-radius:50%;display:flex;align-items:center;justify-content:center;background:#202b45;color:#fff;box-shadow:0 6px 18px rgba(20,27,52,.28);cursor:pointer;font-family:inherit;line-height:1;-webkit-tap-highlight-color:transparent;transition:transform .15s ease,background-color .2s ease,border-color .2s ease}
+#langToggle{bottom:72px;font-size:14px;font-weight:800;letter-spacing:0}
+#darkModeToggle{bottom:16px}
+#darkModeToggle svg{width:21px;height:21px;display:block;flex:0 0 21px;color:#f5c95c!important}
+#langToggle:active,#darkModeToggle:active{transform:scale(.96)}
+#langToggle:focus-visible,#darkModeToggle:focus-visible{outline:3px solid rgba(102,126,234,.45);outline-offset:2px}
+body.dark-mode #langToggle,body.dark-mode #darkModeToggle{background:#2b335c!important;color:#fff!important;border-color:#5563a8!important;box-shadow:0 6px 18px rgba(0,0,0,.38)!important}
 html.ui-overlay #langToggle,html.ui-overlay #darkModeToggle,
 html:has(#cartSidebar.open) #langToggle,html:has(#cartSidebar.open) #darkModeToggle,
 html:has(.modal-overlay.active) #langToggle,html:has(.modal-overlay.active) #darkModeToggle{display:none!important}
-@media print{#langToggle{display:none!important}}
+@media print{#langToggle,#darkModeToggle{display:none!important}}
 html[dir="ltr"] header .brand-text,html[dir="ltr"] header h1{text-align:left}
 html[dir="ltr"] .col-name,html[dir="ltr"] .cust-calc-table td.name-cell,html[dir="ltr"] .agg-cat-table td.name-cell,html[dir="ltr"] .item-name-suggestion,html[dir="ltr"] #adminPanel .admin-user strong{text-align:left!important}
 html[dir="ltr"] #adminHomeTools,html[dir="ltr"] #adminPanel{direction:ltr}
@@ -763,7 +768,7 @@ html[dir="ltr"] .cart-sidebar.open{left:auto;right:0}
 </head>
 <body>
 <button id="langToggle" type="button" data-no-i18n aria-label="Switch to English" title="Switch to English" onclick="toggleSiteLang()">EN</button>
-<button id="darkModeToggle" type="button" aria-label="تغيير وضع الألوان" title="تغيير وضع الألوان" onclick="toggleSiteDarkMode()">🌙</button>
+<button id="darkModeToggle" type="button" data-no-i18n aria-label="تفعيل الوضع الداكن" title="تفعيل الوضع الداكن" onclick="toggleSiteDarkMode()"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M20.7 14.2A8.8 8.8 0 1 1 9.8 3.3a.7.7 0 0 1 .9.9 7 7 0 0 0 9.1 9.1.7.7 0 0 1 .9.9Z"/></svg></button>
 <div id="authGate">
   <header id="authTopBar">
     <div class="header-brand">
@@ -1526,7 +1531,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-customer-row-28';
+const APP_VERSION='2026-12-31-dark-toggle-29';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -8056,10 +8061,11 @@ if(cloudAuth){
 renderHomeSummary();
 updateCart();
 
+const DARK_MODE_ICONS={moon:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M20.7 14.2A8.8 8.8 0 1 1 9.8 3.3a.7.7 0 0 1 .9.9 7 7 0 0 0 9.1 9.1.7.7 0 0 1 .9.9Z"/></svg>',sun:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>'};
 function applySiteDarkMode(enabled){
   document.body.classList.toggle('dark-mode',!!enabled);
   const btn=document.getElementById('darkModeToggle');
-  if(btn){btn.textContent=enabled?'☀️':'🌙';btn.setAttribute('aria-label',enabled?'العودة للوضع الفاتح':'تفعيل الوضع الداكن');btn.title=enabled?'العودة للوضع الفاتح':'تفعيل الوضع الداكن';}
+  if(btn){btn.innerHTML=enabled?DARK_MODE_ICONS.sun:DARK_MODE_ICONS.moon;btn.setAttribute('aria-label',enabled?'العودة للوضع الفاتح':'تفعيل الوضع الداكن');btn.title=enabled?'العودة للوضع الفاتح':'تفعيل الوضع الداكن';}
   try{localStorage.setItem('store-site-dark-mode',enabled?'1':'0')}catch(e){}
 }
 function toggleSiteDarkMode(){applySiteDarkMode(!document.body.classList.contains('dark-mode'))}
