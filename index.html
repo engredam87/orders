@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-summary-gray-rows-35 -->
+<!-- app-version:2026-12-31-net-label-color-36 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -761,16 +761,22 @@ body.dark-mode .rc-danger-box b,
 .acct-details .acct-final{background:#dde1e7;font-size:15px;font-weight:800}
 .acct-details .acct-final .acct-label{color:#2f3540!important;font-weight:800}
 .acct-details .acct-final .acct-amt{font-size:clamp(15px,4.6vw,17px)}
-.acct-details .acct-net-red .acct-amt{color:#d63a2c!important}
-.acct-details .acct-net-green .acct-amt{color:#1e9e57!important}
-.acct-details .acct-net-blue .acct-amt{color:#555!important}
-body.dark-mode .acct-details .acct-net-red .acct-amt{color:#ff7a6b!important}
-body.dark-mode .acct-details .acct-net-green .acct-amt{color:#3ddc84!important}
-body.dark-mode .acct-details .acct-net-blue .acct-amt{color:#c7d1e0!important}
+.acct-details .acct-net-red .acct-amt,.acct-details .acct-net-red .acct-label{color:#d63a2c!important}
+.acct-details .acct-final.acct-net-red{border:2px solid #d63a2c!important}
+.acct-details .acct-net-green .acct-amt,.acct-details .acct-net-green .acct-label{color:#1e9e57!important}
+.acct-details .acct-final.acct-net-green{border:2px solid #1e9e57!important}
+.acct-details .acct-net-blue .acct-amt,.acct-details .acct-net-blue .acct-label{color:#555!important}
+.acct-details .acct-final.acct-net-blue{border:2px solid #555!important}
 body.dark-mode .acct-details .acct-row{background:#2b3446;color:#e8edf6!important}
 body.dark-mode .acct-details .acct-amt{color:#fff!important}
 body.dark-mode .acct-details .acct-final{background:#39445a}
 body.dark-mode .acct-details .acct-final .acct-label{color:#f2f4f8!important}
+body.dark-mode .acct-details .acct-net-red .acct-amt,body.dark-mode .acct-details .acct-net-red .acct-label{color:#ff7a6b!important}
+body.dark-mode .acct-details .acct-final.acct-net-red{border-color:#ff7a6b!important}
+body.dark-mode .acct-details .acct-net-green .acct-amt,body.dark-mode .acct-details .acct-net-green .acct-label{color:#3ddc84!important}
+body.dark-mode .acct-details .acct-final.acct-net-green{border-color:#3ddc84!important}
+body.dark-mode .acct-details .acct-net-blue .acct-amt,body.dark-mode .acct-details .acct-net-blue .acct-label{color:#c7d1e0!important}
+body.dark-mode .acct-details .acct-final.acct-net-blue{border-color:#c7d1e0!important}
 @media (max-width:380px){.acct-details .acct-row{padding:9px 13px;gap:8px;font-size:13px}}
 </style>
 <style id="siteLangStyles">
@@ -1557,7 +1563,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-summary-gray-rows-35';
+const APP_VERSION='2026-12-31-net-label-color-36';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -3580,7 +3586,7 @@ function visibleRegisteredCustomers(){
 }
 function accountCardHtml(o){
   const cs=getNetStatus(o.net);
-  return `<div class="customer-card" onclick="${o.openAction}" style="cursor:pointer"><div class="customer-info"><h3>👤 ${esc(o.name)}</h3><p>${o.phone?'📱 <span class="phone-ltr" dir="ltr">'+esc(o.phone)+'</span> • ':''}${o.countLabel} • الصافي: <strong style="color:${cs.color}">${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="event.stopPropagation();${o.openAction}" aria-label="ملخص">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="event.stopPropagation();${o.editAction}" aria-label="تعديل">✏️</button><button type="button" class="icon-btn btn-delete" onclick="event.stopPropagation();${o.deleteAction}" aria-label="حذف">🗑️</button></div></div>`;
+  return `<div class="customer-card" onclick="${o.openAction}" style="cursor:pointer"><div class="customer-info"><h3>👤 ${esc(o.name)}</h3><p>${o.phone?'📱 <span class="phone-ltr" dir="ltr">'+esc(o.phone)+'</span> • ':''}${o.countLabel} • <strong style="color:${cs.color}">الصافي: ${moneyText(cs.abs)} ${CURRENCY} (${cs.label})</strong></p></div><div class="customer-actions"><button type="button" class="icon-btn btn-stats" onclick="event.stopPropagation();${o.openAction}" aria-label="ملخص">📊</button><button type="button" class="icon-btn btn-edit-cust" onclick="event.stopPropagation();${o.editAction}" aria-label="تعديل">✏️</button><button type="button" class="icon-btn btn-delete" onclick="event.stopPropagation();${o.deleteAction}" aria-label="حذف">🗑️</button></div></div>`;
 }
 function ordinaryCustomerCardHtml(c,grandSubtotal){
   const t=getCustomerTotals(c,grandSubtotal);
@@ -3614,7 +3620,7 @@ function renderCustomers(){
   let roomItems=0,roomNet=0,roomDeposit=0;
   customers.forEach(c=>{const t=getCustomerTotals(c,grandSubtotal);roomItems+=t.itemsCount;roomNet+=t.net;roomDeposit+=t.deposit;});
   const roomCs=getNetStatus(roomNet);
-  const room5Html=`<div class="customer-card room5-card" onclick="openRoom5()"><div class="customer-info"><h3>🚪 غرفة 5</h3><p>العملاء العاديين: ${customers.length} عميل</p><p>${roomItems} بند • إجمالي المقدم: ${moneyText(roomDeposit)} ${CURRENCY} • الصافي: <strong style="color:${roomCs.color}">${moneyText(roomCs.abs)} ${CURRENCY} (${roomCs.label})</strong></p></div><button type="button" class="room5-open-btn" onclick="event.stopPropagation();openRoom5()">افتح</button></div>`;
+  const room5Html=`<div class="customer-card room5-card" onclick="openRoom5()"><div class="customer-info"><h3>🚪 غرفة 5</h3><p>العملاء العاديين: ${customers.length} عميل</p><p>${roomItems} بند • إجمالي المقدم: ${moneyText(roomDeposit)} ${CURRENCY} • <strong style="color:${roomCs.color}">الصافي: ${moneyText(roomCs.abs)} ${CURRENCY} (${roomCs.label})</strong></p></div><button type="button" class="room5-open-btn" onclick="event.stopPropagation();openRoom5()">افتح</button></div>`;
   const registeredHtml=registeredVisible.map(c=>{
     const t=getRegisteredTotals(c,grandSubtotal),uid=String(c.uid);
     return accountCardHtml({name:c.name,phone:c.phone,countLabel:`${c.orders.length} طلب`,net:t.net,
@@ -7022,7 +7028,7 @@ function renderResetArchiveDetail(cache){
     const figureHtml=`<span>طلبات: <b>${figure.isOrders?figure.count:1}</b></span><span>بنود: <b>${figure.count}</b></span><span>إجمالي الطلبات: <b>${savedOrderMoney(figure.money)}</b></span>`
       +`<span>حصة التوصيل: <b>${deliveryShareText(split)}</b></span>`
       +`<span>الإجمالي: <b>${savedOrderMoney(customerTotal)}</b></span>`
-      +`<span>الصافي: <b style="color:${customerNetStatus.color}">${savedOrderMoney(customerNetStatus.abs)} (${customerNetStatus.label})</b></span>`;
+      +`<span><b style="color:${customerNetStatus.color}">الصافي: ${savedOrderMoney(customerNetStatus.abs)} (${customerNetStatus.label})</b></span>`;
     /* نفس قالب إدارة العملاء: كارت لكل طلب، بنود بأعمدة الفئة، والكمية على الشمال */
     const archiveLineHtml=function(it){
       const values=archiveItemValues(it);
