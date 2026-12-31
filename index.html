@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-delivery-card-entered-25 -->
+<!-- app-version:2026-12-31-delete-hide-disabled-26 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -521,6 +521,9 @@ body.dark-mode #adminPanel .admin-account-state{background:transparent!important
 #adminPanel .admin-account-switch.on .knob{left:34px}
 #adminPanel .admin-account-switch.off .knob{left:4px}
 #adminPanel .admin-account-switch:disabled{opacity:.6;cursor:wait}
+#adminPanel .admin-delete-account{width:100%;margin-top:10px;background:#d92d20!important;color:#fff!important;padding:12px!important;border-radius:10px;font-size:15px}
+#adminPanel .admin-delete-account:disabled{opacity:.6;cursor:wait}
+body.dark-mode #adminPanel .admin-delete-account{background:#d92d20!important;color:#fff!important}
 body.dark-mode #adminPanel .admin-account-switch-label{color:#fff}
 </style>
 
@@ -759,7 +762,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
-    <div class="admin-note">بيانات الحسابات المسجلة في قاعدة متجري. من هنا تقدر تحظر أي حساب عميل أو تفعّله بالمفتاح: المفتاح شغال يعني الحساب مفعّل ويقدر يطلب، والمفتاح مطفي يعني الحساب محظور وما يقدرش يطلب.</div>
+    <div class="admin-note">بيانات الحسابات المسجلة في قاعدة متجري. من هنا تقدر تحظر أي حساب عميل أو تفعّله بالمفتاح: المفتاح شغال يعني الحساب مفعّل ويقدر يطلب، والمفتاح مطفي يعني الحساب محظور وما يقدرش يطلب وبيختفي من إدارة العملاء ويفضل ظاهر هنا عشان تفعّله تاني. وتقدر تحذف حساب العميل وبياناته من المتجر نهائيًا من زر الحذف الأحمر.</div>
     <div class="maint-admin-card">
       <h3>🛠️ وضع الصيانة</h3>
       <p>لما تشغّله، كل عميل مسجل هيشوف شاشة «الموقع تحت الصيانة» ومش هيقدر يطلب. حسابك كمدير يفضل شغال عادي. وبعد تاريخ الانتهاء الصيانة تقف لوحدها.</p>
@@ -1222,7 +1225,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 
 <div class="modal-overlay" id="registeredCustomerDeleteModal">
   <div class="modal" style="max-width:460px">
-    <h2>🗑️ حذف بيانات عميل</h2>
+    <h2>⚠️ حذف حساب العميل؟</h2>
     <div class="rc-summary" id="rcDeleteSummary"></div>
     <div class="rc-danger-box" id="rcDeleteWarning"></div>
     <div id="rcDeleteMessage" style="font-size:12px;margin:8px 0;min-height:16px"></div>
@@ -1480,7 +1483,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-delivery-card-entered-25';
+const APP_VERSION='2026-12-31-delete-hide-disabled-26';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -3475,11 +3478,26 @@ function pasteItemsImport(){
   }catch(e){}
 }
 
+/* وحدة واحدة لحالة حساب العميل المسجل (SOLID): لوحة الإدارة وإدارة
+   العملاء بيحددوا «مفعّل/محظور» من هنا بس، بالأحدث زمنيًا بين
+   deposits/{uid}.accountDisabledInfo وusers/{uid}.blocked. */
+function customerAccountDisabled(profile,depositNode){
+  const p=profile||{};
+  const info=depositNode&&typeof depositNode==='object'?depositNode.accountDisabledInfo:null;
+  const infoAt=Number(info&&info.updatedAt)||0;
+  const blockedAt=Number(p.blockedUpdatedAt)||0;
+  if(infoAt||blockedAt)return infoAt>=blockedAt?!!(info&&info.disabled):!!p.blocked;
+  return info?!!info.disabled:!!p.blocked;
+}
 function visibleRegisteredCustomers(){
-  /* كل عميل مسجل يظهر في إدارة العملاء حتى لو لسه ما عندوش طلبات،
-     عشان المدير يقدر يفتح ملخصه ويضيف له أول طلب. المحذوف من القائمة
-     بعلامة removedRegisteredUids بيُستبعد وقت التحميل. */
-  return (registeredCustomers||[]).filter(c=>Array.isArray(c.orders));
+  /* كل عميل مسجل مفعّل يظهر في إدارة العملاء حتى لو لسه ما عندوش
+     طلبات، عشان المدير يقدر يفتح ملخصه ويضيف له أول طلب. المحذوف
+     بعلامة removedRegisteredUids بيُستبعد وقت التحميل، وغير المفعّل
+     (المحظور) بيختفي من قائمة إدارة العملاء وعداداتها بس؛ بياناته
+     وطلباته ومقدمه ما تتمسحش ويفضل ظاهرًا في لوحة الإدارة للتفعيل
+     أو الحذف، ولو اتفعّل يرجع يظهر هنا. الإخفاء ما بيغيّرش حسابات
+     التوصيل أو ملخص الحسابات أو البنود المجمعة. */
+  return (registeredCustomers||[]).filter(c=>Array.isArray(c.orders)&&!c.disabled);
 }
 function accountCardHtml(o){
   const cs=getNetStatus(o.net);
@@ -3559,7 +3577,7 @@ async function loadRegisteredCustomersInManage(){
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
       const latest=orders[0]||{},ov=overrides[uid]||{};
       const useOv=!!(ov&&(ov.name||ov.phone))&&(Number(ov.updatedAt)||0)>=(Number(profile.updatedAt)||0);
-      return{uid,name:(useOv&&ov.name)||profile.name||profile.displayName||store.name||latest.customerName||'اسم غير مسجل',email:profile.email||store.email||latest.customerEmail||'البريد غير متاح',phone:(useOv&&ov.phone)||profile.phone||store.phone||latest.customerPhone||'',orders,cleared:!!clearedUids[uid]};
+      return{uid,name:(useOv&&ov.name)||profile.name||profile.displayName||store.name||latest.customerName||'اسم غير مسجل',email:profile.email||store.email||latest.customerEmail||'البريد غير متاح',phone:(useOv&&ov.phone)||profile.phone||store.phone||latest.customerPhone||'',orders,cleared:!!clearedUids[uid],disabled:customerAccountDisabled(profile,allDeposits[uid])};
     }).filter(c=>c.orders.length>0||c.cleared||!removedUids[c.uid]).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
     registeredCustomersLoaded=true;
     syncResetArchivesToCustomerPreviousOrders();
@@ -3599,7 +3617,7 @@ async function deleteRegisteredCustomerOrder(uid,orderKey){
 }
 
 /* ===== registered customer: edit name/phone, delete with confirmation (admin only) ===== */
-let rcEditUid=null, rcDeleteUid=null;
+let rcEditUid=null, rcDeleteUid=null, rcDeleteInfo=null;
 
 function findRegisteredCustomer(uid){
   return (registeredCustomers||[]).find(c=>String(c.uid)===String(uid))||null;
@@ -3716,17 +3734,27 @@ async function saveRegisteredCustomerEdit(){
   }
 }
 
-function confirmDeleteRegisteredCustomer(uid){
+function confirmDeleteRegisteredCustomer(uid,info){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser))return toast('حذف العميل متاح للمدير فقط',true);
   if(!cloudDb)return toast('قاعدة البيانات غير متصلة حالياً.',true);
   const c=findRegisteredCustomer(uid);
-  if(!c)return toast('لم يتم العثور على العميل',true);
+  const fallback=info&&typeof info==='object'?info:null;
+  if(!c&&!fallback)return toast('لم يتم العثور على العميل',true);
   rcDeleteUid=String(uid);
-  const t=getRegisteredTotals(c,getGrandSubtotal());
+  rcDeleteInfo={
+    name:(c&&c.name)||(fallback&&fallback.name)||'اسم غير مسجل',
+    email:(c&&c.email)||(fallback&&fallback.email)||'',
+    phone:(c&&c.phone)||(fallback&&fallback.phone)||''
+  };
   const summary=document.getElementById('rcDeleteSummary');
-  if(summary)summary.innerHTML=`<div>👤 <b>${esc(c.name||'اسم غير مسجل')}</b></div>${c.phone?`<div><span>📱</span> <span class="phone-ltr" dir="ltr">${esc(c.phone)}</span></div>`:''}${c.email?`<div><span>📧</span> <span class="email-ltr" dir="ltr">${esc(c.email)}</span></div>`:''}<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${moneyText(t.sub)} ${CURRENCY}</b></div>`;
+  let countsHtml='';
+  if(c&&Array.isArray(c.orders)){
+    const t=getRegisteredTotals(c,getGrandSubtotal());
+    countsHtml=`<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${moneyText(t.sub)} ${CURRENCY}</b></div>`;
+  }
+  if(summary)summary.innerHTML=`<div>👤 <b>${esc(rcDeleteInfo.name)}</b></div>${rcDeleteInfo.phone?`<div><span>📱</span> <span class="phone-ltr" dir="ltr">${esc(rcDeleteInfo.phone)}</span></div>`:''}${rcDeleteInfo.email?`<div><span>📧</span> <span class="email-ltr" dir="ltr">${esc(rcDeleteInfo.email)}</span></div>`:''}${countsHtml}`;
   const warn=document.getElementById('rcDeleteWarning');
-  if(warn)warn.innerHTML=`سيتم حذف كل الطلبات والمقدم من قاعدة البيانات، وإزالة العميل من قائمة إدارة العملاء. <b>لا يمكن التراجع عن الحذف.</b><br>حساب تسجيل الدخول يفضل موجود، والحذف مش بيوقف الشراء.`;
+  if(warn)warn.innerHTML=`<b>الحذف نهائي ولا يمكن التراجع عنه.</b><br>هيتحذف طلبات العميل ومقدمه وطلباته السابقة وبيانات حسابه من المتجر، وهيختفي من لوحة الإدارة وإدارة العملاء.<br>حساب الدخول نفسه بالإيميل وكلمة السر في Firebase مش بيتمسح من داخل التطبيق؛ لو العميل دخل تاني ممكن يظهر كحساب فاضي، والحظر هو اللي يمنعه من الطلب.`;
   rcApplyDialogTheme('registeredCustomerDeleteModal');
   rcSetMessage('rcDeleteMessage','');
   const btn=document.getElementById('rcDeleteConfirmBtn');
@@ -3736,41 +3764,61 @@ function confirmDeleteRegisteredCustomer(uid){
 function closeRegisteredCustomerDelete(){
   const m=document.getElementById('registeredCustomerDeleteModal');
   if(m)m.classList.remove('active');
-  rcDeleteUid=null;
+  rcDeleteUid=null;rcDeleteInfo=null;
 }
+/* وحدة حذف واحدة لحساب العميل المسجل (SOLID): زر لوحة الإدارة وزر
+   إدارة العملاء بيستخدموها هي بس. الحذف مباشر على Firebase من غير
+   قائمة المزامنة الأوفلاين، وبعده قراءة تحقق من كل مسار قبل إعلان
+   النجاح. حساب Firebase Auth نفسه ما بيتمسحش من داخل التطبيق. */
 async function deleteRegisteredCustomer(){
   if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('حذف العميل متاح للمدير فقط',true);
   const uid=rcDeleteUid;
-  const c=findRegisteredCustomer(uid);
-  if(!c)return toast('لم يتم العثور على العميل',true);
+  if(!uid)return toast('لم يتم العثور على العميل',true);
   const btn=document.getElementById('rcDeleteConfirmBtn');
   if(btn){btn.disabled=true;btn.textContent='جارٍ الحذف...';}
   rcSetMessage('rcDeleteMessage','');
-  try{
-    await cloudDb.ref('orders/'+uid).remove();
-  }catch(error){
-    console.error('deleteRegisteredCustomer orders failed:',error);
-    const code=error&&error.code?String(error.code):'';
-    rcSetMessage('rcDeleteMessage','تعذر حذف طلبات العميل من orders/'+uid+'. لم يتغير أي شيء آخر.'+(code?' ('+code+')':''),true);
-    if(btn){btn.disabled=false;btn.textContent='🗑️ حذف نهائي';}
-    return;
+  const adminUid=cloudUid||(cloudAuth.currentUser&&cloudAuth.currentUser.uid);
+  const dataPaths=[
+    ['orders/'+uid,'الطلبات'],
+    ['deposits/'+uid,'المقدم والطلبات السابقة القديمة'],
+    ['users/'+uid,'بيانات الحساب'],
+    ['mystore/'+uid,'بيانات المتجر والطلبات السابقة']
+  ];
+  const deleted=[],failed=[];
+  for(const [path,label] of dataPaths){
+    try{await rawDbRef(path).remove();deleted.push(label);}
+    catch(error){console.warn('deleteRegisteredCustomer remove failed:',path,error);failed.push(label);}
   }
-  const failed=[];
-  try{await cloudDb.ref('deposits/'+uid).remove();}
-  catch(error){console.warn('deposits removal failed:',error);failed.push('المقدم');}
-  try{await cloudDb.ref(previousOrdersPath(uid)).remove();}
-  catch(error){console.warn('previous orders removal failed:',error);failed.push('الطلبات السابقة');}
-  // Registered customers with no orders stay visible so the admin can add a
-  // first order, so deletion needs its own removed marker in the admin area.
-  // Also drop any reset placeholder marker. Only after both deletions succeed.
   if(!failed.length){
     try{
-      await cloudDb.ref('mystore/'+cloudUid+'/removedRegisteredUids/'+uid).set(true);
-      const marker=cloudDb.ref('mystore/'+cloudUid+'/lastReset/clearedUids/'+uid);
-      if((await marker.once('value')).val()===true)await marker.remove();
-    }catch(error){console.warn('removed customer marker failed:',error);failed.push('إزالة العميل من القائمة');}
+      await rawDbRef('mystore/'+adminUid+'/removedRegisteredUids/'+uid).set(Date.now());
+      await rawDbRef('mystore/'+adminUid+'/lastReset/clearedUids/'+uid).remove();
+      await rawDbRef('mystore/'+adminUid+'/customerProfiles/'+uid).remove();
+    }catch(error){console.warn('removed customer marker failed:',error);failed.push('علامة الإزالة من القوائم');}
+  }
+  /* قراءة تحقق من السيرفر: كل مسار بيانات لازم يرجع فاضي، والطلبات
+     السابقة في مساريها القديم والجديد فاضية، قبل ما نقول نجح. */
+  const verifyPaths=dataPaths.map(x=>x[0]).concat([previousOrdersPath(uid),'deposits/'+uid+'/previousOrders']);
+  for(const path of verifyPaths){
+    try{
+      const val=(await rawDbRef(path).once('value')).val();
+      if(val!==null&&val!==undefined&&!(typeof val==='object'&&!Object.keys(val).length)){
+        const label=(dataPaths.find(x=>x[0]===path)||[])[1]||'الطلبات السابقة';
+        if(!failed.includes(label))failed.push(label);
+      }
+    }catch(error){console.warn('deleteRegisteredCustomer verify failed:',path,error);if(!failed.includes('التحقق من الحذف'))failed.push('التحقق من الحذف');}
+  }
+  if(failed.length){
+    /* فشل جزئي: العميل يفضل ظاهرًا في لوحة الإدارة، ونقول بالحرف
+       إيه اتحذف وإيه ما اتحذفش، من غير ادعاء نجاح. */
+    rcSetMessage('rcDeleteMessage','الحذف ما اكتملش. اتحذف: '+(deleted.length?deleted.join(' • '):'لا شيء')+'. ما اتحذفش: '+failed.join(' • ')+'. راجع صلاحيات Firebase وحاول تاني.',true);
+    if(btn){btn.disabled=false;btn.textContent='🗑️ حذف نهائي';}
+    await loadRegisteredCustomersInManage();
+    if(document.getElementById('adminPanel')&&document.getElementById('adminPanel').style.display==='block')await loadAdminUsers();
+    return;
   }
   delete registeredDeposits[uid];delete registeredPeopleDeposits[uid];delete registeredPeopleByUid[uid];
+  if(typeof adminUsersCache!=='undefined')delete adminUsersCache[uid];
   registeredCustomers=registeredCustomers.filter(x=>String(x.uid)!==String(uid));
   const wasOpen=String(currentRegisteredUid)===String(uid);
   if(wasOpen)currentRegisteredUid=null;
@@ -3778,8 +3826,8 @@ async function deleteRegisteredCustomer(){
   if(wasOpen)showCustomers();else renderCustomers();
   renderHomeSummary();
   await loadRegisteredCustomersInManage();
-  if(!failed.length)toast('تم حذف الطلبات والمقدم وإزالة العميل من القائمة. حساب تسجيل الدخول ما اتغيرش.');
-  else toast('تم حذف طلبات العميل، لكن لم يكتمل: '+failed.join(' • ')+'. راجع صلاحيات Firebase.',true);
+  if(document.getElementById('adminPanel')&&document.getElementById('adminPanel').style.display==='block')await loadAdminUsers();
+  toast('✅ تم حذف حساب العميل وبياناته من المتجر واختفى من لوحة الإدارة وإدارة العملاء. حساب الدخول نفسه ما اتمسحش.');
 }
 
 function exportRegisteredCustomerPDF(uid){
@@ -7705,6 +7753,10 @@ async function openAdminPanel(){
   renderAdminMaintenance();
   await loadAdminUsers();
 }
+let adminUsersCache={};
+function confirmDeleteAdminCustomer(uid){
+  confirmDeleteRegisteredCustomer(uid,adminUsersCache[String(uid)]||null);
+}
 async function loadAdminUsers(){
   const user=cloudAuth&&cloudAuth.currentUser;
   const status=document.getElementById('adminStatus');
@@ -7730,19 +7782,19 @@ async function loadAdminUsers(){
       const p=profiles[uid]||{};
       const legacy=stores[uid]||{};
       const dep=deposits[uid];
-      const info=dep&&typeof dep==='object'?dep.accountDisabledInfo:null;
-      const infoAt=Number(info&&info.updatedAt)||0;
-      const blockedAt=Number(p.blockedUpdatedAt)||0;
-      const disabled=(infoAt||blockedAt)
-        ?(infoAt>=blockedAt?!!(info&&info.disabled):!!p.blocked)
-        :(info?!!info.disabled:!!p.blocked);
-      const name=esc(p.name||p.displayName||legacy.name||'اسم غير مسجل');
-      const email=esc(p.email||legacy.email||'البريد غير متاح');
-      const phone=esc(p.phone||legacy.phone||'غير مسجل');
+      const disabled=customerAccountDisabled(p,dep);
+      const rawName=p.name||p.displayName||legacy.name||'اسم غير مسجل';
+      const rawEmail=p.email||legacy.email||'البريد غير متاح';
+      const rawPhone=p.phone||legacy.phone||'غير مسجل';
+      adminUsersCache[uid]={name:rawName,email:rawEmail,phone:rawPhone};
+      const name=esc(rawName);
+      const email=esc(rawEmail);
+      const phone=esc(rawPhone);
       const created=p.createdAt?siteDateHtml(p.createdAt):'غير متاح';
       const updated=p.updatedAt?siteDateHtml(p.updatedAt):(legacy.updatedAt?siteDateHtml(legacy.updatedAt):'غير متاح');
       const switchRow=`<div class="admin-account-switch-row"><span class="admin-account-switch-label">حالة الحساب</span><span class="admin-account-switch-state ${disabled?'disabled':'enabled'}">${disabled?'محظور':'مفعّل'}</span><button type="button" dir="ltr" role="switch" aria-checked="${disabled?'false':'true'}" aria-label="حالة الحساب" class="admin-account-switch ${disabled?'off':'on'}" onclick="toggleAdminAccountDisabled('${esc(uid)}',${disabled?'false':'true'},this)"><span class="knob"></span></button></div>`;
-      return `<div class="admin-user${disabled?' disabled':''}"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 <span class="phone-ltr" dir="ltr">${phone}</span><br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div>${switchRow}</div>`;
+      const deleteRow=`<button type="button" class="admin-delete-account" onclick="confirmDeleteAdminCustomer('${esc(uid)}')">🗑️ حذف حساب العميل</button>`;
+      return `<div class="admin-user${disabled?' disabled':''}"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 <span class="phone-ltr" dir="ltr">${phone}</span><br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div>${switchRow}${deleteRow}</div>`;
     }).join('');
   }catch(e){
     console.error('loadAdminUsers failed:',e);
@@ -7755,7 +7807,7 @@ async function loadAdminUsers(){
 async function toggleAdminAccountDisabled(uid,disabled,btn){
   const user=cloudAuth&&cloudAuth.currentUser;
   if(!user||!isAdminAccount(user)||!cloudDb)return toast('هذه الوظيفة متاحة للمدير فقط',true);
-  if(!confirm(disabled?'حظر حساب العميل ده؟ مش هيقدر يطلب لحد ما تفعّله تاني.':'تفعيل حساب العميل ده؟ هيرجع يقدر يطلب.'))return;
+  if(!confirm(disabled?'حظر حساب العميل ده؟ مش هيقدر يطلب وهيختفي من إدارة العملاء لحد ما تفعّله تاني.':'تفعيل حساب العميل ده؟ هيرجع يظهر في إدارة العملاء ويقدر يطلب.'))return;
   if(btn)btn.disabled=true;
   const info={disabled:!!disabled,updatedAt:Date.now(),updatedBy:cloudUid||null};
   const withTimeout=promise=>{let timer;return Promise.race([promise,new Promise((_,rej)=>{timer=setTimeout(()=>rej(new Error('write-timeout')),20000);})]).finally(()=>clearTimeout(timer));};
@@ -7776,8 +7828,12 @@ async function toggleAdminAccountDisabled(uid,disabled,btn){
     if(btn)btn.disabled=false;
     return toast('تعذر حفظ حالة الحساب. تأكد من الاتصال وصلاحيات Firebase.',true);
   }
-  toast(disabled?'⛔ تم حظر الحساب، العميل مش هيقدر يطلب.':'✅ تم تفعيل الحساب، العميل يقدر يطلب تاني.');
+  toast(disabled?'⛔ تم حظر الحساب، العميل مش هيقدر يطلب وهيختفي من إدارة العملاء.':'✅ تم تفعيل الحساب، العميل رجع يظهر في إدارة العملاء ويقدر يطلب.');
+  const rc=findRegisteredCustomer(uid);if(rc)rc.disabled=!!disabled;
+  renderCustomers();
   await loadAdminUsers();
+  await loadRegisteredCustomersInManage();
+  renderCustomers();
 }
 function toggleAdminDetails(i){
   const el=document.getElementById('adminDetail'+i);
@@ -7875,6 +7931,9 @@ Object.assign(DICT,{
   'طلبات اتنقلت للسابقة':'Orders moved to previous',
   'تعذر تحميل الطلبات السابقة. راجع الاتصال وجرب تاني.':'Could not load your previous orders. Check your connection and try again.',
   'حذف بيانات عميل':'Delete customer records',
+  '⚠️ حذف حساب العميل؟':'⚠️ Delete this customer account?',
+  '🗑️ حذف حساب العميل':'🗑️ Delete customer account',
+  'الحذف نهائي ولا يمكن التراجع عنه.':'Deletion is permanent and cannot be undone.',
   'سيتم حذف كل الطلبات والمقدم من قاعدة البيانات، وإزالة العميل من قائمة إدارة العملاء.':'All orders and the deposit will be deleted from the database, and the customer will be removed from Manage Customers.',
   'حساب تسجيل الدخول يفضل موجود، والحذف مش بيوقف الشراء.':'The sign-in account stays in place. Deleting these records does not block purchases.',
   'تم حذف الطلبات والمقدم وإزالة العميل من القائمة. حساب تسجيل الدخول ما اتغيرش.':'Orders and deposit deleted. The customer was removed from the list. Their sign-in account was not changed.',
