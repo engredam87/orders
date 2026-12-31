@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-admin-details-27 -->
+<!-- app-version:2026-12-31-customer-row-28 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -499,32 +499,54 @@ body.admin-mode #adminHomeTools{display:grid}
 #adminPanel .admin-toolbar{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 #adminPanel button{border:0;border-radius:8px;padding:9px 12px;font-weight:bold;cursor:pointer;background:#eef1f8;color:#243b63}
 #adminPanel .admin-close{background:#fbe9e7;color:#a93226}
-#adminPanel .admin-user{border:1px solid #e5e8ef;border-radius:10px;padding:12px;margin:9px 0;background:#fbfcff}
-#adminPanel .admin-user strong{display:block;word-break:break-all;font-size:12px;direction:ltr;text-align:right}
-#adminPanel .admin-meta{font-size:12px;color:#555;line-height:1.9;margin-top:5px}
-#adminPanel .admin-detail{display:none;margin-top:10px;padding-top:10px;border-top:1px solid #e5e8ef;font-size:12px;line-height:1.9}
+/* حسابات العملاء في لوحة الإدارة: كل عميل سطر واحد مقفول على شبكة
+   ثابتة الأعمدة (الاسم | الحالة | الحذف | السهم)، والضغط على السطر
+   يفتح التفاصيل تحته. كل السطور نفس الارتفاع والمحور مهما اختلف
+   طول الاسم أو الحالة، والاسم الطويل يتقص من غير ما يحرّك الأعمدة. */
 #adminPanel .admin-status{font-size:13px;color:#555;margin:8px 0}
-#adminPanel .admin-user.disabled{opacity:.62;background:#f3f4f6}
-#adminPanel .admin-account-state{display:inline-block;border-radius:999px;padding:2px 10px;font-size:11px;font-weight:bold;margin-inline-start:6px;vertical-align:middle}
+#adminPanel .admin-user{border:1px solid #e5e8ef;border-radius:12px;margin:8px 0;background:#fbfcff;overflow:hidden}
+#adminPanel .admin-user.open{border-color:#b9c2ff}
+#adminPanel .admin-user-row{display:grid;grid-template-columns:minmax(0,1fr) 118px 40px 24px;align-items:center;gap:8px;min-height:56px;padding:8px 12px;cursor:pointer}
+#adminPanel .admin-user.open .admin-user-row{background:#eef0ff}
+#adminPanel .admin-user-name{font-weight:bold;font-size:16px;color:#16324f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#adminPanel .admin-user.disabled .admin-user-name{color:#8a94a6}
+#adminPanel .admin-user-state{display:flex;align-items:center;gap:8px;width:118px}
+#adminPanel .admin-account-switch-state{font-weight:bold;font-size:14px;white-space:nowrap}
+#adminPanel .admin-account-switch-state.enabled{color:#0d7a4a}
+#adminPanel .admin-account-switch-state.disabled{color:#8a94a6}
+#adminPanel .admin-account-switch{position:relative;flex:0 0 auto;width:54px;height:30px;padding:0!important;border:0;border-radius:999px;cursor:pointer;transition:background .2s}
+#adminPanel .admin-account-switch.on{background:#0aa06e!important}
+#adminPanel .admin-account-switch.off{background:#c9cedb!important}
+#adminPanel .admin-account-switch .knob{position:absolute;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:left .2s}
+#adminPanel .admin-account-switch.on .knob{left:27px}
+#adminPanel .admin-account-switch.off .knob{left:3px}
+#adminPanel .admin-account-switch:disabled{opacity:.6;cursor:wait}
+#adminPanel .admin-delete-account{width:40px;height:40px;padding:0!important;border:1px solid #f3c2bd;border-radius:10px;background:#fdf0ef!important;color:#d92d20!important;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center}
+#adminPanel .admin-delete-account:disabled{opacity:.6;cursor:wait}
+#adminPanel .admin-user-chevron{width:24px;text-align:center;color:#7a8699;font-size:15px;transition:transform .2s}
+#adminPanel .admin-user.open .admin-user-chevron{transform:rotate(180deg);color:#3f51c9}
+#adminPanel .admin-user-details{display:none;padding:4px 16px 12px;border-top:1px solid #e5e8ef;font-size:14px}
+#adminPanel .admin-user.open .admin-user-details{display:block}
+#adminPanel .admin-detail-row{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 0;border-bottom:1px solid #edf0f6}
+#adminPanel .admin-detail-row:last-child{border-bottom:0}
+#adminPanel .admin-detail-label{color:#4a5578;font-weight:bold;flex:0 0 auto}
+#adminPanel .admin-detail-value{text-align:left;overflow-wrap:anywhere;word-break:break-word;color:#243b63}
+#adminPanel .admin-account-state{display:inline-block;border-radius:999px;padding:2px 14px;font-size:13px;font-weight:bold}
 #adminPanel .admin-account-state.enabled{background:#e3f6ec;color:#0d7a4a}
 #adminPanel .admin-account-state.disabled{background:#fde8e5;color:#b42318}
+body.dark-mode #adminPanel .admin-user{background:#1b2230!important;border-color:#354052!important}
+body.dark-mode #adminPanel .admin-user.open{border-color:#4a5a8a!important}
+body.dark-mode #adminPanel .admin-user.open .admin-user-row{background:#232c42!important}
+body.dark-mode #adminPanel .admin-user-name{color:#fff!important}
+body.dark-mode #adminPanel .admin-user.disabled .admin-user-name{color:#8a94a6!important}
+body.dark-mode #adminPanel .admin-user-details{border-top-color:#354052!important}
+body.dark-mode #adminPanel .admin-detail-row{border-bottom-color:#354052!important}
+body.dark-mode #adminPanel .admin-detail-label{color:#c9d2e3!important}
+body.dark-mode #adminPanel .admin-detail-value{color:#fff!important}
+body.dark-mode #adminPanel .admin-delete-account{background:transparent!important;border-color:#8a4a44!important;color:#ff9d94!important}
 body.dark-mode #adminPanel .admin-account-state{background:transparent!important;border:1px solid #8a94a6}
-#adminPanel .admin-account-switch-row{display:flex;align-items:center;gap:14px;margin-top:10px;padding-top:10px;border-top:1px solid #e5e8ef}
-#adminPanel .admin-account-switch-label{font-weight:bold;font-size:15px;color:#16324f}
-#adminPanel .admin-account-switch-state{font-weight:bold;font-size:14px}
-#adminPanel .admin-account-switch-state.enabled{color:#0d7a4a}
-#adminPanel .admin-account-switch-state.disabled{color:#c0392b}
-#adminPanel .admin-account-switch{margin-inline-start:auto;position:relative;flex:0 0 auto;width:68px;height:38px;padding:0!important;border:0;border-radius:999px;cursor:pointer;transition:background .2s}
-#adminPanel .admin-account-switch.on{background:#0aa06e!important}
-#adminPanel .admin-account-switch.off{background:#1d2b4f!important}
-#adminPanel .admin-account-switch .knob{position:absolute;top:4px;width:30px;height:30px;border-radius:50%;background:#eef2f8;box-shadow:0 1px 4px rgba(0,0,0,.35);transition:left .2s}
-#adminPanel .admin-account-switch.on .knob{left:34px}
-#adminPanel .admin-account-switch.off .knob{left:4px}
-#adminPanel .admin-account-switch:disabled{opacity:.6;cursor:wait}
-#adminPanel .admin-delete-account{width:100%;margin-top:10px;background:#d92d20!important;color:#fff!important;padding:12px!important;border-radius:10px;font-size:15px}
-#adminPanel .admin-delete-account:disabled{opacity:.6;cursor:wait}
-body.dark-mode #adminPanel .admin-delete-account{background:#d92d20!important;color:#fff!important}
-body.dark-mode #adminPanel .admin-account-switch-label{color:#fff}
+body.dark-mode #adminPanel .admin-account-switch.off{background:#4a5568!important}
+@media(max-width:420px){#adminPanel .admin-user-row{grid-template-columns:minmax(0,1fr) 104px 40px 20px;gap:6px;padding:8px}#adminPanel .admin-user-state{width:104px;gap:6px}#adminPanel .admin-account-switch-state{font-size:13px}}
 #adminPanel .admin-self-card{border:1.5px solid #b9c2ff;border-radius:14px;padding:14px;margin:10px 0 14px;background:#eef0ff;color:#243b63}
 #adminPanel .admin-self-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #adminPanel .admin-self-title{font-size:19px;font-weight:bold;color:#3f51c9}
@@ -782,7 +804,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div id="adminPanel" role="dialog" aria-modal="true" aria-label="لوحة الإدارة">
   <div class="admin-card">
     <h2>🛡️ لوحة الإدارة الرئيسية</h2>
-    <div class="admin-note">بيانات الحسابات المسجلة في قاعدة متجري. من هنا تقدر تحظر أي حساب عميل أو تفعّله بالمفتاح: المفتاح شغال يعني الحساب مفعّل ويقدر يطلب، والمفتاح مطفي يعني الحساب محظور وما يقدرش يطلب وبيختفي من إدارة العملاء ويفضل ظاهر هنا عشان تفعّله تاني. وتقدر تحذف حساب العميل وبياناته من المتجر نهائيًا من زر الحذف الأحمر.</div>
+    <div class="admin-note">بيانات الحسابات المسجلة في قاعدة متجري. من هنا تقدر تحظر أي حساب عميل أو تفعّله بالمفتاح: المفتاح شغال يعني الحساب مفعّل ويقدر يطلب، والمفتاح مطفي يعني الحساب محظور وما يقدرش يطلب وبيختفي من إدارة العملاء ويفضل ظاهر هنا عشان تفعّله تاني. كل عميل سطر واحد: دوس على السطر عشان تظهر باقي تفاصيله ودوس تاني عشان تقفلها، وزر الحذف الأحمر الصغير بيحذف حساب العميل وبياناته من المتجر نهائيًا بعد تأكيد.</div>
     <div id="adminAccountCard"></div>
     <div class="maint-admin-card">
       <h3>🛠️ وضع الصيانة</h3>
@@ -1504,7 +1526,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-admin-details-27';
+const APP_VERSION='2026-12-31-customer-row-28';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -3772,6 +3794,8 @@ function confirmDeleteRegisteredCustomer(uid,info){
   if(c&&Array.isArray(c.orders)){
     const t=getRegisteredTotals(c,getGrandSubtotal());
     countsHtml=`<div><span>عدد الطلبات:</span> <b>${c.orders.length}</b></div><div><span>عدد البنود:</span> <b>${formatQty(t.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${moneyText(t.sub)} ${CURRENCY}</b></div>`;
+  }else if(fallback&&fallback.stats){
+    countsHtml=`<div><span>عدد الطلبات:</span> <b>${fallback.stats.ordersCount}</b></div><div><span>عدد البنود:</span> <b>${formatQty(fallback.stats.itemsCount)}</b></div><div><span>إجمالي البنود:</span> <b>${moneyText(fallback.stats.sub)} ${CURRENCY}</b></div>`;
   }
   if(summary)summary.innerHTML=`<div>👤 <b>${esc(rcDeleteInfo.name)}</b></div>${rcDeleteInfo.phone?`<div><span>📱</span> <span class="phone-ltr" dir="ltr">${esc(rcDeleteInfo.phone)}</span></div>`:''}${rcDeleteInfo.email?`<div><span>📧</span> <span class="email-ltr" dir="ltr">${esc(rcDeleteInfo.email)}</span></div>`:''}${countsHtml}`;
   const warn=document.getElementById('rcDeleteWarning');
@@ -7843,6 +7867,56 @@ const AdminAccountCard=(()=>{
   }
   return {collect,render,mount};
 })();
+/* سطر حساب العميل في لوحة الإدارة (SOLID): وحدة واحدة مسؤولة عن عرض
+   كل عميل سطرًا واحدًا مقفولًا وفتح تفاصيله وقفلها، وحالة الفتح لكل
+   عميل محفوظة هنا فتفضل ثابتة بعد إعادة رسم القائمة (تبديل مفتاح أو
+   تحديث بيانات). منطق الحظر والحذف وإخفاء غير المفعّل بره الوحدة دي
+   وبيتنده من أزرار السطر زي ما هو من غير تغيير. */
+const AdminCustomerRow=(()=>{
+  const openUids=new Set();
+  const isOpen=uid=>openUids.has(String(uid));
+  function retain(ids){
+    const keep=new Set((ids||[]).map(String));
+    Array.from(openUids).forEach(uid=>{if(!keep.has(uid))openUids.delete(uid);});
+  }
+  function toggle(rowEl){
+    const card=rowEl&&rowEl.closest?rowEl.closest('.admin-user'):null;
+    if(!card)return;
+    const uid=String(card.dataset.uid||'');
+    const open=!card.classList.contains('open');
+    card.classList.toggle('open',open);
+    if(open)openUids.add(uid);else openUids.delete(uid);
+    const row=card.querySelector('.admin-user-row');
+    if(row)row.setAttribute('aria-expanded',open?'true':'false');
+  }
+  function detailRow(label,valueHtml){
+    return `<div class="admin-detail-row"><span class="admin-detail-label">${label}</span><span class="admin-detail-value">${valueHtml}</span></div>`;
+  }
+  function render(d){
+    const open=isOpen(d.uid);
+    const stateWord=d.disabled?'محظور':'مفعّل';
+    const stats=d.stats;
+    return `<div class="admin-user${d.disabled?' disabled':''}${open?' open':''}" data-uid="${esc(d.uid)}">`
+      +`<div class="admin-user-row" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" aria-label="تفاصيل حساب ${esc(d.name)}" onclick="AdminCustomerRow.toggle(this)" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();AdminCustomerRow.toggle(this);}">`
+      +`<span class="admin-user-name" title="${esc(d.name)}">${esc(d.name)}</span>`
+      +`<span class="admin-user-state"><button type="button" dir="ltr" role="switch" aria-checked="${d.disabled?'false':'true'}" aria-label="حالة الحساب" class="admin-account-switch ${d.disabled?'off':'on'}" onclick="event.stopPropagation();toggleAdminAccountDisabled('${esc(d.uid)}',${d.disabled?'false':'true'},this)"><span class="knob"></span></button><span class="admin-account-switch-state ${d.disabled?'disabled':'enabled'}">${stateWord}</span></span>`
+      +`<button type="button" class="admin-delete-account" aria-label="حذف حساب العميل" title="حذف حساب العميل" onclick="event.stopPropagation();confirmDeleteAdminCustomer('${esc(d.uid)}')"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg></button>`
+      +`<span class="admin-user-chevron" aria-hidden="true">⌄</span>`
+      +`</div>`
+      +`<div class="admin-user-details">`
+      +detailRow('البريد',`<span class="email-ltr" dir="ltr">${esc(d.email)}</span>`)
+      +detailRow('رقم الجوال',`<span class="phone-ltr" dir="ltr">${esc(d.phone)}</span>`)
+      +detailRow('تاريخ التسجيل',d.createdHtml)
+      +detailRow('آخر تحديث',d.updatedHtml)
+      +detailRow('معرّف الحساب',`<span dir="ltr">${esc(d.uid)}</span>`)
+      +detailRow('حالة الحساب',`<span class="admin-account-state ${d.disabled?'disabled':'enabled'}">${stateWord}</span>`)
+      +detailRow('عدد الطلبات',stats?String(stats.ordersCount):'غير متاح')
+      +detailRow('عدد البنود',stats?formatQty(stats.itemsCount):'غير متاح')
+      +detailRow('إجمالي الطلبات',stats?moneyText(stats.sub)+' '+CURRENCY:'غير متاح')
+      +`</div></div>`;
+  }
+  return {render,toggle,retain,isOpen};
+})();
 function confirmDeleteAdminCustomer(uid){
   confirmDeleteRegisteredCustomer(uid,adminUsersCache[String(uid)]||null);
 }
@@ -7859,11 +7933,13 @@ async function loadAdminUsers(){
     const results=await Promise.all([
       cloudDb.ref('users').once('value'),
       cloudDb.ref('mystore').once('value'),
-      cloudDb.ref('deposits').once('value').catch(()=>({val:()=>({})}))
+      cloudDb.ref('deposits').once('value').catch(()=>({val:()=>({})})),
+      cloudDb.ref('orders').once('value').catch(()=>null)
     ]);
     const profiles=results[0].val()||{};
     const stores=results[1].val()||{};
     const deposits=results[2].val()||{};
+    const allOrders=results[3]?(results[3].val()||{}):null;
     AdminAccountCard.mount(user,{
       profile:profiles[user.uid]||{},
       store:stores[user.uid]||{},
@@ -7873,6 +7949,7 @@ async function loadAdminUsers(){
       .filter(uid=>uid&&uid!==user.uid).sort();
     if(!ids.length){status.textContent='لا توجد حسابات عملاء مسجلة في قاعدة البيانات بعد.';list.innerHTML='';return;}
     status.textContent='عدد حسابات العملاء: '+ids.length;
+    AdminCustomerRow.retain(ids);
     list.innerHTML=ids.map(uid=>{
       const p=profiles[uid]||{};
       const legacy=stores[uid]||{};
@@ -7881,15 +7958,19 @@ async function loadAdminUsers(){
       const rawName=p.name||p.displayName||legacy.name||'اسم غير مسجل';
       const rawEmail=p.email||legacy.email||'البريد غير متاح';
       const rawPhone=p.phone||legacy.phone||'غير مسجل';
-      adminUsersCache[uid]={name:rawName,email:rawEmail,phone:rawPhone};
-      const name=esc(rawName);
-      const email=esc(rawEmail);
-      const phone=esc(rawPhone);
-      const created=p.createdAt?siteDateHtml(p.createdAt):'غير متاح';
-      const updated=p.updatedAt?siteDateHtml(p.updatedAt):(legacy.updatedAt?siteDateHtml(legacy.updatedAt):'غير متاح');
-      const switchRow=`<div class="admin-account-switch-row"><span class="admin-account-switch-label">حالة الحساب</span><span class="admin-account-switch-state ${disabled?'disabled':'enabled'}">${disabled?'محظور':'مفعّل'}</span><button type="button" dir="ltr" role="switch" aria-checked="${disabled?'false':'true'}" aria-label="حالة الحساب" class="admin-account-switch ${disabled?'off':'on'}" onclick="toggleAdminAccountDisabled('${esc(uid)}',${disabled?'false':'true'},this)"><span class="knob"></span></button></div>`;
-      const deleteRow=`<button type="button" class="admin-delete-account" onclick="confirmDeleteAdminCustomer('${esc(uid)}')">🗑️ حذف حساب العميل</button>`;
-      return `<div class="admin-user${disabled?' disabled':''}"><strong class="email-ltr" dir="ltr">${email}</strong><div class="admin-meta"><b>${name}</b><br>📱 <span class="phone-ltr" dir="ltr">${phone}</span><br>تاريخ التسجيل: ${created}<br>آخر تحديث: ${updated}<br><small>معرّف الحساب: ${esc(uid)}</small></div>${switchRow}${deleteRow}</div>`;
+      let stats=null;
+      if(allOrders){
+        const raw=allOrders[uid]||{};
+        const orders=Object.keys(raw).map(key=>raw[key]).filter(v=>v&&typeof v==='object');
+        const t=getRegisteredTotals({uid,orders},getGrandSubtotal());
+        stats={ordersCount:orders.length,itemsCount:t.itemsCount,sub:t.sub};
+      }
+      adminUsersCache[uid]={name:rawName,email:rawEmail,phone:rawPhone,stats};
+      return AdminCustomerRow.render({
+        uid,name:rawName,email:rawEmail,phone:rawPhone,disabled,stats,
+        createdHtml:p.createdAt?siteDateHtml(p.createdAt):'غير متاح',
+        updatedHtml:p.updatedAt?siteDateHtml(p.updatedAt):(legacy.updatedAt?siteDateHtml(legacy.updatedAt):'غير متاح')
+      });
     }).join('');
   }catch(e){
     console.error('loadAdminUsers failed:',e);
