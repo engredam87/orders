@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-summary-name-only-34 -->
+<!-- app-version:2026-12-31-summary-gray-rows-35 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -750,28 +750,28 @@ body.dark-mode .rc-danger-box b,
 @media print{#darkModeToggle{display:none!important}}
 </style>
 
-<style id="acctDetailsDarkStyles">
-/* ===== account details card: Reda's dark design (light mode untouched) ===== */
-.acct-dark,.acct-check{display:none}
+<style id="acctDetailsStyles">
+/* ===== account details card: simple card, every row a gray capsule, no dotted lines ===== */
 .acct-title-empty{display:none}
-body.dark-mode .acct-light{display:none!important}
-body.dark-mode .acct-dark{display:inline-flex;align-items:center;gap:8px}
-body.dark-mode .summary-card.acct-details,body.dark-mode .home-breakdown.acct-details,body.dark-mode .acct-details.acct-bare{background:linear-gradient(180deg,#141b3d,#0c1130)!important;border:1px solid #3d4180!important;border-radius:20px!important;padding:16px!important;box-shadow:0 10px 28px rgba(0,0,0,.35)!important;color:#fff!important}
-body.dark-mode .acct-details .acct-title{display:flex;width:max-content;max-width:calc(100% + 16px);margin:-16px -16px 14px auto!important;padding:12px 20px!important;background:linear-gradient(135deg,#7c3aed,#4c1d95)!important;border:none!important;border-radius:0 20px 0 28px;color:#fff!important;font-size:19px!important;font-weight:800;line-height:1.3}
-body.dark-mode .acct-details .breakdown-row,body.dark-mode .acct-details .home-breakdown-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:5px 0;border:none!important;color:#fff!important;font-size:16px}
-body.dark-mode .acct-details .acct-label{flex:1;min-width:0;color:#fff!important;font-weight:600}
-body.dark-mode .acct-details .acct-ico{font-size:24px;line-height:1;flex:0 0 auto}
-body.dark-mode .acct-details .acct-amt{flex:0 0 158px;width:158px;max-width:47%;height:42px;display:flex;align-items:center;justify-content:center;padding:0 10px;border-radius:999px;color:#fff!important;font-weight:800;font-size:clamp(13px,4.3vw,17px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
-body.dark-mode .acct-details .acct-sub .acct-amt{background:linear-gradient(135deg,#0d9488,#115e59)!important}
-body.dark-mode .acct-details .acct-delivery .acct-amt{background:linear-gradient(135deg,#2563eb,#1e40af)!important}
-body.dark-mode .acct-details .acct-total .acct-amt{background:linear-gradient(135deg,#7c3aed,#5b21b6)!important}
-body.dark-mode .acct-details .acct-deposit .acct-amt{background:linear-gradient(135deg,#16a34a,#166534)!important}
-body.dark-mode .acct-details .acct-final{position:relative;margin-top:16px;padding:10px 14px;min-height:60px;background:linear-gradient(135deg,#6d28d9,#4c1d95)!important;border:none!important;border-radius:16px;color:#fff!important;font-size:17px;font-weight:800}
-body.dark-mode .acct-details .acct-final::before{content:"";position:absolute;top:-9px;right:0;left:0;height:2px;border-radius:2px;background:linear-gradient(90deg,#f59e0b,#fbbf24,#f59e0b)}
-body.dark-mode .acct-details .acct-final .acct-label{color:#fff!important;font-weight:800;font-size:clamp(14px,4vw,16px)}
-body.dark-mode .acct-details .acct-check{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;flex:0 0 27px;border-radius:50%;background:#22c55e;color:#fff!important;font-size:17px;font-weight:900;line-height:1}
-body.dark-mode .acct-details .acct-final .acct-amt{flex-basis:auto;width:auto;max-width:46%;height:auto;padding:0;background:none!important;color:#fbbf24!important;font-size:clamp(18px,5.6vw,25px)}
-@media (max-width:380px){body.dark-mode .acct-details .acct-amt{flex-basis:132px;width:132px}body.dark-mode .acct-details .breakdown-row,body.dark-mode .acct-details .home-breakdown-row{font-size:15px}}
+.acct-details .acct-title{border-bottom:none!important;padding-bottom:0;margin-bottom:12px}
+.acct-details .acct-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;box-sizing:border-box;padding:10px 16px;margin:0 0 8px;background:#eef0f3;border:none!important;border-radius:999px;color:#3f4652!important;font-size:14px;line-height:1.35}
+.acct-details .acct-row:last-child{margin-bottom:0}
+.acct-details .acct-label{flex:1;min-width:0;font-weight:600}
+.acct-details .acct-amt{flex:0 0 auto;text-align:left;white-space:nowrap;font-weight:800;color:#222831!important;font-variant-numeric:tabular-nums;font-size:clamp(13px,4vw,15px)}
+.acct-details .acct-final{background:#dde1e7;font-size:15px;font-weight:800}
+.acct-details .acct-final .acct-label{color:#2f3540!important;font-weight:800}
+.acct-details .acct-final .acct-amt{font-size:clamp(15px,4.6vw,17px)}
+.acct-details .acct-net-red .acct-amt{color:#d63a2c!important}
+.acct-details .acct-net-green .acct-amt{color:#1e9e57!important}
+.acct-details .acct-net-blue .acct-amt{color:#555!important}
+body.dark-mode .acct-details .acct-net-red .acct-amt{color:#ff7a6b!important}
+body.dark-mode .acct-details .acct-net-green .acct-amt{color:#3ddc84!important}
+body.dark-mode .acct-details .acct-net-blue .acct-amt{color:#c7d1e0!important}
+body.dark-mode .acct-details .acct-row{background:#2b3446;color:#e8edf6!important}
+body.dark-mode .acct-details .acct-amt{color:#fff!important}
+body.dark-mode .acct-details .acct-final{background:#39445a}
+body.dark-mode .acct-details .acct-final .acct-label{color:#f2f4f8!important}
+@media (max-width:380px){.acct-details .acct-row{padding:9px 13px;gap:8px;font-size:13px}}
 </style>
 <style id="siteLangStyles">
 #langToggle,#darkModeToggle{position:fixed;right:16px;z-index:100001;box-sizing:border-box;width:46px;height:46px;min-width:46px;padding:0;border:1px solid rgba(255,255,255,.16);border-radius:50%;display:flex;align-items:center;justify-content:center;background:#202b45;color:#fff;box-shadow:0 6px 18px rgba(20,27,52,.28);cursor:pointer;font-family:inherit;line-height:1;-webkit-tap-highlight-color:transparent;transition:transform .15s ease,background-color .2s ease,border-color .2s ease}
@@ -1557,7 +1557,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-summary-name-only-34';
+const APP_VERSION='2026-12-31-summary-gray-rows-35';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1764,28 +1764,26 @@ function getNetStatus(net){
 }
 
 
-/* كارت تفاصيل الحساب: بنّاء واحد لكل الملخصات. الفاتح بنفس الشكل القديم،
-   والداكن بتصميم رضا (تبويب بنفسجي وكبسولات ملونة وشريط صافي ذهبي المبلغ). */
+/* كارت تفاصيل الحساب: بنّاء واحد لكل الملخصات، كارت بسيط وكل سطر كبسولة رمادية
+   من غير خطوط منقطة، في الفاتح والداكن. */
 function accountDetailsHtml(o){
   const opt=o||{},ns=opt.netStatus||getNetStatus(0);
   const rowClass=opt.variant==='home'?'home-breakdown-row':'breakdown-row';
   const titleTag=opt.titleTag||'h3';
   const titleClass=(opt.variant==='home'?'home-breakdown-title acct-title':'acct-title')+(opt.title?'':' acct-title-empty');
   const titleStyle=opt.titleStyle?' style="'+opt.titleStyle+'"':'';
-  const label=(light,icon,dark)=>'<span class="acct-label"><span class="acct-light">'+light+'</span><span class="acct-dark"><span class="acct-ico">'+icon+'</span>'+dark+'</span></span>';
-  const row=(cls,light,icon,dark,amount)=>'<div class="'+rowClass+' acct-row '+cls+'">'+label(light,icon,dark)+'<span class="acct-amt">'+amount+'</span></div>';
-  const title=opt.title===null?'':'<'+titleTag+' class="'+titleClass+'"'+titleStyle+'><span class="acct-light">'+(opt.title?'💰 '+opt.title:'')+'</span><span class="acct-dark"><span class="acct-ico">💰</span>'+(opt.darkTitle||opt.title)+'</span></'+titleTag+'>';
+  const row=(cls,label,amount)=>'<div class="'+rowClass+' acct-row '+cls+'"><span class="acct-label">'+label+'</span><span class="acct-amt">'+amount+'</span></div>';
+  const title=opt.title===null?'':'<'+titleTag+' class="'+titleClass+'"'+titleStyle+'>'+(opt.title?'💰 '+opt.title:'')+'</'+titleTag+'>';
   const inner=title
-    +row('acct-sub','إجمالي البنود','🛒','إجمالي البنود',opt.subText)
-    +row('acct-delivery delivery',opt.deliveryLightLabel||'🚚 حصة التوصيل','🛵',opt.deliveryDarkLabel||'حصة التوصيل',opt.deliveryText)
-    +row('acct-total',opt.totalLabel||'الإجمالي','🧮',opt.totalDarkLabel||opt.totalLabel||'الإجمالي',opt.totalText)
-    +row('acct-deposit deposit',opt.depositLightLabel||'💵 إجمالي المقدم','💵','إجمالي المقدم',opt.depositText)
-    +'<div class="'+rowClass+' acct-row acct-final final" style="color:'+ns.color+';border-top-color:'+ns.color+'"><span class="acct-label"><span class="acct-light">الصافي ('+ns.label+')</span><span class="acct-dark"><span class="acct-check">✓</span>الصافي ('+ns.label+')</span></span><span class="acct-amt" style="color:'+ns.color+'">'+opt.netText+'</span></div>';
+    +row('acct-sub','إجمالي البنود',opt.subText)
+    +row('acct-delivery delivery',opt.deliveryLightLabel||'🚚 حصة التوصيل',opt.deliveryText)
+    +row('acct-total',opt.totalLabel||'الإجمالي',opt.totalText)
+    +row('acct-deposit deposit',opt.depositLightLabel||'💵 إجمالي المقدم',opt.depositText)
+    +'<div class="'+rowClass+' acct-row acct-final final acct-net-'+ns.boxClass+'"><span class="acct-label">الصافي ('+ns.label+')</span><span class="acct-amt">'+opt.netText+'</span></div>';
   if(opt.bare)return '<div class="acct-details acct-bare">'+inner+'</div>';
   if(opt.variant==='home')return inner;
   return '<div class="summary-card acct-details"'+(opt.cardStyle?' style="'+opt.cardStyle+'"':'')+'>'+inner+'</div>';
 }
-
 const QTY_DIGITS=3,QTY_SCALE=1000,MIN_QTY=1/QTY_SCALE;
 function quantityText(value){
   return String(value??'').trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))
