@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-admin-row-design-30 -->
+<!-- app-version:2026-12-31-maintenance-dark-31 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -569,6 +569,16 @@ body.dark-mode #adminPanel .admin-self-row{border-bottom-color:#354052!important
 body.dark-mode #adminPanel .admin-self-label{color:#c9d2e3!important}
 body.dark-mode #adminPanel .admin-self-state{background:transparent!important;border-color:#7fd6a8;color:#7fd6a8!important}
 body.dark-mode #adminPanel .admin-self-note{background:transparent!important;border:1px solid #354052;color:#fff!important}
+/* كارت وضع الصيانة في الداكن: خلفية داكنة دافئة متناسقة مع إطاره
+   الذهبي بدل الكريمي الفاتح، عشان النص الأبيض في الداكن يبان. */
+body.dark-mode #adminPanel .maint-admin-card{background:#2a2118!important;border-color:#8a6a2f!important;color:#fff!important}
+body.dark-mode #adminPanel .maint-admin-card h3{color:#ffd98a!important}
+body.dark-mode #adminPanel .maint-admin-card p{color:#e8dcc4!important}
+body.dark-mode #adminPanel #maintenanceStatus{color:#fff!important}
+body.dark-mode #adminPanel .maint-date{color:#ffd98a!important}
+body.dark-mode #adminPanel .maint-date input{background:#111824!important;color:#fff!important;border-color:#8a6a2f!important;color-scheme:dark}
+body.dark-mode #adminPanel .maint-switch .track{background:#4a5568!important}
+body.dark-mode #adminPanel .maint-switch input:checked+.track{background:#16a34a!important}
 </style>
 
 <style id="siteDarkModeStyles">
@@ -1533,7 +1543,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-admin-row-design-30';
+const APP_VERSION='2026-12-31-maintenance-dark-31';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
