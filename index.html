@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-30-delivery-min-items-24 -->
+<!-- app-version:2026-12-31-delivery-card-entered-25 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1480,7 +1480,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-30-delivery-min-items-24';
+const APP_VERSION='2026-12-31-delivery-card-entered-25';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -3525,8 +3525,12 @@ function renderCustomers(){
   }).join('');
   list.innerHTML=room5Html+registeredHtml;
   renderRoom5();
+  /* قاعدة رضا 2026-12-31: كارت مبلغ التوصيل الإجمالي يعرض اللي كتبه
+     المدير نفسه (getDeliveryAmount) لا مجموع حصص العملاء بعد الحد
+     الأدنى؛ المدخل يتوزع على العملاء وحصة اللي عنده بنود وأقل من ٥
+     تبقى ٥ في حسابه (customerDeliverySplit) من غير ما يتغير رقم الكارت. */
   const dd=document.getElementById('deliveryAmountDisplay');
-  if(dd)dd.textContent=`${moneyText(delivery)} ${CURRENCY}`;
+  if(dd)dd.textContent=`${moneyText(getDeliveryAmount())} ${CURRENCY}`;
 }
 function formatRegisteredOrderDate(value){
   if(value===undefined||value===null||value==='')return 'التاريخ غير متاح';
