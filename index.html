@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-net-label-color-36 -->
+<!-- app-version:2026-12-31-delivery-proportional-37 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -994,7 +994,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="delivery-info-card" data-admin-only>
       <div>
         <div class="di-label">🚚 مبلغ التوصيل الإجمالي</div>
-        <div class="di-value" id="deliveryAmountDisplay">5 ج.م</div>
+        <div class="di-value" id="deliveryAmountDisplay">0 ج.م</div>
       </div>
       <button onclick="openDeliveryModal()">✏️ تعديل</button>
     </div>
@@ -1335,7 +1335,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="rc-summary" id="resetReviewSummary"></div>
     <div class="reset-counts" id="resetReviewCounts"></div>
     <div id="resetReviewList"></div>
-    <div class="rc-danger-box">اللي هيتصفّر نهائي: البنود والمقدمات، وطلبات العملاء هتتنقل لطلباتهم السابقة. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.<br>🚚 <b>مبلغ التوصيل هيرجع للافتراضي ٥ ج.م</b>، وقيمته وقت التصفير بتتحفظ في أرشيف الطلبات السابقة.</div>
+    <div class="rc-danger-box">اللي هيتصفّر نهائي: البنود والمقدمات، وطلبات العملاء هتتنقل لطلباتهم السابقة. <b>مفيش رجوع.</b> النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.<br>🚚 <b>مبلغ التوصيل هيرجع صفر</b>، وقيمته وقت التصفير بتتحفظ في أرشيف الطلبات السابقة.</div>
     <div id="resetReviewMessage" style="font-size:12px;margin:8px 0;min-height:16px"></div>
     <div class="modal-btns">
       <button type="button" class="cancel-btn" onclick="closeResetModals()">إلغاء</button>
@@ -1390,7 +1390,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <h2>🚚 مبلغ التوصيل الإجمالي</h2>
     <div class="form-group">
       <label>المبلغ (ج.م)</label>
-      <input type="number" id="deliveryAmountInput" min="0" step="0.01" placeholder="5" value="5">
+      <input type="number" id="deliveryAmountInput" min="0" step="0.01" placeholder="0" value="0">
       <div style="font-size:11px;color:#888;margin-top:6px">يتم توزيع هذا المبلغ على العملاء بنسبة إجمالي كل عميل من الإجمالي العام.</div>
     </div>
     <div class="modal-btns">
@@ -1678,10 +1678,7 @@ function accountSummariesAtReset(orders,deposits,peopleByUid,localCustomers,deli
     const adminDeposit=Number(depNode&&typeof depNode==='object'?depNode.amount:depNode)||0;
     const peopleDeposit=customerPeopleDepositsTotal((peopleByUid||{})[uid]);
     const deposit=adminDeposit+peopleDeposit;
-    const info=depNode&&typeof depNode==='object'?depNode.deliveryShareInfo:null;
-    let deliveryShare;
-    if(info&&typeof info==='object'&&Number.isFinite(Number(info.share)))deliveryShare=customerDeliverySplit(Number(info.share),sub,delivery,(itemsByUid[uid]||0)>0).share;
-    else deliveryShare=customerDeliverySplit(grand>0?delivery*(sub/grand):0,sub,delivery,(itemsByUid[uid]||0)>0).share;
+    const deliveryShare=customerDeliverySplit(grand>0?delivery*(sub/grand):0,sub,delivery,(itemsByUid[uid]||0)>0).share;
     const totalCents=toPiastres(sub)+toPiastres(deliveryShare);
     out[uid]={
       subtotal:toPiastres(sub)/100,
@@ -1881,32 +1878,33 @@ function productById(id){
   return productIndexCache.get(String(id))||null;
 }
 function getCurrentCartProduct(item){return productById(item&&item.id)||item||{};}
-/* قاعدة رضا 2026-12-30: القيمة الافتراضية لمبلغ التوصيل الإجمالي ٥ جنيه مش صفر.
-   لو مفيش قيمة محفوظة أو المحفوظ صفر/غير صالح، الافتراضي ٥، ويقدر المدير يغيّره لأي مبلغ موجب.
+/* قاعدة رضا 2026-12-31: اتلغى موضوع الخمسة جنيه؛ القيمة الافتراضية
+   لمبلغ التوصيل الإجمالي صفر. لو مفيش قيمة محفوظة أو المحفوظ غير
+   صالح/سالب، الافتراضي صفر، والقيمة اللي المدير كتبها فعلًا تفضل زي ما هي.
    وحدة واحدة بمسؤولية واحدة (SOLID): التطبيع هنا بس وكل الشاشات بتقرأ منه. */
-var DEFAULT_DELIVERY_AMOUNT=5;
-function normalizeDeliveryAmount(v){var n=parseFloat(v);return (Number.isFinite(n)&&n>0)?n:DEFAULT_DELIVERY_AMOUNT;}
+var DEFAULT_DELIVERY_AMOUNT=0;
+function normalizeDeliveryAmount(v){var n=parseFloat(v);return (Number.isFinite(n)&&n>=0)?n:DEFAULT_DELIVERY_AMOUNT;}
 function getDeliveryAmount(){return normalizeDeliveryAmount(localStorage.getItem(LS_DELIVERY));}
 function setDeliveryAmount(v){localStorage.setItem(LS_DELIVERY,JSON.stringify(normalizeDeliveryAmount(v)));scheduleCloudSave();if(isAdminAccount(cloudAuth&&cloudAuth.currentUser))publishDeliverySummary(true);}
-/* قاعدة رضا 2026-12-30: العميل لو عنده بنود وإجمالي مبلغ التوصيل صفر
-   يتحسب له ٥ جنيه توصيل كحد أدنى، بشرط يكون عنده بنود فعلًا.
-   الشرط وجود بنود لا قيمة البنود: بنود قيمتها صفر تاخد الحد الأدنى،
-   والعميل اللي ما عندوش بنود حصته صفر حتى لو فيه حصة قديمة محفوظة.
-   وحدة واحدة بمسؤولية واحدة (SOLID) وكل الشاشات تمرر hasItems صراحة. */
-var MIN_CUSTOMER_DELIVERY=5;
+/* قاعدة رضا 2026-12-31: حصة توصيل العميل نسبة من مبلغ التوصيل
+   الإجمالي على قد قيمة بنوده من إجمالي قيمة بنود كل العملاء، أيًا
+   كان المبلغ، من غير أي حد أدنى. إجمالي توصيل صفر يعني حصص الكل
+   صفر، والعميل بلا بنود أو قيمة بنوده صفر حصته صفر حتى لو فيه حصة
+   قديمة محفوظة. وحدة واحدة بمسؤولية واحدة (SOLID) وكل الشاشات تمرر
+   hasItems صراحة، والحصة الخام بتتحسب نسبيًا عند كل مستدعٍ. */
 function customerDeliverySplit(rawShare,sub,delivery,hasItems){
   var share=Number(rawShare)||0;
   var withItems=(hasItems===undefined)?(Number(sub)||0)>0:!!hasItems;
-  if(!withItems)return{share:0,original:share,floored:false};
-  if(share<MIN_CUSTOMER_DELIVERY)return{share:MIN_CUSTOMER_DELIVERY,original:share,floored:true};
-  return{share:share,original:share,floored:false};
+  if(!withItems||(Number(sub)||0)<=0||(Number(delivery)||0)<=0)return{share:0,original:share};
+  return{share:Math.max(share,0),original:share};
 }
 function deliveryShareText(split){
   if(!split)return moneyText(0);
   return moneyText(split.share);
 }
-/* إجمالي حصص التوصيل الفعلية بعد الحد الأدنى، عشان الإجمالي العام
-   يطابق مجموع حصص العملاء لا مبلغ التوصيل المدخل وحده. */
+/* إجمالي حصص التوصيل الفعلية، ويساوي مبلغ التوصيل المدخل في حدود
+   التقريب ما دام فيه بنود بقيمة، عشان الإجمالي العام يطابق مجموع
+   حصص العملاء. */
 function totalDeliveryShares(grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
   var cents=0;
@@ -2009,18 +2007,18 @@ function getCustomerTotals(customer,grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
   const sub=customerSubtotal(customer),delivery=getDeliveryAmount();
   const deliverySplit=customerDeliverySplit(grandSubtotal>0?delivery*(sub/grandSubtotal):0,sub,delivery,(customer.items||[]).length>0);
-  const deliveryShare=deliverySplit.share,deliveryShareRaw=deliverySplit.original,deliveryFloored=deliverySplit.floored,deliveryLabel=deliveryShareText(deliverySplit);
+  const deliveryShare=deliverySplit.share,deliveryShareRaw=deliverySplit.original,deliveryLabel=deliveryShareText(deliverySplit);
   const total=sub+deliveryShare,deposit=parseFloat(customer.deposit)||0,net=total-deposit;
   let totalQty=0;(customer.items||[]).forEach(i=>{totalQty+=Number(i.qty)||0});
-  return{sub,deliveryShare,deliveryShareRaw,deliveryFloored,deliveryLabel,total,deposit,net,itemsCount:(customer.items||[]).length,totalQty};
+  return{sub,deliveryShare,deliveryShareRaw,deliveryLabel,total,deposit,net,itemsCount:(customer.items||[]).length,totalQty};
 }
 function getRegisteredTotals(customer,grandSubtotal){
   if(grandSubtotal===undefined)grandSubtotal=getGrandSubtotal();
   const sub=registeredCustomerSubtotal(customer),delivery=getDeliveryAmount();
   const deliverySplit=customerDeliverySplit(grandSubtotal>0?delivery*(sub/grandSubtotal):0,sub,delivery,(customer.orders||[]).some(function(o){return registeredOrderItems(o).length>0;}));
-  const deliveryShare=deliverySplit.share,deliveryShareRaw=deliverySplit.original,deliveryFloored=deliverySplit.floored,deliveryLabel=deliveryShareText(deliverySplit);
+  const deliveryShare=deliverySplit.share,deliveryShareRaw=deliverySplit.original,deliveryLabel=deliveryShareText(deliverySplit);
   const total=sub+deliveryShare,adminDeposit=parseFloat(registeredDeposits[customer.uid])||0,peopleDeposit=parseFloat(registeredPeopleDeposits[customer.uid])||0,deposit=adminDeposit+peopleDeposit;
-  let totalQty=0;(customer.orders||[]).forEach(o=>registeredOrderItems(o).forEach(i=>{totalQty+=Number(i.quantity??i.qty)||0}));return{sub,deliveryShare,deliveryShareRaw,deliveryFloored,deliveryLabel,total,deposit,adminDeposit,peopleDeposit,net:total-deposit,totalQty,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
+  let totalQty=0;(customer.orders||[]).forEach(o=>registeredOrderItems(o).forEach(i=>{totalQty+=Number(i.quantity??i.qty)||0}));return{sub,deliveryShare,deliveryShareRaw,deliveryLabel,total,deposit,adminDeposit,peopleDeposit,net:total-deposit,totalQty,itemsCount:(customer.orders||[]).reduce((n,o)=>n+registeredOrderItems(o).length,0)};
 }
 
 let registeredCustomersLoaded=false,ownDeliveryShareInfo=null;
@@ -2170,7 +2168,7 @@ function publishDeliverySummary(force){
     registeredCustomers.forEach(c=>{
       if(!c||!c.uid||!(c.orders&&c.orders.length))return;
       const t=getRegisteredTotals(c,grand);
-      const info={share:t.deliveryShare,original:t.deliveryShareRaw,floored:!!t.deliveryFloored,delivery,grandSubtotal:grand,subtotal:t.sub,itemsCount:t.itemsCount,updatedAt:Date.now(),updatedBy:cloudUid||null};
+      const info={share:t.deliveryShare,original:t.deliveryShareRaw,delivery,grandSubtotal:grand,subtotal:t.sub,itemsCount:t.itemsCount,updatedAt:Date.now(),updatedBy:cloudUid||null};
       const sig=JSON.stringify({...info,updatedAt:0});
       if(!force&&lastPublishedDeliveryShares[c.uid]===sig)return;
       lastPublishedDeliveryShares[c.uid]=sig;
@@ -2192,14 +2190,16 @@ function customerDeliveryShareFor(sub,hasItems){
     const agg=catalogDeliveryInfo;
     if(agg&&Number(agg.delivery)>0&&Number(agg.grandSubtotal)>0)
       return customerDeliverySplit(Number(agg.delivery)*Math.min(sub/Number(agg.grandSubtotal),1),sub,Number(agg.delivery),true);
-    /* إجمالي التوصيل صفر أو غير منشور: الحد الأدنى ٥ ما دام عنده بنود. */
+    /* إجمالي التوصيل صفر أو غير منشور: الحصة صفر. */
     return customerDeliverySplit(0,sub,0,true);
   }
   const delivery=Number(info.delivery)||0;
   const storedSub=Number(info.subtotal)||0,storedGrand=Number(info.grandSubtotal)||0;
-  /* نفس رقم المدير بالحرف ما دامت طلبات العميل لم تتغير منذ النشر. */
-  if(Math.abs(sub-storedSub)<0.005&&Number.isFinite(Number(info.share)))
-    return customerDeliverySplit(Number(info.share)||0,sub,delivery,true);
+  /* نفس رقم المدير بالحرف ما دامت طلبات العميل لم تتغير منذ النشر،
+     ويتعاد حسابه نسبيًا من مبلغ التوصيل المنشور عشان أي حصة قديمة
+     محفوظة بقاعدة ملغية ما تفضلش ظاهرة عند العميل. */
+  if(Math.abs(sub-storedSub)<0.005&&storedGrand>0)
+    return customerDeliverySplit(delivery*Math.min(sub/storedGrand,1),sub,delivery,true);
   /* طلب جديد من العميل قبل ما المدير يفتح: عدّل الإجمالي العام بفرق طلباته هو. */
   const adjustedGrand=storedGrand-storedSub+sub;
   const raw=adjustedGrand>0?delivery*Math.min(sub/adjustedGrand,1):0;
@@ -3629,9 +3629,8 @@ function renderCustomers(){
   list.innerHTML=room5Html+registeredHtml;
   renderRoom5();
   /* قاعدة رضا 2026-12-31: كارت مبلغ التوصيل الإجمالي يعرض اللي كتبه
-     المدير نفسه (getDeliveryAmount) لا مجموع حصص العملاء بعد الحد
-     الأدنى؛ المدخل يتوزع على العملاء وحصة اللي عنده بنود وأقل من ٥
-     تبقى ٥ في حسابه (customerDeliverySplit) من غير ما يتغير رقم الكارت. */
+     المدير نفسه (getDeliveryAmount)، والمدخل يتوزع على العملاء
+     كنسبة من قيمة بنود كل عميل من غير حد أدنى. */
   const dd=document.getElementById('deliveryAmountDisplay');
   if(dd)dd.textContent=`${moneyText(getDeliveryAmount())} ${CURRENCY}`;
 }
@@ -4687,7 +4686,7 @@ function buildResetPayload(snap,backupId){
     clearedUids[uid]=true;
   });
   if(snap.localCustomers.length)payload['mystore/'+(cloudUid||'unknown')+'/customers']=cleared;
-  /* مبلغ التوصيل بيرجع للافتراضي ٥ جنيه مع تصفير البنود والمقدمات. القيمة القديمة محفوظة في الأرشيف والنسخة الاحتياطية. */
+  /* مبلغ التوصيل بيرجع لصفر مع تصفير البنود والمقدمات. القيمة القديمة محفوظة في الأرشيف والنسخة الاحتياطية. */
   payload['mystore/'+(cloudUid||'unknown')+'/delivery']=DEFAULT_DELIVERY_AMOUNT;
   payload['mystore/'+(cloudUid||'unknown')+'/lastReset']={
     at:resetAt,
@@ -4996,7 +4995,7 @@ function applyResetLocally(snap,backupId,check){
     return copy;
   });
   currentCustomerId=null;currentRegisteredUid=null;
-  /* بنحفظ القيمة القديمة للتوصيل في سطر «آخر تصفير»، وبعدين بنرجّع التوصيل للافتراضي ٥ جنيه. */
+  /* بنحفظ القيمة القديمة للتوصيل في سطر «آخر تصفير»، وبعدين بنرجّع التوصيل لصفر. */
   const keptDelivery=resetNumOr0(getDeliveryAmount());
   try{localStorage.setItem(LS_DELIVERY,JSON.stringify(DEFAULT_DELIVERY_AMOUNT));}catch(e){}
   lastResetInfo={at:Date.now(),backupId:backupId,counts:snap.counts,delivery:keptDelivery,clearedUids:clearedUids};
@@ -5047,7 +5046,7 @@ function renderResetReview(){
       '<div><b>'+resetOrdersDisplayCount(c)+'</b><span>طلب</span></div>'+
       '<div><b>'+c.customersAffected+'</b><span>عميل متأثر</span></div>'+
       '<div><b>'+moneyText(c.depositTotal)+'</b><span>مقدم هيتصفّر ('+CURRENCY+')</span></div>'+
-      '<div><b>'+moneyText(getDeliveryAmount())+'</b><span>توصيل هيرجع للافتراضي ٥ ('+CURRENCY+')</span></div>';
+      '<div><b>'+moneyText(getDeliveryAmount())+'</b><span>توصيل هيرجع لصفر ('+CURRENCY+')</span></div>';
   }
   const listBox=document.getElementById('resetReviewList');
   if(listBox){
@@ -5841,7 +5840,7 @@ function archiveGrandSubtotal(archive){
   /* archiveCustomerSubtotal بيرجّع جنيه مش قروش، فبنجمع قروشه ونقسم مرة واحدة بس. */
   return resetNumOr0(sumPiastres(list,function(c){return toPiastres(archiveCustomerSubtotal(c));})/100);
 }
-/* نفس كشف حساب إدارة العملاء بالحرف: نفس البنّاء، ونفس حصة التوصيل (توصيل × بنود العميل ÷ إجمالي البنود، مع الحد الأدنى)،
+/* نفس كشف حساب إدارة العملاء بالحرف: نفس البنّاء، ونفس حصة التوصيل (توصيل × بنود العميل ÷ إجمالي البنود)،
    بس بالأرقام المحفوظة في الأرشيف بدل أسعار البنود النهاردة. */
 function archiveCustomerStatementHtml(archive, customer){
   const lines=archiveCustomerStatementEntries(customer).map(archiveStatementLine);
@@ -7007,16 +7006,15 @@ function renderResetArchiveDetail(cache){
   const archiveDelivery=(doc.delivery!==undefined&&doc.delivery!==null)?resetNumOr0(doc.delivery):((cache.meta&&cache.meta.delivery!==undefined&&cache.meta.delivery!==null)?resetNumOr0(cache.meta.delivery):0);
   const archiveGrand=archiveGrandSubtotal(doc);
   /* جدول الأرشيف بالأعمدة اللي طلبها: العميل، عدد الطلبات، قيمة الطلبات، حصة التوصيل، الإجمالي، المقدم، الصافي */
-  let anyFloored=false,archiveSharesCents=0;
+  let archiveSharesCents=0;
   const tableRows=customers.map(function(c){
     const figure=resetArchiveCustomerFigure(c);
     const split=customerDeliverySplit(archiveGrand>0?archiveDelivery*(figure.money/archiveGrand):0,figure.money,archiveDelivery,archiveCustomerStatementEntries(c).length>0);
-    if(split&&split.floored)anyFloored=true;
     archiveSharesCents+=toPiastres(split?split.share:0);
     const rowTotal=figure.money+(split?split.share:0);
     const rowNet=rowTotal-(resetNumOr0(c.depositAmount));
     const rowStatus=getNetStatus(rowNet);
-    return `<tr><td class="ac-name">${esc(c.name||'بدون اسم')}</td><td class="ac-num">${figure.isOrders?figure.count:1}</td><td class="ac-num">${archiveCellMoney(figure.money)}</td><td class="ac-num">${archiveCellMoney(split?split.share:0)}${split&&split.floored?'*':''}</td><td class="ac-num">${archiveCellMoney(rowTotal)}</td><td class="ac-num">${archiveCellMoney(Number(c.depositAmount)||0)}</td><td class="ac-num ac-net" style="color:${rowStatus.color}">${archiveCellMoney(rowStatus.abs)}<small>${archiveNetShortLabel(rowStatus.label)}</small></td></tr>`;
+    return `<tr><td class="ac-name">${esc(c.name||'بدون اسم')}</td><td class="ac-num">${figure.isOrders?figure.count:1}</td><td class="ac-num">${archiveCellMoney(figure.money)}</td><td class="ac-num">${archiveCellMoney(split?split.share:0)}</td><td class="ac-num">${archiveCellMoney(rowTotal)}</td><td class="ac-num">${archiveCellMoney(Number(c.depositAmount)||0)}</td><td class="ac-num ac-net" style="color:${rowStatus.color}">${archiveCellMoney(rowStatus.abs)}<small>${archiveNetShortLabel(rowStatus.label)}</small></td></tr>`;
   }).join('');
   const sections=customers.map(function(c,ci){
     const orders=Array.isArray(c.orders)?c.orders:[];
@@ -7077,7 +7075,7 @@ function renderResetArchiveDetail(cache){
     ?`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>${savedOrderMoney(savedDelivery)}</strong></div>`
     :`<div class="person-order-group"><small style="display:block;margin-bottom:2px">مبلغ التوصيل</small><strong>—</strong></div>`;
   const deliveryNote=Number.isFinite(savedDelivery)
-    ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير. المدفوع = إجمالي الطلبات + مجموع حصص التوصيل بالحد الأدنى ٥ ج.م، وغير المدفوع صفر.</p>'
+    ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير. المدفوع = إجمالي الطلبات + مجموع حصص التوصيل، وغير المدفوع صفر.</p>'
     :'';
   document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
     <h3 id="previousOrderHeading">🧾 ${archiveTitleHtml(doc.createdAt,doc.label||doc.archiveId||'')}</h3>
@@ -7093,7 +7091,6 @@ function renderResetArchiveDetail(cache){
     ${deliveryNote}
     <h4 style="margin:12px 0 6px">الجدول المجمع</h4>
     <div class="archive-table-wrap"><table class="reset-table archive-cols"><colgroup><col style="width:20%"><col style="width:9%"><col style="width:15%"><col style="width:13%"><col style="width:15%"><col style="width:13%"><col style="width:15%"></colgroup><thead><tr><th>العميل</th><th>عدد<br>الطلبات</th><th>قيمة<br>الطلبات<small>ج.م</small></th><th>حصة<br>التوصيل<small>ج.م</small></th><th>الإجمالي<small>ج.م</small></th><th>المقدم<small>ج.م</small></th><th>الصافي<small>ج.م</small></th></tr></thead><tbody>${tableRows}</tbody></table></div>
-    ${anyFloored?'<p class="archive-table-note">* الحصة اتحسبت بالحد الأدنى ٥ ج.م.</p>':''}
     ${Number(totals.missingTotals)?'<p class="empty">فيه '+Number(totals.missingTotals)+' طلب من غير إجمالي محفوظ، فاتساب بره المجاميع.</p>':''}
   </section>${sections}`;
 }
