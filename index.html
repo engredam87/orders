@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2027-01-02-matrix-cat-agg-title-46 -->
+<!-- app-version:2027-01-02-item-emoji-adopted-47 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1661,7 +1661,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2027-01-02-matrix-cat-agg-title-46';
+const APP_VERSION='2027-01-02-item-emoji-adopted-47';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -2381,8 +2381,10 @@ window.addEventListener('popstate',function(e){
       openCustomerPreviousOrders();pageHistorySilent=false;popstateHandling=false;return;
     }
     const matrixBack=(matrixReturnState&&(currentPageId()==='customerSummaryPage'||currentPageId()==='itemsPage')&&id!==currentPageId())?matrixReturnState:null;
+    const adoptedBack=(adoptedItemReturnState&&currentPageId()==='itemsPage'&&id!==currentPageId())?adoptedItemReturnState:null;
     showPage(id);
-    if(matrixBack)reopenItemsMatrix(matrixBack);
+    if(adoptedBack)reopenAdoptedItemReturn(adoptedBack);
+    else if(matrixBack)reopenItemsMatrix(matrixBack);
     if(id==='previousOrdersPage'&&st.orderListScroll)window.scrollTo(0,st.orderListScroll);
     if(st.catalogReturn&&st.catalogReturn.uid===(cloudAuth&&cloudAuth.currentUser&&cloudAuth.currentUser.uid)){
       const back=st.catalogReturn;
@@ -2425,11 +2427,93 @@ window.addEventListener('popstate',function(e){
 })();
 function showStore(){showPage('storePage');renderHomeSummary()}
 function showItems(){showPage('itemsPage');renderItems()}
-function backFromItems(){if(matrixReturnState){restoreItemsMatrix();return;}if(history.state&&history.state.catalogJump)history.back();else showStore();}
+function backFromItems(){if(adoptedItemReturnState){restoreAdoptedItemReturn();return;}if(matrixReturnState){restoreItemsMatrix();return;}if(history.state&&history.state.catalogJump)history.back();else showStore();}
 const catalogSourceModals=new Set(['registeredOrderEditorModal','peopleOrderModal','customerPeopleSummary','aggregatedItemsModal','itemsMatrixModal','customerPeopleSummaryModal','customerPeopleAggregatedModal']);
 let catalogRevealTimer=null;
 function orderEmoji(productId,emoji,large=false){
   return `<button type="button" class="order-item-emoji${large?' item-emoji':''}" data-order-product-id="${esc(productId??'')}" aria-label="عرض البند في الكتالوج" title="عرض البند في الكتالوج" onclick="openCatalogFromEmoji(event,this)">${esc(emoji||'📦')}</button>`;
+}
+/* إيموجي البند المعتمد من المصفوفة: نفس الشكل والحجم والسلوك في
+   ملخصات العملاء والجداول المجمعة. الضغط يفتح إدارة البنود على نفس
+   البند مميزًا، والرجوع يعيد لصفحة أو نافذة المصدر وموضعها. */
+let adoptedItemReturnState=null;
+function adoptedItemEmoji(meta){
+  const m=meta||{};
+  return `<button type="button" class="matrix-item-emoji" title="عرض البند في إدارة البنود" aria-label="عرض البند في إدارة البنود" data-adopted-product-id="${esc(m.productId??'')}" data-adopted-name="${esc(m.name||'')}" data-adopted-unit="${esc(m.unit||'')}" data-adopted-price="${esc(m.price??'')}" data-adopted-cat="${esc(m.cat||'')}" onclick="openAdoptedItemInAdmin(event,this)">${esc(m.emoji||'📦')}</button>`;
+}
+function captureAdoptedItemReturn(button){
+  const modal=button&&button.closest?button.closest('.modal-overlay.active'):null;
+  const modalBox=modal?modal.querySelector('.modal'):null;
+  adoptedItemReturnState={
+    page:currentPageId(),
+    modal:modal?modal.id:'',
+    modalScroll:modalBox?modalBox.scrollTop:0,
+    windowScroll:window.scrollY,
+    customerId:currentCustomerId,
+    registeredUid:currentRegisteredUid
+  };
+  return modal;
+}
+function openAdoptedItemInAdmin(event,button){
+  if(event)event.stopPropagation();
+  const group={
+    productIds:button.dataset.adoptedProductId?[button.dataset.adoptedProductId]:[],
+    name:button.dataset.adoptedName||'',
+    unit:button.dataset.adoptedUnit||'',
+    price:Number(button.dataset.adoptedPrice),
+    cat:button.dataset.adoptedCat||''
+  };
+  const product=resolveMatrixAdminProduct(group);
+  const modal=captureAdoptedItemReturn(button);
+  try{if(modal&&history.state&&history.state.overlay===modal.id)history.replaceState({page:adoptedItemReturnState.page},'');}catch(e){}
+  if(modal)modal.classList.remove('active');
+  document.getElementById('toast').classList.remove('show');
+  const searchEl=document.getElementById('itemsNameSearch');
+  if(product){
+    currentFilter=String(product.cat||'').trim()?product.cat:'__NONE__';
+    currentItemsNameSearch=String(product.name||'').trim().toLocaleLowerCase('ar');
+    if(searchEl)searchEl.value=product.name||'';
+  }else{
+    currentFilter='';currentItemsNameSearch='';
+    if(searchEl)searchEl.value='';
+  }
+  showItems();
+  if(!product)return toast('البند مش موجود في إدارة البنود حاليًا',true);
+  const targets=Array.from(document.querySelectorAll('#itemsList [data-catalog-product-id]'))
+    .filter(el=>el.dataset.catalogProductId===String(product.id));
+  const visible=targets.find(el=>el.getClientRects().length>0);
+  if(!visible)return toast('البند مش موجود في إدارة البنود حاليًا',true);
+  clearTimeout(catalogRevealTimer);
+  document.querySelectorAll('.catalog-reveal').forEach(el=>el.classList.remove('catalog-reveal'));
+  targets.forEach(el=>el.classList.add('catalog-reveal'));
+  visible.focus({preventScroll:true});
+  visible.scrollIntoView({block:'center',inline:'nearest',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  catalogRevealTimer=setTimeout(()=>targets.forEach(el=>el.classList.remove('catalog-reveal')),3600);
+}
+function reopenAdoptedItemReturn(state){
+  adoptedItemReturnState=null;
+  if(state.page==='customerSummaryPage'){
+    if(state.registeredUid){currentCustomerId=null;currentRegisteredUid=state.registeredUid;}
+    else if(state.customerId!==null&&state.customerId!==undefined){currentRegisteredUid=null;currentCustomerId=state.customerId;}
+    renderCustomerSummary();
+  }
+  if(state.modal==='aggregatedItemsModal')renderAggregatedItems();
+  if(state.modal==='customerPeopleAggregatedModal')renderCustomerPeopleAggregated();
+  const modal=state.modal?document.getElementById(state.modal):null;
+  if(modal)modal.classList.add('active');
+  requestAnimationFrame(()=>{
+    const modalBox=modal?modal.querySelector('.modal'):null;
+    if(modalBox)modalBox.scrollTop=state.modalScroll||0;
+    window.scrollTo(0,state.windowScroll||0);
+  });
+}
+function restoreAdoptedItemReturn(){
+  const state=adoptedItemReturnState;
+  if(!state)return;
+  pageHistorySilent=true;
+  showPage(state.page||'storePage');
+  pageHistorySilent=false;
+  reopenAdoptedItemReturn(state);
 }
 function openCatalogFromEmoji(event,button){
   event.stopPropagation();
@@ -2919,7 +3003,7 @@ function renderAggregatedItems(){
       const values=getCustomerItemCurrentValues(item);
 
       if(!agg.has(key)){
-        agg.set(key, {name, unit, cat, emoji, qty: 0, total: 0, isDeleted: !product, productId: product ? product.id : null});
+        agg.set(key, {name, unit, cat, emoji, price: values.effectivePrice, qty: 0, total: 0, isDeleted: !product, productId: product ? product.id : null});
       }
       const rec = agg.get(key);
       rec.qty += values.quantity;
@@ -2932,7 +3016,7 @@ function renderAggregatedItems(){
       const name=(product&&product.name)||item.name||'—',unit=(product&&product.unit)||item.unit||'';
       const cat=(product&&product.cat)||item.category||item.cat||'',emoji=(product&&product.emoji)||item.emoji||'📦';
       const qty=values.quantity,total=values.lineCents,key=product?'p_'+product.id:'r_'+name+'_'+unit;
-      if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,qty:0,total:0,isDeleted:!product,productId:product?product.id:null});
+      if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,price:values.effectivePrice,qty:0,total:0,isDeleted:!product,productId:product?product.id:null});
       const rec=agg.get(key);rec.qty+=qty;rec.total+=total;
     }));
   });
@@ -3006,7 +3090,7 @@ function renderAggregatedItems(){
             <tbody>
               ${items.map(r => `
                 <tr>
-                  <td class="name-cell">${(r.productId!==null&&r.productId!==undefined)?orderEmoji(r.productId,r.emoji||'📦'):esc(r.emoji||'📦')} ${esc(r.name)}${r.isDeleted ? ' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>' : ''}</td>
+                  <td class="name-cell">${adoptedItemEmoji(r)} ${esc(r.name)}${r.isDeleted ? ' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>' : ''}</td>
                   <td><strong>${formatQty(r.qty)}</strong></td>
                   <td>${r.unit ? esc(r.unit) : '—'}</td>
                   <td class="total-cell">${moneyText((r.total/100))} ${CURRENCY}</td>
@@ -6042,7 +6126,7 @@ function renderCustomerSummary(){
     const isDeleted=!product;
     const {effectivePrice:effective,lineTotal}=getCustomerItemCurrentValues(item);
     return `<div class="cust-item" data-matrix-item="n|${c.id}|${esc(String(item.productId??''))}|${c.items.indexOf(item)}">
-      ${orderEmoji(item.productId,item.emojiSnapshot||emoji,true)}
+      ${adoptedItemEmoji({productId:item.productId,emoji:item.emojiSnapshot||emoji,name,unit,price:effective,cat:(product&&product.cat)||item.catSnapshot||''})}
       <div class="cust-item-info">
         <h4>${esc(name)} ${isDeleted?'<span style="color:#e74c3c;font-size:10px">(محذوف)</span>':''}</h4>
         <p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${discount>0?`<s style="color:#bbb">${numText(price)}</s> `:''}${moneyText(effective)} × ${formatQty(item.qty)} = <strong style="color:#27ae60">${moneyText(lineTotal)}</strong></p>
@@ -6100,7 +6184,7 @@ function renderRegisteredCustomerSummary(){
     const person=it.personName?`<span style="background:#e8f5e9;color:#2e7d32;padding:1px 6px;border-radius:10px;font-size:10px">${esc(it.personName)}</span> `:'';
     const uidArg=String(c.uid).replace(/'/g,"\\'"),keyArg=String(entry.orderKey||'').replace(/'/g,"\\'");
     return `<div class="cust-item" data-matrix-item="r|${esc(String(c.uid))}|${esc(String(entry.orderKey||''))}|${entry.itemIndex}">
-      ${orderEmoji(it.productId,it.emoji,true)}
+      ${adoptedItemEmoji({productId:it.productId,emoji:it.emoji,name:(product&&product.name)||it.name||'بند',unit,price,cat:(product&&product.cat)||it.category||it.cat||''})}
       <div class="cust-item-info">
         <h4>${esc((product&&product.name)||it.name||'بند')}</h4>
         <p>${person}${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${discount>0?`<s style="color:#bbb">${numText(values.unitPrice)}</s> `:''}${moneyText(price)} × ${formatQty(q)} = <strong style="color:#27ae60">${moneyText(lt)}</strong></p>
@@ -6880,13 +6964,13 @@ function renderCustomerPeopleAggregated(){
   const host=document.getElementById('customerPeopleAggregatedContent');if(!host)return;
   const data=computeCustomerPeople();
   const agg=new Map();
-  const addRec=(key,name,unit,cat,emoji,qty,cents,productId,isDeleted)=>{
-    if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,qty:0,total:0,productId,isDeleted});
+  const addRec=(key,name,unit,cat,emoji,qty,cents,productId,isDeleted,price)=>{
+    if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,price:price||0,qty:0,total:0,productId,isDeleted});
     const rec=agg.get(key);rec.qty+=qty;rec.total+=cents;
   };
   data.rows.forEach(r=>{
-    (r.person.items||[]).forEach(i=>{const p=products.find(x=>String(x.id)===String(i.productId));addRec(p?'p_'+p.id:'d_'+i.productId,p?p.name:'بند محذوف',p?(p.unit||''):'',p?(p.cat||''):'',p?(p.emoji||'📦'):'📦',Number(i.qty)||0,linePiastres(p?effPrice(p):0,i.qty),i.productId,!p);});
-    r.confLines.forEach(l=>{const v=l.values,p=v.product;addRec(p?'p_'+p.id:'r_'+l.item.name+'_'+(l.item.unit||''),(p&&p.name)||l.item.name||'بند',(p&&p.unit)||l.item.unit||'',(p&&p.cat)||l.item.category||l.item.cat||'',(p&&p.emoji)||l.item.emoji||'📦',v.quantity,v.lineCents,l.item.productId,!p);});
+    (r.person.items||[]).forEach(i=>{const p=products.find(x=>String(x.id)===String(i.productId));addRec(p?'p_'+p.id:'d_'+i.productId,p?p.name:'بند محذوف',p?(p.unit||''):'',p?(p.cat||''):'',p?(p.emoji||'📦'):'📦',Number(i.qty)||0,linePiastres(p?effPrice(p):0,i.qty),i.productId,!p,p?effPrice(p):0);});
+    r.confLines.forEach(l=>{const v=l.values,p=v.product;addRec(p?'p_'+p.id:'r_'+l.item.name+'_'+(l.item.unit||''),(p&&p.name)||l.item.name||'بند',(p&&p.unit)||l.item.unit||'',(p&&p.cat)||l.item.category||l.item.cat||'',(p&&p.emoji)||l.item.emoji||'📦',v.quantity,v.lineCents,l.item.productId,!p,v.effectivePrice);});
   });
   if(!agg.size){host.innerHTML='<p style="text-align:center;color:#999;padding:30px">لا توجد بنود في حسابات الأشخاص</p>';return;}
   const byCat=new Map();
@@ -6897,7 +6981,7 @@ function renderCustomerPeopleAggregated(){
   catKeys.forEach(catKey=>{
     const items=byCat.get(catKey).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
     const catQty=items.reduce((s,r)=>s+r.qty,0),catTotal=items.reduce((s,r)=>s+r.total,0);
-    html+=`<div class="agg-cat-block${peopleAggOpenCats.has(catKey)?' open':''}" data-cat="${esc(catKey)}"><div class="agg-cat-header" role="button" tabindex="0" aria-expanded="${peopleAggOpenCats.has(catKey)?'true':'false'}" onclick="toggleAggCat(this,'people')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleAggCat(this,'people');}"><span class="ach-title"><span class="ach-chevron">▾</span> 🏷️ ${esc(catKey==='__NONE__'?'بدون تصنيف':catKey)}</span><span class="ach-meta"><span>${items.length} صنف</span><span>• ${formatQty(catQty)} كمية</span><span>• ${moneyText(catTotal/100)} ${CURRENCY}</span></span></div><div class="agg-cat-table-wrap"><table class="agg-cat-table"><thead><tr><th style="text-align:right;padding-right:12px">اسم البند</th><th>الكمية</th><th>الوحدة</th><th>السعر الإجمالي</th></tr></thead><tbody>${items.map(r=>`<tr><td class="name-cell">${orderEmoji(r.productId,r.emoji)} ${esc(r.name)}${r.isDeleted?' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>':''}</td><td><strong>${formatQty(r.qty)}</strong></td><td>${r.unit?esc(r.unit):'—'}</td><td class="total-cell">${moneyText(r.total/100)} ${CURRENCY}</td></tr>`).join('')}</tbody></table></div></div>`;
+    html+=`<div class="agg-cat-block${peopleAggOpenCats.has(catKey)?' open':''}" data-cat="${esc(catKey)}"><div class="agg-cat-header" role="button" tabindex="0" aria-expanded="${peopleAggOpenCats.has(catKey)?'true':'false'}" onclick="toggleAggCat(this,'people')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleAggCat(this,'people');}"><span class="ach-title"><span class="ach-chevron">▾</span> 🏷️ ${esc(catKey==='__NONE__'?'بدون تصنيف':catKey)}</span><span class="ach-meta"><span>${items.length} صنف</span><span>• ${formatQty(catQty)} كمية</span><span>• ${moneyText(catTotal/100)} ${CURRENCY}</span></span></div><div class="agg-cat-table-wrap"><table class="agg-cat-table"><thead><tr><th style="text-align:right;padding-right:12px">اسم البند</th><th>الكمية</th><th>الوحدة</th><th>السعر الإجمالي</th></tr></thead><tbody>${items.map(r=>`<tr><td class="name-cell">${adoptedItemEmoji(r)} ${esc(r.name)}${r.isDeleted?' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>':''}</td><td><strong>${formatQty(r.qty)}</strong></td><td>${r.unit?esc(r.unit):'—'}</td><td class="total-cell">${moneyText(r.total/100)} ${CURRENCY}</td></tr>`).join('')}</tbody></table></div></div>`;
   });
   html+=cpOverallHtml(data);
   host.innerHTML=html;
