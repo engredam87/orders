@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2027-01-01-matrix-emoji-items-admin-44 -->
+<!-- app-version:2027-01-02-matrix-cat-no-qty-45 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1669,7 +1669,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2027-01-01-matrix-emoji-items-admin-44';
+const APP_VERSION='2027-01-02-matrix-cat-no-qty-45';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -2710,13 +2710,12 @@ function renderItemsMatrix(){
   container.innerHTML=catKeys.map(catKey=>{
     const items=byCat.get(catKey).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar')||a.price-b.price);
     const catLabel=catKey==='__NONE__'?'بدون تصنيف':catKey;
-    const catQty=items.reduce((sum,g)=>addQty(sum,g.totalQty)??(sum+g.totalQty),0);
     const catCents=items.reduce((sum,g)=>sum+(g.totalCents||0),0);
     const open=matrixCatIsOpen(catKey);
     return `<div class="matrix-cat-block${open?' open':''}" data-cat="${esc(catKey)}">
       <div class="matrix-cat" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" onclick="toggleMatrixCat(this)" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleMatrixCat(this);}">
         <span class="matrix-cat-title"><span class="matrix-cat-chevron">▾</span> 🏷️ ${esc(catLabel)}</span>
-        <span class="matrix-cat-meta"><span>${items.length} صنف</span><span>• ${formatQty(catQty)} كمية</span></span>
+        <span class="matrix-cat-meta"><span>${items.length} صنف</span></span>
         <span class="matrix-cat-value">القيمة الإجمالية ${moneyText(catCents/100)} ${CURRENCY}</span>
       </div>
       <div class="matrix-cat-body">
