@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2026-12-31-delivery-proportional-37 -->
+<!-- app-version:2027-01-01-registered-items-template-38 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1563,7 +1563,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2026-12-31-net-label-color-36';
+const APP_VERSION='2027-01-01-registered-items-template-38';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -5665,13 +5665,32 @@ function renderRegisteredCustomerSummary(){
   if(addBtn)addBtn.style.display='';
   const t=getRegisteredTotals(c,getGrandSubtotal());
   const netStatus=getNetStatus(t.net);
-  const allItems=(c.orders||[]).flatMap(o=>registeredOrderItems(o));
-  const registeredLineHtml=it=>{
-    const values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,lt=values.lineTotal,product=values.product,unit=(product&&product.unit)||it.unit||'';
+  /* بنود العميل المسجل في حساب المدير بنفس قالب العميل العادي بالضبط:
+     حذف وزيادة ونقصان وكمية قابلة للتعديل، وكل بند مربوط بطلبه وموضعه
+     عشان التعديل يروح لبيانات العميل الحقيقية. */
+  const allEntries=(c.orders||[]).flatMap(o=>registeredOrderItems(o).map((it,itemIndex)=>({it,orderKey:o._firebaseKey,itemIndex})));
+  const allItems=allEntries.map(e=>e.it);
+  const registeredLineHtml=entry=>{
+    const it=entry.it,values=getRegisteredItemCurrentValues(it),q=values.quantity,price=values.effectivePrice,lt=values.lineTotal,product=values.product,unit=(product&&product.unit)||it.unit||'',discount=values.discount;
     const person=it.personName?`<span style="background:#e8f5e9;color:#2e7d32;padding:1px 6px;border-radius:10px;font-size:10px">${esc(it.personName)}</span> `:'';
-    return `<div class="cust-item">${orderEmoji(it.productId,it.emoji,true)}<div class="cust-item-info"><h4>${esc((product&&product.name)||it.name||'بند')}</h4><p>${person}${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${moneyText(price)} × ${formatQty(q)} = <strong style="color:#27ae60">${moneyText(lt)} ${CURRENCY}</strong></p></div><div class="cust-qty-controls"><span>${formatQty(q)}</span></div></div>`;
+    const uidArg=String(c.uid).replace(/'/g,"\\'"),keyArg=String(entry.orderKey||'').replace(/'/g,"\\'");
+    return `<div class="cust-item">
+      ${orderEmoji(it.productId,it.emoji,true)}
+      <div class="cust-item-info">
+        <h4>${esc((product&&product.name)||it.name||'بند')}</h4>
+        <p>${person}${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${discount>0?`<s style="color:#bbb">${numText(values.unitPrice)}</s> `:''}${moneyText(price)} × ${formatQty(q)} = <strong style="color:#27ae60">${moneyText(lt)}</strong></p>
+      </div>
+      <div class="cust-qty-controls">
+        <button onclick="changeRegisteredItemQty('${uidArg}','${keyArg}',${entry.itemIndex},-1)" title="تقليل">−</button>
+        <span onclick="editRegisteredItemQty('${uidArg}','${keyArg}',${entry.itemIndex})"
+              style="cursor:pointer;border-bottom:1px dotted #999;min-width:30px;display:inline-block;text-align:center;font-weight:bold;color:#333"
+              title="اضغط لتعديل الكمية المباشر">${formatQty(q)}</span>
+        <button onclick="changeRegisteredItemQty('${uidArg}','${keyArg}',${entry.itemIndex},1)" title="زيادة">+</button>
+      </div>
+      <button class="icon-btn btn-delete" style="width:28px;height:28px" onclick="deleteRegisteredItem('${uidArg}','${keyArg}',${entry.itemIndex})">🗑️</button>
+    </div>`;
   };
-  const linesHtml=groupItemsByCategory(allItems,it=>{const v=getRegisteredItemCurrentValues(it),product=v.product;return (product&&product.cat)||it.category||it.cat||'';}).map(g=>categoryHeadingHtml(g.cat)+g.items.map(registeredLineHtml).join('')).join('');
+  const linesHtml=groupItemsByCategory(allEntries,entry=>{const v=getRegisteredItemCurrentValues(entry.it),product=v.product;return (product&&product.cat)||entry.it.category||entry.it.cat||'';}).map(g=>categoryHeadingHtml(g.cat)+g.items.map(registeredLineHtml).join('')).join('');
   const ordersHtml=allItems.length?`<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px"><h3 style="margin:0;border:0;padding:0">🧾 طلب واحد</h3><b>${moneyText(t.sub)} ${CURRENCY}</b></div>${linesHtml}<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button type="button" class="btn-primary" style="margin:0;flex:1" onclick="editRegisteredCustomerOrders('${c.uid}')">✏️ تعديل الطلب وإضافة بنود</button></div>`:'';
   document.getElementById('customerSummaryContent').innerHTML=`
     <div class="summary-card">
@@ -5695,6 +5714,73 @@ function renderRegisteredCustomerSummary(){
       <h3>📦 المنتجات (${t.itemsCount})</h3>
       ${t.itemsCount===0?'<p style="text-align:center;color:#999;padding:20px">لا توجد منتجات</p>':ordersHtml}
     </div>`;
+}
+
+
+/* تعديل بند عميل مسجل من ملخصه في حساب المدير بنفس قالب العميل العادي.
+   التعديل يظهر فورًا، والكتابة تروح orders/{uid} مباشرة طول ما فيه نت،
+   وقائمة المزامنة للأوفلاين فقط (cloudDb ملفوفة بها)، فبيتحدث حساب
+   العميل المسجل نفسه. الكتابات المتتالية بتتسلسل عشان ما تغطيش بعضها. */
+let registeredItemWriteChain=Promise.resolve();
+function mutateRegisteredItem(uid,orderKey,itemIndex,mutator,successMessage){
+  if(!isAdminAccount(cloudAuth&&cloudAuth.currentUser)||!cloudDb)return toast('التعديل متاح للمدير فقط',true);
+  const customer=(registeredCustomers||[]).find(c=>String(c.uid)===String(uid));
+  const order=customer&&(customer.orders||[]).find(o=>String(o._firebaseKey)===String(orderKey));
+  if(!customer||!order)return toast('لم يتم العثور على طلب العميل',true);
+  const items=registeredOrderItems(order).map(x=>({...x}));
+  if(itemIndex<0||itemIndex>=items.length)return toast('لم يتم العثور على البند',true);
+  if(mutator(items)===false)return;
+  const cleanItems=items.map(it=>{
+    const values=getRegisteredItemCurrentValues(it);
+    return {...it,quantity:values.quantity,qty:values.quantity,unitPrice:values.unitPrice,
+      discount:values.discount,effectivePrice:values.effectivePrice,lineTotal:values.lineTotal};
+  });
+  if(cleanItems.some(it=>!(it.quantity>0)||!Number.isFinite(it.lineTotal)))return toast(invalidQuantityMessage,true);
+  const total=sumPiastres(cleanItems,it=>toPiastres(it.lineTotal))/100;
+  const itemCount=sumQuantities(cleanItems);
+  if(cleanItems.length)Object.assign(order,{items:cleanItems,total,itemCount});
+  else customer.orders=(customer.orders||[]).filter(o=>o!==order);
+  renderRegisteredCustomerSummary();renderCustomers();renderCustomersSummary();renderAggregatedItems();renderHomeSummary();
+  const write=cleanItems.length
+    ?()=>cloudDb.ref('orders/'+uid+'/'+orderKey).update({items:cleanItems,total,itemCount,updatedAt:Date.now()})
+    :()=>cloudDb.ref('orders/'+uid+'/'+orderKey).remove();
+  registeredItemWriteChain=registeredItemWriteChain.then(write).then(()=>{
+    publishDeliverySummary();
+    if(successMessage)toast(successMessage);
+  }).catch(async e=>{
+    console.error('mutateRegisteredItem failed:',e);
+    toast('تعذر حفظ تعديل بند العميل المسجل. تحقق من صلاحية المدير للكتابة في orders.',true);
+    await loadRegisteredCustomersInManage();
+  });
+  return registeredItemWriteChain;
+}
+function setRegisteredItemQuantity(items,itemIndex,qty){
+  const it=items[itemIndex],values=getRegisteredItemCurrentValues(it);
+  Object.assign(it,{quantity:qty,qty,unitPrice:values.unitPrice,discount:values.discount,
+    effectivePrice:values.effectivePrice,lineTotal:linePiastres(values.effectivePrice,qty)/100});
+}
+function changeRegisteredItemQty(uid,orderKey,itemIndex,delta){
+  const customer=(registeredCustomers||[]).find(c=>String(c.uid)===String(uid));
+  const order=customer&&(customer.orders||[]).find(o=>String(o._firebaseKey)===String(orderKey));
+  const item=order&&registeredOrderItems(order)[itemIndex];
+  if(!item)return;
+  const qty=stepQty(getRegisteredItemCurrentValues(item).quantity,delta);
+  mutateRegisteredItem(uid,orderKey,itemIndex,items=>setRegisteredItemQuantity(items,itemIndex,qty));
+}
+function editRegisteredItemQty(uid,orderKey,itemIndex){
+  const customer=(registeredCustomers||[]).find(c=>String(c.uid)===String(uid));
+  const order=customer&&(customer.orders||[]).find(o=>String(o._firebaseKey)===String(orderKey));
+  const item=order&&registeredOrderItems(order)[itemIndex];
+  if(!item)return;
+  const values=getRegisteredItemCurrentValues(item),unit=(values.product&&values.product.unit)||item.unit||'';
+  const raw=prompt(unit?'أدخل الكمية ('+unit+'):':'أدخل الكمية:',formatQty(values.quantity));
+  if(raw===null)return;
+  const qty=parseQuantity(raw);
+  if(qty===null)return toast(invalidQuantityMessage,true);
+  mutateRegisteredItem(uid,orderKey,itemIndex,items=>setRegisteredItemQuantity(items,itemIndex,qty),'✅ تم تعديل الكمية');
+}
+function deleteRegisteredItem(uid,orderKey,itemIndex){
+  mutateRegisteredItem(uid,orderKey,itemIndex,items=>{items.splice(itemIndex,1);},'🗑️ تم الحذف');
 }
 
 /* ===== كشف حساب العميل: بنّاء واحد بيطبع منه إدارة العملاء وأرشيف الطلبات السابقة ===== */
