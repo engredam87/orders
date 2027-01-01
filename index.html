@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2027-01-02-matrix-cat-no-qty-45 -->
+<!-- app-version:2027-01-02-matrix-cat-agg-title-46 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -730,12 +730,7 @@ body.dark-mode #__pdfModal>div:nth-child(2){background:#0d1117!important}
 .matrix-tools input{flex:2;min-width:160px;padding:11px 13px;border:1px solid #d7dce5;border-radius:10px;font-size:15px;background:#fff;font-family:inherit}
 .matrix-tools select{flex:1;min-width:130px;padding:11px;border:1px solid #d7dce5;border-radius:10px;font-size:14px;background:#fff;font-family:inherit}
 .matrix-cat-block{margin:14px 0 0;border:1px solid #dfe5f0;border-radius:14px;overflow:hidden;background:#fff}
-.matrix-cat{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:#eef1f8;padding:11px 14px;font-weight:bold;color:#243b63;cursor:pointer;user-select:none}
-.matrix-cat-title{display:flex;align-items:center;gap:8px;font-size:16px}
-.matrix-cat-chevron{display:inline-block;transition:transform .2s;font-size:14px;line-height:1}
-.matrix-cat-block.open .matrix-cat-chevron{transform:rotate(180deg)}
-.matrix-cat-meta{font-size:12px;font-weight:normal;color:#5b6b8c;display:flex;gap:8px;flex-wrap:wrap}
-.matrix-cat-value{background:#e6f7ec;color:#1e8449;border-radius:12px;padding:5px 12px;font-weight:bold;white-space:nowrap;font-size:14px}
+.matrix-cat-block.open .agg-cat-header .ach-chevron{transform:rotate(180deg)}
 .matrix-cat-body{display:none;padding:4px 8px 10px}
 .matrix-cat-block.open .matrix-cat-body{display:block}
 .matrix-table{width:100%;border-collapse:collapse;font-size:13px}
@@ -773,9 +768,6 @@ body.dark-mode .cust-item.matrix-reveal{background:#493817!important;color:#fff0
 .matrix-note{text-align:center;color:#888;font-size:12px;margin-top:14px}
 body.dark-mode .matrix-tools input,body.dark-mode .matrix-tools select{background:#111824!important;color:#fff!important;border-color:#46536a!important}
 body.dark-mode .matrix-cat-block{background:#18212e!important;border-color:#354052!important}
-body.dark-mode .matrix-cat{background:#232c42!important;color:#dbe6ff!important}
-body.dark-mode .matrix-cat-meta{color:#9fb0cc!important}
-body.dark-mode .matrix-cat-value{background:#14532d!important;color:#bbf7d0!important}
 body.dark-mode .matrix-table th{color:#9fb0cc!important;border-bottom-color:#354052!important}
 body.dark-mode .matrix-table td{border-bottom-color:#2c3648!important}
 body.dark-mode .matrix-table tr.matrix-customers-row td{border-bottom-color:#354052!important}
@@ -1669,7 +1661,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2027-01-02-matrix-cat-no-qty-45';
+const APP_VERSION='2027-01-02-matrix-cat-agg-title-46';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -2713,10 +2705,12 @@ function renderItemsMatrix(){
     const catCents=items.reduce((sum,g)=>sum+(g.totalCents||0),0);
     const open=matrixCatIsOpen(catKey);
     return `<div class="matrix-cat-block${open?' open':''}" data-cat="${esc(catKey)}">
-      <div class="matrix-cat" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" onclick="toggleMatrixCat(this)" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleMatrixCat(this);}">
-        <span class="matrix-cat-title"><span class="matrix-cat-chevron">▾</span> 🏷️ ${esc(catLabel)}</span>
-        <span class="matrix-cat-meta"><span>${items.length} صنف</span></span>
-        <span class="matrix-cat-value">القيمة الإجمالية ${moneyText(catCents/100)} ${CURRENCY}</span>
+      <div class="agg-cat-header" role="button" tabindex="0" aria-expanded="${open?'true':'false'}" onclick="toggleMatrixCat(this)" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleMatrixCat(this);}">
+        <span class="ach-title"><span class="ach-chevron">▾</span> 🏷️ ${esc(catLabel)}</span>
+        <span class="ach-meta">
+          <span>${items.length} صنف</span>
+          <span>• ${moneyText(catCents/100)} ${CURRENCY}</span>
+        </span>
       </div>
       <div class="matrix-cat-body">
         <table class="matrix-table">
