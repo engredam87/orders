@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2027-01-01-pending-ops-admin-41 -->
+<!-- app-version:2027-01-01-pending-ops-agg-collapse-42 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -203,6 +203,11 @@ table.reset-table.archive-cols td.ac-net small{display:block;font-size:8px;font-
 .agg-cat-header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:linear-gradient(135deg,#667eea,#764ba2);color:white;border-radius:0;border-bottom:2px solid #e0e0e0;font-weight:bold;font-size:13px;gap:8px;flex-wrap:wrap}
 .agg-cat-header .ach-title{font-size:13px}
 .agg-cat-header .ach-meta{font-size:11px;opacity:0.9;display:flex;gap:10px;flex-wrap:wrap}
+.agg-cat-header{cursor:pointer;user-select:none}
+.agg-cat-header .ach-chevron{display:inline-block;transition:transform .2s;font-size:14px;line-height:1}
+.agg-cat-block.open .agg-cat-header .ach-chevron{transform:rotate(180deg)}
+.agg-cat-block .agg-cat-table-wrap{display:none}
+.agg-cat-block.open .agg-cat-table-wrap{display:block}
 .agg-cat-table-wrap{overflow:hidden;border:none}
 .agg-cat-table{width:100%;border-collapse:collapse;font-size:12px;background:white}
 .agg-cat-table thead{background:#f5f7fb}
@@ -1634,7 +1639,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2027-01-01-pending-ops-admin-41';
+const APP_VERSION='2027-01-01-pending-ops-agg-collapse-42';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -2761,6 +2766,19 @@ function restoreItemsMatrix(){
   reopenItemsMatrix(state);
 }
 
+/* جداول تصنيفات البنود المجمعة مغلقة افتراضيًا وتتفتح بالضغط على
+   سطر التصنيف، وكل تصنيف مستقل وحالته ثابتة بعد إعادة الرسم. */
+const aggOpenCats=new Set(),peopleAggOpenCats=new Set();
+function toggleAggCat(headerEl,scope){
+  const block=headerEl&&headerEl.closest?headerEl.closest('.agg-cat-block'):null;
+  if(!block)return;
+  const cat=String(block.dataset.cat||'');
+  const set=scope==='people'?peopleAggOpenCats:aggOpenCats;
+  const open=!block.classList.contains('open');
+  block.classList.toggle('open',open);
+  if(open)set.add(cat);else set.delete(cat);
+  headerEl.setAttribute('aria-expanded',open?'true':'false');
+}
 function renderAggregatedItems(){
   const container = document.getElementById('aggregatedItemsContent');
   if(!container) return;
@@ -2846,9 +2864,9 @@ function renderAggregatedItems(){
     const catTotal = items.reduce((s,r) => s + r.total, 0);
 
     html += `
-      <div class="agg-cat-block">
-        <div class="agg-cat-header">
-          <span class="ach-title">🏷️ ${esc(catLabel)}</span>
+      <div class="agg-cat-block${aggOpenCats.has(catKey)?' open':''}" data-cat="${esc(catKey)}">
+        <div class="agg-cat-header" role="button" tabindex="0" aria-expanded="${aggOpenCats.has(catKey)?'true':'false'}" onclick="toggleAggCat(this,'admin')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleAggCat(this,'admin');}">
+          <span class="ach-title"><span class="ach-chevron">▾</span> 🏷️ ${esc(catLabel)}</span>
           <span class="ach-meta">
             <span>${items.length} صنف</span>
             <span>• ${formatQty(catQty)} كمية</span>
@@ -6759,7 +6777,7 @@ function renderCustomerPeopleAggregated(){
   catKeys.forEach(catKey=>{
     const items=byCat.get(catKey).sort((a,b)=>String(a.name).localeCompare(String(b.name),'ar'));
     const catQty=items.reduce((s,r)=>s+r.qty,0),catTotal=items.reduce((s,r)=>s+r.total,0);
-    html+=`<div class="agg-cat-block"><div class="agg-cat-header"><span class="ach-title">🏷️ ${esc(catKey==='__NONE__'?'بدون تصنيف':catKey)}</span><span class="ach-meta"><span>${items.length} صنف</span><span>• ${formatQty(catQty)} كمية</span><span>• ${moneyText(catTotal/100)} ${CURRENCY}</span></span></div><div class="agg-cat-table-wrap"><table class="agg-cat-table"><thead><tr><th style="text-align:right;padding-right:12px">اسم البند</th><th>الكمية</th><th>الوحدة</th><th>السعر الإجمالي</th></tr></thead><tbody>${items.map(r=>`<tr><td class="name-cell">${orderEmoji(r.productId,r.emoji)} ${esc(r.name)}${r.isDeleted?' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>':''}</td><td><strong>${formatQty(r.qty)}</strong></td><td>${r.unit?esc(r.unit):'—'}</td><td class="total-cell">${moneyText(r.total/100)} ${CURRENCY}</td></tr>`).join('')}</tbody></table></div></div>`;
+    html+=`<div class="agg-cat-block${peopleAggOpenCats.has(catKey)?' open':''}" data-cat="${esc(catKey)}"><div class="agg-cat-header" role="button" tabindex="0" aria-expanded="${peopleAggOpenCats.has(catKey)?'true':'false'}" onclick="toggleAggCat(this,'people')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggleAggCat(this,'people');}"><span class="ach-title"><span class="ach-chevron">▾</span> 🏷️ ${esc(catKey==='__NONE__'?'بدون تصنيف':catKey)}</span><span class="ach-meta"><span>${items.length} صنف</span><span>• ${formatQty(catQty)} كمية</span><span>• ${moneyText(catTotal/100)} ${CURRENCY}</span></span></div><div class="agg-cat-table-wrap"><table class="agg-cat-table"><thead><tr><th style="text-align:right;padding-right:12px">اسم البند</th><th>الكمية</th><th>الوحدة</th><th>السعر الإجمالي</th></tr></thead><tbody>${items.map(r=>`<tr><td class="name-cell">${orderEmoji(r.productId,r.emoji)} ${esc(r.name)}${r.isDeleted?' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>':''}</td><td><strong>${formatQty(r.qty)}</strong></td><td>${r.unit?esc(r.unit):'—'}</td><td class="total-cell">${moneyText(r.total/100)} ${CURRENCY}</td></tr>`).join('')}</tbody></table></div></div>`;
   });
   html+=cpOverallHtml(data);
   host.innerHTML=html;
