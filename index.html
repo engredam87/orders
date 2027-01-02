@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2027-01-02-restore-previous-order-48 -->
+<!-- app-version:2027-01-02-previous-order-frozen-prices-49 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -1696,7 +1696,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2027-01-02-restore-previous-order-48';
+const APP_VERSION='2027-01-02-previous-order-frozen-prices-49';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1749,7 +1749,7 @@ let registeredCustomers=[];
 let registeredOrderEditorState=null;
 let registeredDeposits={};
 let registeredPeopleDeposits={},registeredPeopleByUid={};
-function normalizeCustomerPeopleList(value){const list=Array.isArray(value)?value:(value&&typeof value==='object'?Object.keys(value).sort((a,b)=>{const na=Number(a),nb=Number(b);return Number.isFinite(na)&&Number.isFinite(nb)?na-nb:a.localeCompare(b,'en');}).map(k=>value[k]):[]);return list.filter(x=>x&&x.name).map(x=>({id:String(x.id||x.name),name:String(x.name),phone:String(x.phone||''),deposit:Math.max(0,Number(x.deposit)||0),updatedAt:Number(x.updatedAt)||0,items:(Array.isArray(x.items)?x.items:Object.values(x.items||{})).filter(i=>i&&i.productId!==undefined&&(Number(i.qty)||0)>0).map(i=>({productId:i.productId,qty:Number(i.qty)}))}));}
+function normalizeCustomerPeopleList(value){const list=Array.isArray(value)?value:(value&&typeof value==='object'?Object.keys(value).sort((a,b)=>{const na=Number(a),nb=Number(b);return Number.isFinite(na)&&Number.isFinite(nb)?na-nb:a.localeCompare(b,'en');}).map(k=>value[k]):[]);return list.filter(x=>x&&x.name).map(x=>({id:String(x.id||x.name),name:String(x.name),phone:String(x.phone||''),deposit:Math.max(0,Number(x.deposit)||0),updatedAt:Number(x.updatedAt)||0,items:(Array.isArray(x.items)?x.items:Object.values(x.items||{})).filter(i=>i&&i.productId!==undefined&&(Number(i.qty)||0)>0).map(i=>({...i,productId:i.productId,qty:Number(i.qty)}))}));}
 function customerPeopleDepositsTotal(list){return normalizeCustomerPeopleList(list).reduce((sum,x)=>sum+(Number(x.deposit)||0),0);}
 /* استرداد طلب سابق بيكتب أشخاص العميل في deposits/{uid}/customerPeopleRestore
    لأن المدير ما يقدرش يكتب في mystore/{uid} لعميل تاني. العلامة دي هي
@@ -1784,7 +1784,7 @@ function asPreviousOrder(order,resetAt,archiveId,accountSummary){
   /* بيانات الحساب كاملة وقت التصفير (بنود/توصيل/إجمالي/مقدم/صافي)
      تتثبت على الطلب السابق، عشان ما تظهرش ناقصة التوصيل والمقدم. */
   if(accountSummary&&typeof accountSummary==='object')copy.accountSummaryAtReset={...accountSummary};
-  return copy;
+  return freezeOrderSnapshot(copy,undefined,copy.resetAt);
 }
 function mergePreviousOrderNodes(depNode,storeNode){
   const merged={...(depNode||{})};
@@ -1806,16 +1806,14 @@ function accountSummariesAtReset(orders,deposits,peopleByUid,localCustomers,deli
     Object.keys(node).forEach(function(key){
       const o=node[key];if(!o||typeof o!=='object')return;
       itemCount+=registeredOrderItems(o).filter(function(it){return it&&typeof it==='object';}).length;
-      const total=Number(o.total);
-      cents+=Number.isFinite(total)?toPiastres(total):toPiastres(registeredOrderSubtotal(o));
+      cents+=toPiastres(registeredOrderSubtotal(o));
     });
     subByUid[uid]=cents/100;itemsByUid[uid]=itemCount;
   });
   let grandCents=Object.keys(subByUid).reduce(function(n,uid){return n+toPiastres(subByUid[uid]);},0);
   (Array.isArray(localCustomers)?localCustomers:[]).forEach(function(c){
     (Array.isArray(c&&c.items)?c.items:[]).forEach(function(it){
-      const lt=Number(it&&it.lineTotal);
-      grandCents+=Number.isFinite(lt)&&it&&it.lineTotal!==undefined&&it.lineTotal!==null?toPiastres(lt):toPiastres(getCustomerItemCurrentValues(it).lineTotal);
+      grandCents+=toPiastres(getCustomerItemCurrentValues(it).lineTotal);
     });
   });
   const grand=grandCents/100;
@@ -2077,7 +2075,123 @@ function getCurrentProductForCustomerItem(item){
   }
   return product||null;
 }
+
+/* ===== تجميد سعر البند وقت التصفير =====
+   البند المجمد يحمل اسمه ووحدته وتصنيفه وسعره وخصمه وإجماليه كما كانت
+   لحظة التصفير. العرض والأرشيف والاسترداد لا يرجعون للكتالوج بعده،
+   حتى لو تغير السعر أو حُذف البند. تعديل الكمية صراحة بعد الاسترداد
+   يفك التجميد فيأخذ السعر الحالي، من غير ما يمس نسخة الأرشيف. */
+function frozenFinite(value){return value!==undefined&&value!==null&&value!==''&&Number.isFinite(Number(value));}
+function hasFrozenPrice(item){return !!(item&&item.frozenPriceAtReset);}
+function frozenItemValues(item,quantity){
+  const it=item||{},qty=Number(quantity)||0;
+  const unitPrice=frozenFinite(it.unitPrice)?Number(it.unitPrice):(frozenFinite(it.priceSnapshot)?Number(it.priceSnapshot):(frozenFinite(it.price)?Number(it.price):0));
+  const discount=frozenFinite(it.discount)?Number(it.discount):(frozenFinite(it.discountSnapshot)?Number(it.discountSnapshot):0);
+  const effectivePrice=frozenFinite(it.effectivePrice)?Number(it.effectivePrice):+(unitPrice*(1-discount/100)).toFixed(2);
+  const frozenQty=frozenFinite(it.frozenQty)?Number(it.frozenQty):qty;
+  const lineCents=(qty===frozenQty&&frozenFinite(it.lineTotal))?toPiastres(it.lineTotal):linePiastres(effectivePrice,qty);
+  return {product:null,quantity:qty,unitPrice:unitPrice,discount:discount,effectivePrice:effectivePrice,
+    lineCents:lineCents,lineTotal:lineCents/100,frozen:true};
+}
+function unfreezeItemPrice(item){
+  if(!item)return item;
+  delete item.frozenPriceAtReset;delete item.priceFrozenAt;delete item.frozenQty;
+  return item;
+}
+function catalogProductForSnapshot(item,catalog){
+  const list=Array.isArray(catalog)?catalog:[];
+  const id=item&&item.productId;
+  let product=list.find(function(p){return p&&id!==undefined&&id!==null&&String(p.id)===String(id);})||null;
+  if(!product&&item){
+    const name=String(item.name||item.nameSnapshot||'').trim(),unit=String(item.unit||item.unitSnapshot||'').trim();
+    if(name)product=list.find(function(p){return String(p.name||'').trim()===name&&String(p.unit||'').trim()===unit;})
+      ||list.find(function(p){return String(p.name||'').trim()===name;})||null;
+  }
+  return product;
+}
+function freezeItemSnapshot(item,catalog,at){
+  if(hasFrozenPrice(item))catalog=null;
+  let copy=null;
+  try{copy=JSON.parse(JSON.stringify(item||{}));}catch(e){copy={...(item||{})};}
+  const quantity=Number(copy.quantity!==undefined&&copy.quantity!==null?copy.quantity:copy.qty)||0;
+  copy.quantity=quantity;copy.qty=quantity;
+  const product=catalog===null?null:catalogProductForSnapshot(copy,catalog===undefined?products:catalog);
+  const storedUnit=frozenFinite(copy.unitPrice)?Number(copy.unitPrice):(frozenFinite(copy.priceSnapshot)?Number(copy.priceSnapshot):(frozenFinite(copy.price)?Number(copy.price):null));
+  const storedDiscount=frozenFinite(copy.discount)?Number(copy.discount):(frozenFinite(copy.discountSnapshot)?Number(copy.discountSnapshot):null);
+  const storedEffective=frozenFinite(copy.effectivePrice)?Number(copy.effectivePrice):null;
+  const storedTotal=frozenFinite(copy.lineTotal)?Number(copy.lineTotal):null;
+  const unitPrice=product?Number(product.price)||0:(storedUnit===null?0:storedUnit);
+  const discount=product?Number(product.discount)||0:(storedDiscount===null?0:storedDiscount);
+  const effectivePrice=product?effPrice(product):(storedEffective===null?+(unitPrice*(1-discount/100)).toFixed(2):storedEffective);
+  const preserveTotal=storedTotal!==null&&(!product||storedEffective===effectivePrice);
+  copy.unitPrice=unitPrice;copy.priceSnapshot=unitPrice;copy.discount=discount;copy.discountSnapshot=discount;
+  copy.effectivePrice=effectivePrice;
+  copy.lineTotal=preserveTotal?storedTotal:linePiastres(effectivePrice,quantity)/100;
+  const name=String((product&&product.name)||copy.name||copy.nameSnapshot||'بند غير معروف');
+  const unit=String((product&&product.unit)||copy.unit||copy.unitSnapshot||'');
+  const cat=String((product&&product.cat)||copy.category||copy.cat||copy.catSnapshot||'');
+  const emoji=String((product&&product.emoji)||copy.emoji||copy.emojiSnapshot||'📦');
+  copy.name=name;copy.nameSnapshot=name;copy.unit=unit;copy.unitSnapshot=unit;
+  copy.category=cat;copy.cat=cat;copy.catSnapshot=cat;copy.emoji=emoji;copy.emojiSnapshot=emoji;
+  copy.frozenPriceAtReset=true;copy.priceFrozenAt=Number(at)||Date.now();copy.frozenQty=quantity;
+  if(!product&&storedUnit===null&&storedEffective===null&&storedTotal===null)copy.priceSnapshotMissing=true;
+  else delete copy.priceSnapshotMissing;
+  return copy;
+}
+function freezeOrderSnapshot(order,catalog,at){
+  let copy=null;
+  try{copy=JSON.parse(JSON.stringify(order||{}));}catch(e){copy={...(order||{})};}
+  const items=registeredOrderItems(copy).filter(function(it){return it&&typeof it==='object';})
+    .map(function(it){return freezeItemSnapshot(it,catalog,at);});
+  copy.items=items;
+  if(items.some(function(it){return !it.priceSnapshotMissing;})){
+    copy.total=sumPiastres(items,function(it){return toPiastres(it.lineTotal);})/100;
+  }
+  copy.itemCount=items.reduce(function(n,it){return n+(Number(it.quantity)||0);},0);
+  copy.priceSnapshotAtReset=true;
+  return copy;
+}
+function freezeOrdersNode(orders,catalog,at){
+  const out={};
+  Object.keys(orders||{}).forEach(function(uid){
+    const node=orders[uid];if(!node||typeof node!=='object')return;
+    out[uid]={};
+    Object.keys(node).forEach(function(key){
+      if(node[key]&&typeof node[key]==='object')out[uid][key]=freezeOrderSnapshot(node[key],catalog,at);
+    });
+    if(!Object.keys(out[uid]).length)delete out[uid];
+  });
+  return out;
+}
+function freezeLocalCustomers(list,catalog,at){
+  return (Array.isArray(list)?list:[]).map(function(c){
+    let copy=null;try{copy=JSON.parse(JSON.stringify(c||{}));}catch(e){copy={...(c||{})};}
+    copy.items=(Array.isArray(copy.items)?copy.items:Object.values(copy.items||{}))
+      .filter(function(it){return it&&typeof it==='object';})
+      .map(function(it){return freezeItemSnapshot(it,catalog,at);});
+    return copy;
+  });
+}
+function freezePeopleList(list,catalog,at){
+  return normalizeCustomerPeopleList(list).map(function(person){
+    return {...person,items:(person.items||[]).map(function(it){return freezeItemSnapshot(it,catalog,at);})};
+  });
+}
+function freezePeopleByUid(node,catalog,at){
+  const out={};
+  Object.keys(node||{}).forEach(function(uid){out[uid]=freezePeopleList(node[uid],catalog,at);});
+  return out;
+}
+function getPeopleItemValues(item){
+  if(hasFrozenPrice(item))return frozenItemValues(item,Number(item&&item.qty)||0);
+  const product=products.find(function(p){return String(p.id)===String(item&&item.productId);})||null;
+  const quantity=Number(item&&item.qty)||0;
+  const unitPrice=product?Number(product.price)||0:0,discount=product?Number(product.discount)||0:0;
+  const effectivePrice=product?effPrice(product):0,lineCents=linePiastres(effectivePrice,quantity);
+  return {product:product,quantity:quantity,unitPrice:unitPrice,discount:discount,effectivePrice:effectivePrice,lineCents:lineCents,lineTotal:lineCents/100};
+}
 function getCustomerItemCurrentValues(item){
+  if(hasFrozenPrice(item))return frozenItemValues(item,Number(item&&item.qty)||0);
   const product=getCurrentProductForCustomerItem(item);
   const quantity=Number(item&&item.qty)||0;
   const unitPrice=product?Number(product.price)||0:Number(item&&item.priceSnapshot)||0;
@@ -2102,6 +2216,7 @@ function getCurrentProductForRegisteredItem(item){
   return product||null;
 }
 function getRegisteredItemCurrentValues(item){
+  if(hasFrozenPrice(item))return frozenItemValues(item,Number(item&&(item.quantity??item.qty))||0);
   const product=getCurrentProductForRegisteredItem(item||{});
   const quantity=Number(item&& (item.quantity??item.qty))||0;
   const unitPrice=product?Number(product.price)||0:Number(item&&(item.unitPrice??item.price))||0;
@@ -2136,6 +2251,7 @@ async function syncRegisteredOrderPricesInCloud(){
         if(!source.length)return;
         let changed=false;
         const updatedItems=source.map(item=>{
+          if(hasFrozenPrice(item))return item;
           const values=getRegisteredItemCurrentValues(item||{});
           if(!values.product)return item;
           const next={...item,unitPrice:values.unitPrice,discount:values.discount,effectivePrice:values.effectivePrice,lineTotal:values.lineTotal};
@@ -2775,22 +2891,19 @@ function buildItemsMatrix(){
      بياناته المحفوظة زي ما هي، فاختلاف السعر أو الوحدة يفصله في سطر لوحده. */
   (customers||[]).forEach(customer=>{
     (customer.items||[]).forEach((item,itemIndex)=>{
-      const product=productById(item.productId),values=getCustomerItemCurrentValues(item);
-      const snapshotPrice=+(Number(item.priceSnapshot||0)*(1-(Number(item.discountSnapshot)||0)/100)).toFixed(2);
-      addLine(customer.name,false,(product&&product.name)||item.nameSnapshot,
-        product?(product.unit||''):(item.unitSnapshot||''),(product&&product.cat)||item.catSnapshot||'',
-        (product&&product.emoji)||item.emojiSnapshot,product?effPrice(product):snapshotPrice,values.quantity,
+      const frozen=hasFrozenPrice(item),product=frozen?null:productById(item.productId),values=getCustomerItemCurrentValues(item);
+      addLine(customer.name,false,(product&&product.name)||item.name||item.nameSnapshot,
+        product?(product.unit||''):(item.unit||item.unitSnapshot||''),(product&&product.cat)||item.category||item.cat||item.catSnapshot||'',
+        (product&&product.emoji)||item.emoji||item.emojiSnapshot,values.effectivePrice,values.quantity,
         {kind:'normal',customerId:customer.id,productId:String(item.productId??''),itemIndex});
     });
   });
   (registeredCustomers||[]).forEach(customer=>{
     (customer.orders||[]).forEach(order=>registeredOrderItems(order).forEach((item,itemIndex)=>{
-      const product=productById(item.productId),values=getRegisteredItemCurrentValues(item);
-      const snapshotPrice=item.effectivePrice!==undefined&&item.effectivePrice!==null&&Number.isFinite(Number(item.effectivePrice))
-        ?Number(item.effectivePrice):+(Number(item.unitPrice??item.price??0)*(1-(Number(item.discount)||0)/100)).toFixed(2);
-      addLine(customer.name,true,(product&&product.name)||item.name,
-        product?(product.unit||''):(item.unit||''),(product&&product.cat)||item.category||item.cat||'',
-        (product&&product.emoji)||item.emoji,product?effPrice(product):snapshotPrice,values.quantity,
+      const frozen=hasFrozenPrice(item),product=frozen?null:productById(item.productId),values=getRegisteredItemCurrentValues(item);
+      addLine(customer.name,true,(product&&product.name)||item.name||item.nameSnapshot,
+        product?(product.unit||''):(item.unit||item.unitSnapshot||''),(product&&product.cat)||item.category||item.cat||item.catSnapshot||'',
+        (product&&product.emoji)||item.emoji||item.emojiSnapshot,values.effectivePrice,values.quantity,
         {kind:'registered',uid:String(customer.uid),orderKey:String(order._firebaseKey||''),productId:String(item.productId??''),itemIndex});
     }));
   });
@@ -2875,17 +2988,14 @@ function renderItemsMatrix(){
 /* الضغط على كمية عميل في المصفوفة يفتح ملخص حسابه ويروح لنفس البند
    بالضبط ويميزه لحظيًا، من غير أي تغيير في الكميات أو البيانات. */
 function matrixNormalSignature(item){
-  const product=productById(item.productId),values=getCustomerItemCurrentValues(item);
-  const snapshotPrice=+(Number(item.priceSnapshot||0)*(1-(Number(item.discountSnapshot)||0)/100)).toFixed(2);
-  return matrixSignature((product&&product.name)||item.nameSnapshot,
-    product?(product.unit||''):(item.unitSnapshot||''),product?effPrice(product):snapshotPrice);
+  const frozen=hasFrozenPrice(item),product=frozen?null:productById(item.productId),values=getCustomerItemCurrentValues(item);
+  return matrixSignature((product&&product.name)||item.name||item.nameSnapshot,
+    product?(product.unit||''):(item.unit||item.unitSnapshot||''),values.effectivePrice);
 }
 function matrixRegisteredSignature(item){
-  const product=productById(item.productId),values=getRegisteredItemCurrentValues(item);
-  const snapshotPrice=item.effectivePrice!==undefined&&item.effectivePrice!==null&&Number.isFinite(Number(item.effectivePrice))
-    ?Number(item.effectivePrice):+(Number(item.unitPrice??item.price??0)*(1-(Number(item.discount)||0)/100)).toFixed(2);
-  return matrixSignature((product&&product.name)||item.name,
-    product?(product.unit||''):(item.unit||''),product?effPrice(product):snapshotPrice);
+  const frozen=hasFrozenPrice(item),product=frozen?null:productById(item.productId),values=getRegisteredItemCurrentValues(item);
+  return matrixSignature((product&&product.name)||item.name||item.nameSnapshot,
+    product?(product.unit||''):(item.unit||item.unitSnapshot||''),values.effectivePrice);
 }
 function resolveMatrixRefs(row){
   const found=[];
@@ -3045,16 +3155,13 @@ function renderAggregatedItems(){
 
   customers.forEach(c => {
     (c.items || []).forEach(item => {
-      const product = getCurrentProductForCustomerItem(item);
-      const key = product
-        ? 'p_' + product.id
-        : 'd_' + (item.nameSnapshot || '') + '_' + (item.unitSnapshot || '');
-
-      const name = product ? product.name : (item.nameSnapshot || '—');
-      const unit = product ? (product.unit || '') : (item.unitSnapshot || '');
-      const cat = product ? (product.cat || '') : (item.catSnapshot || '');
-      const emoji = product ? (product.emoji || '📦') : (item.emojiSnapshot || '📦');
       const values=getCustomerItemCurrentValues(item);
+      const product = values.product;
+      const name = product ? product.name : (item.name || item.nameSnapshot || '—');
+      const unit = product ? (product.unit || '') : (item.unit || item.unitSnapshot || '');
+      const cat = product ? (product.cat || '') : (item.category || item.cat || item.catSnapshot || '');
+      const emoji = product ? (product.emoji || '📦') : (item.emoji || item.emojiSnapshot || '📦');
+      const key = (product ? 'p_' + product.id : 'd_' + name + '_' + unit) + '_' + toPiastres(values.effectivePrice) + '_' + cat;
 
       if(!agg.has(key)){
         agg.set(key, {name, unit, cat, emoji, price: values.effectivePrice, qty: 0, total: 0, isDeleted: !product, productId: product ? product.id : null});
@@ -3069,7 +3176,7 @@ function renderAggregatedItems(){
       const values=getRegisteredItemCurrentValues(item),product=values.product;
       const name=(product&&product.name)||item.name||'—',unit=(product&&product.unit)||item.unit||'';
       const cat=(product&&product.cat)||item.category||item.cat||'',emoji=(product&&product.emoji)||item.emoji||'📦';
-      const qty=values.quantity,total=values.lineCents,key=product?'p_'+product.id:'r_'+name+'_'+unit;
+      const qty=values.quantity,total=values.lineCents,key=(product?'p_'+product.id:'r_'+name+'_'+unit)+'_'+toPiastres(values.effectivePrice)+'_'+cat;
       if(!agg.has(key))agg.set(key,{name,unit,cat,emoji,price:values.effectivePrice,qty:0,total:0,isDeleted:!product,productId:product?product.id:null});
       const rec=agg.get(key);rec.qty+=qty;rec.total+=total;
     }));
@@ -4546,8 +4653,9 @@ function setRegisteredEditorQty(index,value){
   if(quantityText(value)===String(values.quantity))return; // Keep untouched legacy precision.
   const q=parseQuantity(value);
   if(q===null){renderRegisteredOrderEditorItems();return toast(invalidQuantityMessage,true);}
-  Object.assign(it,{quantity:q,qty:q,unitPrice:values.unitPrice,discount:values.discount,
-    effectivePrice:values.effectivePrice,lineTotal:linePiastres(values.effectivePrice,q)/100});
+  unfreezeItemPrice(it);const currentValues=getRegisteredItemCurrentValues(it);
+  Object.assign(it,{quantity:q,qty:q,unitPrice:currentValues.unitPrice,discount:currentValues.discount,
+    effectivePrice:currentValues.effectivePrice,lineTotal:linePiastres(currentValues.effectivePrice,q)/100});
   renderRegisteredOrderEditorItems();
 }
 function removeRegisteredEditorItem(index){if(!registeredOrderEditorState)return;registeredOrderEditorState.items.splice(index,1);renderRegisteredOrderEditorItems();}
@@ -4570,7 +4678,7 @@ function addProductToRegisteredOrder(productId){
   if(qty===null)return toast(invalidQuantityMessage,true);
   const line={productId:p.id,name:p.name,unit:p.unit||'',emoji:p.emoji||'📦',quantity:qty,qty,
     unitPrice:Number(p.price)||0,effectivePrice:price,discount:Number(p.discount)||0,lineTotal:linePiastres(price,qty)/100};
-  if(merge)Object.assign(existing,line);else items.push(line);
+  if(merge){unfreezeItemPrice(existing);Object.assign(existing,line);}else items.push(line);
   renderRegisteredOrderEditorItems();toast('تمت إضافة البند إلى الطلب');
 }
 async function saveRegisteredOrderEditor(){
@@ -4856,7 +4964,9 @@ function addItemToCustomer(customer,product,qty){
   if(existing){
     const next=addQty(existing.qty,qty);
     if(next===null)return false;
-    existing.qty=next;
+    unfreezeItemPrice(existing);existing.qty=next;existing.quantity=next;
+    existing.nameSnapshot=product.name;existing.priceSnapshot=product.price;existing.emojiSnapshot=product.emoji;
+    existing.unitSnapshot=product.unit||'';existing.catSnapshot=product.cat||'';existing.discountSnapshot=product.discount||0;
   }else customer.items.push({productId:product.id,qty,nameSnapshot:product.name,priceSnapshot:product.price,
     emojiSnapshot:product.emoji,unitSnapshot:product.unit||'',catSnapshot:product.cat||'',discountSnapshot:product.discount||0});
   return true;
@@ -4869,12 +4979,12 @@ function editCustomerItemQty(productId){
   if(raw===null)return;
   const qty=parseQuantity(raw);
   if(qty===null)return toast(invalidQuantityMessage,true);
-  item.qty=qty;saveCustomers();renderCustomerSummary();toast('✅ تم تعديل الكمية');
+  unfreezeItemPrice(item);item.qty=qty;item.quantity=qty;saveCustomers();renderCustomerSummary();toast('✅ تم تعديل الكمية');
 }
 function changeCustomerItemQty(productId,delta){
   const c=customers.find(x=>x.id===currentCustomerId),item=c&&c.items.find(i=>String(i.productId)===String(productId));
   if(!item)return;
-  item.qty=stepQty(item.qty,delta);saveCustomers();renderCustomerSummary();
+  unfreezeItemPrice(item);item.qty=stepQty(item.qty,delta);item.quantity=item.qty;saveCustomers();renderCustomerSummary();
 }
 
 function deleteCustomerItem(productId){
@@ -5188,10 +5298,10 @@ function buildResetBackup(snap,backupId){
     counts:snap.counts,
     customers:snap.rows,
     data:{
-      localCustomers:snap.localCustomers,
-      orders:snap.orders,
+      localCustomers:freezeLocalCustomers(snap.localCustomers,undefined,Date.now()),
+      orders:freezeOrdersNode(snap.orders,undefined,Date.now()),
       deposits:snap.deposits,
-      customerPeopleByUid:snap.customerPeopleByUid||{},
+      customerPeopleByUid:freezePeopleByUid(snap.customerPeopleByUid||{},undefined,Date.now()),
       users:snap.users,
       products:products,
       cart:cart,
@@ -5345,16 +5455,14 @@ function archiveItemValues(item){
   const storedUnit=(it.unitPrice!==undefined&&it.unitPrice!==null&&Number.isFinite(Number(it.unitPrice)));
   const storedEffective=(it.effectivePrice!==undefined&&it.effectivePrice!==null&&Number.isFinite(Number(it.effectivePrice)));
   const storedTotal=(it.lineTotal!==undefined&&it.lineTotal!==null&&it.lineTotal!==''&&Number.isFinite(Number(it.lineTotal)));
-  let product=null;
-  if(!storedUnit&&!storedEffective&&!storedTotal)product=getCurrentProductForRegisteredItem(it);
-  const rawPrice=storedUnit?it.unitPrice:(product?product.price:((it.price!==undefined&&it.price!==null)?it.price:it.priceSnapshot));
+  const product=null;
+  const rawPrice=storedUnit?it.unitPrice:((it.price!==undefined&&it.price!==null)?it.price:it.priceSnapshot);
   const unitPrice=resetNumOr0(rawPrice);
-  const rawDiscount=storedUnit?(it.discount!==undefined&&it.discount!==null?it.discount:it.discountSnapshot)
-    :(product?product.discount:(it.discount!==undefined&&it.discount!==null?it.discount:it.discountSnapshot));
+  const rawDiscount=(it.discount!==undefined&&it.discount!==null?it.discount:it.discountSnapshot);
   const discount=resetNumOr0(rawDiscount);
   const effectivePrice=storedEffective?Number(it.effectivePrice):+(unitPrice*(1-discount/100)).toFixed(2);
   const cents=storedTotal?toPiastres(it.lineTotal):linePiastres(effectivePrice,quantity);
-  const hasMoney=storedTotal||storedUnit||storedEffective||!!product
+  const hasMoney=storedTotal||storedUnit||storedEffective
     ||(it.price!==undefined&&it.price!==null)||(it.priceSnapshot!==undefined&&it.priceSnapshot!==null)
     ||(it.unitPrice!==undefined&&it.unitPrice!==null);
   return {product:product,quantity:quantity,unitPrice:unitPrice,discount:discount,effectivePrice:effectivePrice,
@@ -5384,7 +5492,7 @@ function buildResetArchive(snap,archiveId){
     const node=orders[uid]&&typeof orders[uid]==='object'?orders[uid]:{};
     const list=[];
     Object.keys(node).forEach(function(key){
-      const raw=resetArchiveCopy(node[key]);
+      const raw=freezeOrderSnapshot(node[key],undefined,at);
       if(!raw||typeof raw!=='object')return;
       const total=Number(raw.total);
       ordersCount++;
@@ -5399,7 +5507,7 @@ function buildResetArchive(snap,archiveId){
     list.sort(function(a,b){return (Number(b.order.createdAt)||0)-(Number(a.order.createdAt)||0)||String(b.key).localeCompare(String(a.key));});
     const dep=deposits[uid];
     const adminDepAmount=Number(dep&&typeof dep==='object'?dep.amount:dep)||0;
-    const people=normalizeCustomerPeopleList((snap.customerPeopleByUid||{})[uid]);
+    const people=freezePeopleList((snap.customerPeopleByUid||{})[uid],undefined,at);
     const peopleDepAmount=customerPeopleDepositsTotal(people);
     const depAmount=adminDepAmount+peopleDepAmount;
     depositCents+=toPiastres(depAmount);
@@ -5422,18 +5530,7 @@ function buildResetArchive(snap,archiveId){
   (Array.isArray(snap.localCustomers)?snap.localCustomers:[]).forEach(function(c,index){
     const items=Array.isArray(c.items)?c.items:[];
     /* بنثبّت على كل بند القيم اللي كانت بتتحاسب بيها ساعة التصفير، عشان السعر ما يتغيرش بعد كده. */
-    const frozenItems=items.map(function(it){
-      const copy=resetArchiveCopy(it)||{};
-      const values=getCustomerItemCurrentValues(it);
-      const product=values.product;
-      copy.quantity=values.quantity;
-      copy.unitPrice=values.unitPrice;
-      copy.discount=values.discount;
-      copy.effectivePrice=values.effectivePrice;
-      copy.lineTotal=values.lineTotal;
-      if(product){if(!copy.name)copy.name=product.name;if(!copy.unit)copy.unit=product.unit||'';if(!copy.cat)copy.cat=product.cat||'';}
-      return copy;
-    });
+    const frozenItems=items.map(function(it){return freezeItemSnapshot(it,undefined,at);});
     const depAmount=parseFloat(c.deposit)||0;
     if(!items.length&&!depAmount)return;
     itemsCount+=items.length;
@@ -5456,7 +5553,8 @@ function buildResetArchive(snap,archiveId){
   return {
     app:'mystore',
     kind:'reset-archive',
-    version:2,
+    version:3,
+    priceSnapshotAtReset:true,
     archiveId:archiveId,
     backupId:archiveId,
     createdAt:at,
@@ -5479,9 +5577,9 @@ function buildResetArchive(snap,archiveId){
     customers:customers,
     raw:{
       deposits:resetArchiveCopy(deposits)||{},
-      customerPeopleByUid:resetArchiveCopy(snap.customerPeopleByUid||{})||{},
+      customerPeopleByUid:freezePeopleByUid(snap.customerPeopleByUid||{},undefined,at),
       users:resetArchiveCopy(users)||{},
-      localCustomers:resetArchiveCopy(snap.localCustomers)||[]
+      localCustomers:freezeLocalCustomers(snap.localCustomers,undefined,at)
     }
   };
 }
@@ -5918,10 +6016,14 @@ function restoreCleanValue(v){
 function sanitizeRestoreOrder(raw){
   if(!raw||typeof raw!=='object')return null;
   const copy=restoreCleanValue(raw);
-  const items=registeredOrderItems(copy).filter(function(it){return it&&typeof it==='object';});
+  const items=registeredOrderItems(copy).filter(function(it){return it&&typeof it==='object';})
+    .map(function(it){return hasFrozenPrice(it)?freezeItemSnapshot(it,null,it.priceFrozenAt):it;});
   if(!items.length)return null;
   copy.items=items;
   let total=Number(copy.total);
+  if(items.some(function(it){return hasFrozenPrice(it)&&!it.priceSnapshotMissing;})){
+    total=sumPiastres(items,function(it){return toPiastres(archiveItemValues(it).lineTotal);})/100;
+  }
   if(!Number.isFinite(total)){
     total=items.reduce(function(sum,it){
       const lt=Number(it.lineTotal);
@@ -6171,16 +6273,16 @@ function renderCustomerSummary(){
   const t=getCustomerTotals(c,grandSubtotal);
   const netStatus = getNetStatus(t.net);
   const localItemHtml=(item,itemIndex)=>{
-    const product=getCurrentProductForCustomerItem(item);
-    const name=product?product.name:item.nameSnapshot;
-    const price=product?product.price:item.priceSnapshot;
-    const discount=product?(product.discount||0):(item.discountSnapshot||0);
-    const unit=product?(product.unit||''):(item.unitSnapshot||'');
-    const emoji=product?product.emoji:item.emojiSnapshot;
-    const isDeleted=!product;
+    const frozen=hasFrozenPrice(item),product=frozen?null:getCurrentProductForCustomerItem(item);
+    const name=product?product.name:(item.name||item.nameSnapshot);
+    const price=product?product.price:(item.unitPrice??item.priceSnapshot);
+    const discount=product?(product.discount||0):(item.discount??item.discountSnapshot??0);
+    const unit=product?(product.unit||''):(item.unit||item.unitSnapshot||'');
+    const emoji=product?product.emoji:(item.emoji||item.emojiSnapshot);
+    const isDeleted=!product&&!frozen;
     const {effectivePrice:effective,lineTotal}=getCustomerItemCurrentValues(item);
     return `<div class="cust-item" data-matrix-item="n|${c.id}|${esc(String(item.productId??''))}|${c.items.indexOf(item)}">
-      ${adoptedItemEmoji({productId:item.productId,emoji:item.emojiSnapshot||emoji,name,unit,price:effective,cat:(product&&product.cat)||item.catSnapshot||''})}
+      ${adoptedItemEmoji({productId:item.productId,emoji:item.emojiSnapshot||emoji,name,unit,price:effective,cat:(product&&product.cat)||item.category||item.cat||item.catSnapshot||''})}
       <div class="cust-item-info">
         <h4>${esc(name)} ${isDeleted?'<span style="color:#e74c3c;font-size:10px">(محذوف)</span>':''}</h4>
         <p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${discount>0?`<s style="color:#bbb">${numText(price)}</s> `:''}${moneyText(effective)} × ${formatQty(item.qty)} = <strong style="color:#27ae60">${moneyText(lineTotal)}</strong></p>
@@ -6195,7 +6297,7 @@ function renderCustomerSummary(){
       <button class="icon-btn btn-delete" style="width:28px;height:28px" onclick="deleteCustomerItem(${item.productId})">🗑️</button>
     </div>`;
   };
-  const itemsHtml=groupItemsByCategory(c.items,item=>{const product=getCurrentProductForCustomerItem(item);return (product&&product.cat)||item.catSnapshot||'';}).map(g=>categoryHeadingHtml(g.cat)+g.items.map(localItemHtml).join('')).join('');
+  const itemsHtml=groupItemsByCategory(c.items,item=>{const product=hasFrozenPrice(item)?null:getCurrentProductForCustomerItem(item);return (product&&product.cat)||item.category||item.cat||item.catSnapshot||'';}).map(g=>categoryHeadingHtml(g.cat)+g.items.map(localItemHtml).join('')).join('');
   document.getElementById('customerSummaryContent').innerHTML=`
     <div class="summary-card">
       <h3>👤 ${esc(c.name)}</h3>
@@ -6319,7 +6421,7 @@ function mutateRegisteredItem(uid,orderKey,itemIndex,mutator,successMessage){
   return registeredItemWriteChain;
 }
 function setRegisteredItemQuantity(items,itemIndex,qty){
-  const it=items[itemIndex],values=getRegisteredItemCurrentValues(it);
+  const it=items[itemIndex];unfreezeItemPrice(it);const values=getRegisteredItemCurrentValues(it);
   Object.assign(it,{quantity:qty,qty,unitPrice:values.unitPrice,discount:values.discount,
     effectivePrice:values.effectivePrice,lineTotal:linePiastres(values.effectivePrice,qty)/100});
 }
@@ -6438,11 +6540,7 @@ function exportCustomerPDF(){
 }
 
 function archiveStatementCategory(item){
-  const saved=String((item&&(item.cat||item.catSnapshot))||'').trim();
-  if(saved)return saved;
-  const id=item&&item.productId;
-  const product=id!==undefined&&id!==null?products.find(function(p){return String(p.id)===String(id);}):null;
-  return (product&&product.cat)||'';
+  return String((item&&(item.category||item.cat||item.catSnapshot))||'').trim();
 }
 function archiveCustomerStatementEntries(customer){
   const entries=[];
@@ -6463,16 +6561,15 @@ function archiveCustomerStatementEntries(customer){
 function archiveStatementLine(entry){
   const item=(entry&&entry.item)||{};
   const values=archiveItemValues(item);
-  const product=values.product;
   return {
-    name:String(item.name||(product&&product.name)||item.nameSnapshot||'بند غير معروف'),
-    unit:String(item.unit||(product&&product.unit)||item.unitSnapshot||''),
+    name:String(item.name||item.nameSnapshot||'بند غير معروف'),
+    unit:String(item.unit||item.unitSnapshot||''),
     quantity:values.quantity,
     unitPrice:values.unitPrice,
     discount:values.discount,
     effectivePrice:values.effectivePrice,
     lineTotal:values.lineTotal,
-    cat:archiveStatementCategory(item)||(product&&product.cat)||'',
+    cat:archiveStatementCategory(item),
     orderId:String((entry&&entry.orderId)||'')
   };
 }
@@ -6862,7 +6959,7 @@ function computeCustomerPeople(){
   const confirmed=cpConfirmedByName();
   const rows=customerPeople.slice().sort((a,b)=>a.name.localeCompare(b.name,'ar')).map(person=>{
     let prepCents=0,prepQty=0;
-    (person.items||[]).forEach(i=>{const p=products.find(x=>String(x.id)===String(i.productId));prepCents+=linePiastres(p?effPrice(p):0,i.qty);prepQty+=Number(i.qty)||0;});
+    (person.items||[]).forEach(i=>{const v=getPeopleItemValues(i);prepCents+=v.lineCents;prepQty+=v.quantity;});
     const conf=confirmed[person.name]||{cents:0,qty:0,count:0,lines:[]};
     const subCents=prepCents+conf.cents;
     return {person,prepCents,confCents:conf.cents,confLines:conf.lines,subCents,itemsCount:(person.items||[]).length+conf.count,totalQty:prepQty+conf.qty,depositCents:toPiastres(person.deposit||0),deliveryCents:0,totalCents:subCents,netCents:subCents-toPiastres(person.deposit||0)};
@@ -6908,10 +7005,10 @@ function openCustomerPerson(id){
   renderCustomerPersonPage();showPage('customerPersonPage');loadCustomerPeopleData();
 }
 function cpPreparedLineHtml(person,item){
-  const p=products.find(x=>String(x.id)===String(item.productId));
-  const name=p?p.name:'بند محذوف',unit=p?(p.unit||''):'',emoji=p?(p.emoji||'📦'):'📦';
-  const effective=p?effPrice(p):0,lineTotal=linePiastres(effective,item.qty)/100;
-  return `<div class="cust-item">${orderEmoji(item.productId,emoji,true)}<div class="cust-item-info"><h4>${esc(name)}${p?'':' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>'}</h4><p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${moneyText(effective)} × ${formatQty(item.qty)} = <strong style="color:#27ae60">${moneyText(lineTotal)}</strong></p></div><div class="cust-qty-controls"><button onclick="changeCustomerPersonItemQty('${esc(String(item.productId))}',-1)" title="تقليل">−</button><span onclick="editCustomerPersonItemQty('${esc(String(item.productId))}')" style="cursor:pointer;border-bottom:1px dotted #999;min-width:30px;display:inline-block;text-align:center;font-weight:bold;color:#333" title="اضغط لتعديل الكمية المباشر">${formatQty(item.qty)}</span><button onclick="changeCustomerPersonItemQty('${esc(String(item.productId))}',1)" title="زيادة">+</button></div><button class="icon-btn btn-delete" style="width:28px;height:28px" onclick="deleteCustomerPersonItem('${esc(String(item.productId))}')">🗑️</button></div>`;
+  const values=getPeopleItemValues(item),p=values.product;
+  const name=p?p.name:(item.name||item.nameSnapshot||'بند محذوف'),unit=p?(p.unit||''):(item.unit||item.unitSnapshot||''),emoji=p?(p.emoji||'📦'):(item.emoji||item.emojiSnapshot||'📦');
+  const effective=values.effectivePrice,lineTotal=values.lineTotal;
+  return `<div class="cust-item">${orderEmoji(item.productId,emoji,true)}<div class="cust-item-info"><h4>${esc(name)}${p||hasFrozenPrice(item)?'':' <span style="color:#e74c3c;font-size:10px">(محذوف)</span>'}</h4><p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${moneyText(effective)} × ${formatQty(item.qty)} = <strong style="color:#27ae60">${moneyText(lineTotal)}</strong></p></div><div class="cust-qty-controls"><button onclick="changeCustomerPersonItemQty('${esc(String(item.productId))}',-1)" title="تقليل">−</button><span onclick="editCustomerPersonItemQty('${esc(String(item.productId))}')" style="cursor:pointer;border-bottom:1px dotted #999;min-width:30px;display:inline-block;text-align:center;font-weight:bold;color:#333" title="اضغط لتعديل الكمية المباشر">${formatQty(item.qty)}</span><button onclick="changeCustomerPersonItemQty('${esc(String(item.productId))}',1)" title="زيادة">+</button></div><button class="icon-btn btn-delete" style="width:28px;height:28px" onclick="deleteCustomerPersonItem('${esc(String(item.productId))}')">🗑️</button></div>`;
 }
 function cpConfirmedLineHtml(line){
   const v=line.values,it=line.item,product=v.product,unit=(product&&product.unit)||it.unit||'';
@@ -6924,7 +7021,7 @@ function renderCustomerPersonPage(){
   if(!row)return;
   const person=row.person,ns=getNetStatus(row.netCents/100);
   document.getElementById('customerPersonTitle').textContent=person.name;
-  const preparedHtml=groupItemsByCategory(person.items||[],i=>{const p=products.find(x=>String(x.id)===String(i.productId));return (p&&p.cat)||'';}).map(g=>categoryHeadingHtml(g.cat)+g.items.map(i=>cpPreparedLineHtml(person,i)).join('')).join('');
+  const preparedHtml=groupItemsByCategory(person.items||[],i=>{const v=getPeopleItemValues(i);return (v.product&&v.product.cat)||i.category||i.cat||i.catSnapshot||'';}).map(g=>categoryHeadingHtml(g.cat)+g.items.map(i=>cpPreparedLineHtml(person,i)).join('')).join('');
   const confirmedHtml=groupItemsByCategory(row.confLines,l=>{const p=l.values.product;return (p&&p.cat)||l.item.category||l.item.cat||'';}).map(g=>categoryHeadingHtml(g.cat)+g.items.map(cpConfirmedLineHtml).join('')).join('');
   const itemsHtml=preparedHtml+confirmedHtml;
   host.innerHTML=`
@@ -7035,7 +7132,7 @@ function renderCustomerPeopleAggregated(){
     const rec=agg.get(key);rec.qty+=qty;rec.total+=cents;
   };
   data.rows.forEach(r=>{
-    (r.person.items||[]).forEach(i=>{const p=products.find(x=>String(x.id)===String(i.productId));addRec(p?'p_'+p.id:'d_'+i.productId,p?p.name:'بند محذوف',p?(p.unit||''):'',p?(p.cat||''):'',p?(p.emoji||'📦'):'📦',Number(i.qty)||0,linePiastres(p?effPrice(p):0,i.qty),i.productId,!p,p?effPrice(p):0);});
+    (r.person.items||[]).forEach(i=>{const v=getPeopleItemValues(i),p=v.product;addRec((p?'p_'+p.id:'d_'+i.productId)+'_'+toPiastres(v.effectivePrice),p?p.name:(i.name||i.nameSnapshot||'بند محذوف'),p?(p.unit||''):(i.unit||i.unitSnapshot||''),p?(p.cat||''):(i.category||i.cat||i.catSnapshot||''),p?(p.emoji||'📦'):(i.emoji||i.emojiSnapshot||'📦'),v.quantity,v.lineCents,i.productId,!p&&!hasFrozenPrice(i),v.effectivePrice);});
     r.confLines.forEach(l=>{const v=l.values,p=v.product;addRec(p?'p_'+p.id:'r_'+l.item.name+'_'+(l.item.unit||''),(p&&p.name)||l.item.name||'بند',(p&&p.unit)||l.item.unit||'',(p&&p.cat)||l.item.category||l.item.cat||'',(p&&p.emoji)||l.item.emoji||'📦',v.quantity,v.lineCents,l.item.productId,!p,v.effectivePrice);});
   });
   if(!agg.size){host.innerHTML='<p style="text-align:center;color:#999;padding:30px">لا توجد بنود في حسابات الأشخاص</p>';return;}
@@ -7088,7 +7185,7 @@ function addCustomerPersonItem(){
   if(!p)return toast('اختر بنداً صحيحاً',true);
   if(qty===null)return toast(invalidQuantityMessage,true);
   const line=(person.items||[]).find(i=>String(i.productId)===String(p.id));
-  if(line){const next=addQty(line.qty,qty);if(next===null)return toast(invalidQuantityMessage,true);line.qty=next;}
+  if(line){const next=addQty(line.qty,qty);if(next===null)return toast(invalidQuantityMessage,true);unfreezeItemPrice(line);line.qty=next;line.quantity=next;}
   else person.items.push({productId:p.id,qty});
   person.updatedAt=Date.now();saveCustomerPeople();closeAddProductToCustomerPerson();renderCustomerPeopleViews();
   toast('✅ تمت إضافة '+p.name+' إلى حساب '+person.name);
@@ -7096,14 +7193,14 @@ function addCustomerPersonItem(){
 function changeCustomerPersonItemQty(productId,delta){
   const person=cpFindPerson(currentCustomerPersonId);if(!person)return;
   const line=(person.items||[]).find(i=>String(i.productId)===String(productId));if(!line)return;
-  line.qty=stepQty(line.qty,delta);person.updatedAt=Date.now();saveCustomerPeople();renderCustomerPeopleViews();
+  unfreezeItemPrice(line);line.qty=stepQty(line.qty,delta);line.quantity=line.qty;person.updatedAt=Date.now();saveCustomerPeople();renderCustomerPeopleViews();
 }
 function editCustomerPersonItemQty(productId){
   const person=cpFindPerson(currentCustomerPersonId);if(!person)return;
   const line=(person.items||[]).find(i=>String(i.productId)===String(productId));if(!line)return;
   const value=prompt('أدخل الكمية',formatQty(line.qty));if(value===null)return;
   const qty=parseQuantity(value);if(qty===null)return toast(invalidQuantityMessage,true);
-  line.qty=qty;person.updatedAt=Date.now();saveCustomerPeople();renderCustomerPeopleViews();
+  unfreezeItemPrice(line);line.qty=qty;line.quantity=qty;person.updatedAt=Date.now();saveCustomerPeople();renderCustomerPeopleViews();
 }
 function deleteCustomerPersonItem(productId){
   const person=cpFindPerson(currentCustomerPersonId);if(!person)return;
@@ -7195,7 +7292,7 @@ function exportCustomerPersonPDF(){
   if(!row)return toast('لم يتم اختيار شخص',true);
   const person=row.person;
   const lines=[];
-  (person.items||[]).forEach(i=>{const p=products.find(x=>String(x.id)===String(i.productId));lines.push({name:p?p.name:'بند محذوف',unit:p?(p.unit||''):'',quantity:i.qty,price:p?Number(p.price)||0:0,discount:p?Number(p.discount)||0:0,effective:p?effPrice(p):0,lineTotal:linePiastres(p?effPrice(p):0,i.qty)/100,cat:p?(p.cat||''):'',orderId:''});});
+  (person.items||[]).forEach(i=>{const v=getPeopleItemValues(i),p=v.product;lines.push({name:p?p.name:(i.name||i.nameSnapshot||'بند محذوف'),unit:p?(p.unit||''):(i.unit||i.unitSnapshot||''),quantity:v.quantity,price:v.unitPrice,discount:v.discount,effective:v.effectivePrice,lineTotal:v.lineTotal,cat:p?(p.cat||''):(i.category||i.cat||i.catSnapshot||''),orderId:''});});
   row.confLines.forEach(l=>{const v=l.values,p=v.product;lines.push({name:(p&&p.name)||l.item.name||'بند',unit:(p&&p.unit)||l.item.unit||'',quantity:v.quantity,price:v.unitPrice,discount:v.discount,effective:v.effectivePrice,lineTotal:v.lineTotal,cat:(p&&p.cat)||l.item.category||l.item.cat||'',orderId:l.order.orderId||''});});
   const html=buildCustomerStatementHtml({
     name:person.name,
@@ -7365,20 +7462,16 @@ function renderPreviousOrderDetail(key){
   /* نفس قالب ملخص حساب العميل عند المدير (renderRegisteredCustomerSummary):
      تجميع البنود حسب التصنيف بعناوين، ونفس شكل البند، لكن بالأرقام المحفوظة وقت تقديم الطلب. */
   const previousLineHtml=it=>{
-    const product=(typeof products!=='undefined'&&Array.isArray(products))?products.find(function(x){return String(x.id)===String(it.productId);}):null;
     const rawQty=it.quantity??it.qty;
-    const unitPrice=it.effectivePrice??it.unitPrice??it.price;
-    const unit=it.unit||(product&&product.unit)||'';
+    const unitPrice=it.effectivePrice??it.unitPrice??it.price??it.priceSnapshot;
+    const unit=it.unit||it.unitSnapshot||'';
     const priceText=savedOrderNumber(unitPrice)?moneyText(Number(unitPrice)):'غير متاح';
     const qtyText=savedOrderNumber(rawQty)?formatQty(rawQty):'غير متاح';
     const personName=String(it.personName||'').trim();
-    return `<div class="cust-item">${orderEmoji(it.productId,it.emoji||(product&&product.emoji),true)}<div class="cust-item-info"><h4>${esc(it.name||(product&&product.name)||'بند غير معروف')}</h4><p>${personName?`<span style="background:#e3f2fd;color:#1565c0;padding:1px 6px;border-radius:10px;font-size:10px">${esc(personName)}</span> `:''}${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${priceText} × ${qtyText} = <strong style="color:#27ae60">${savedOrderMoney(it.lineTotal)}</strong></p></div><div class="cust-qty-controls"><span>${qtyText}</span></div></div>`;
+    return `<div class="cust-item">${orderEmoji(it.productId,it.emoji||it.emojiSnapshot,true)}<div class="cust-item-info"><h4>${esc(it.name||it.nameSnapshot||'بند غير معروف')}</h4><p>${personName?`<span style="background:#e3f2fd;color:#1565c0;padding:1px 6px;border-radius:10px;font-size:10px">${esc(personName)}</span> `:''}${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${priceText} × ${qtyText} = <strong style="color:#27ae60">${savedOrderMoney(it.lineTotal)}</strong></p></div><div class="cust-qty-controls"><span>${qtyText}</span></div></div>`;
   };
   const lines=groupItemsByCategory(registeredOrderItems(order).filter(it=>it&&typeof it==='object'),it=>{
-    const saved=String(it.category||it.cat||it.catSnapshot||'').trim();
-    if(saved)return saved;
-    const product=(typeof products!=='undefined'&&Array.isArray(products))?products.find(function(x){return String(x.id)===String(it.productId);}):null;
-    return (product&&product.cat)||'';
+    return String(it.category||it.cat||it.catSnapshot||'').trim();
   }).map(g=>categoryHeadingHtml(g.cat)+g.items.map(previousLineHtml).join('')).join('');
   const paid=order.paymentStatus==='paid'?'مدفوع':order.paymentStatus==='unpaid'?'غير مدفوع':'';
   const summary=order.accountSummaryAtReset&&typeof order.accountSummaryAtReset==='object'?order.accountSummaryAtReset:null;
@@ -7677,11 +7770,13 @@ function selectedArchiveData(cache,backupParsed){
   const doc=(cache&&cache.doc)||{};
   const data=backupParsed&&backupParsed.data&&typeof backupParsed.data==='object'?backupParsed.data:null;
   if(data){
+    const at=Number(doc.createdAt)||Date.now();
+    const backupCatalog=Array.isArray(data.products)?data.products:null;
     return {
-      orders:resetArchiveCopy(data.orders)||{},
+      orders:freezeOrdersNode(data.orders||{},backupCatalog,at),
       deposits:resetArchiveCopy(data.deposits)||{},
-      localCustomers:resetArchiveCopy(data.localCustomers)||[],
-      customerPeopleByUid:resetArchiveCopy(data.customerPeopleByUid)||{},
+      localCustomers:freezeLocalCustomers(data.localCustomers||[],backupCatalog,at),
+      customerPeopleByUid:freezePeopleByUid(data.customerPeopleByUid||{},backupCatalog,at),
       users:resetArchiveCopy(data.users)||{},
       delivery:(data.delivery!==undefined&&data.delivery!==null)?normalizeDeliveryAmount(data.delivery):resetNumOr0(doc.delivery)
     };
@@ -7691,17 +7786,26 @@ function selectedArchiveData(cache,backupParsed){
     if(!c||c.kind!=='registered'||!c.uid)return;
     const uid=String(c.uid);orders[uid]={};
     (Array.isArray(c.orders)?c.orders:[]).forEach(function(entry){
-      if(entry&&entry.key&&entry.order)orders[uid][entry.key]=resetArchiveCopy(entry.order);
+      if(entry&&entry.key&&entry.order)orders[uid][entry.key]=freezeOrderSnapshot(entry.order,null,Number(doc.createdAt)||Date.now());
     });
     if(!Object.keys(orders[uid]).length)delete orders[uid];
     deposits[uid]={amount:resetNumOr0(c.adminDepositAmount!==undefined?c.adminDepositAmount:c.depositAmount)};
-    if(Array.isArray(c.people)&&c.people.length)peopleByUid[uid]=resetArchiveCopy(c.people);
+    if(Array.isArray(c.people)&&c.people.length)peopleByUid[uid]=freezePeopleList(c.people,null,Number(doc.createdAt)||Date.now());
+  });
+  const frozenLocalByIndex={};
+  (Array.isArray(doc.customers)?doc.customers:[]).forEach(function(c){
+    if(c&&c.kind==='local'&&Number.isFinite(Number(c.index)))frozenLocalByIndex[Number(c.index)]=c.items||[];
+  });
+  const rawLocal=Array.isArray(doc.raw&&doc.raw.localCustomers)?doc.raw.localCustomers:[];
+  const localCustomers=freezeLocalCustomers(rawLocal,null,Number(doc.createdAt)||Date.now()).map(function(c,index){
+    if(frozenLocalByIndex[index])c.items=freezeLocalCustomers([{items:frozenLocalByIndex[index]}],null,Number(doc.createdAt)||Date.now())[0].items;
+    return c;
   });
   return {
     orders:orders,
     deposits:Object.keys(deposits).length?deposits:(resetArchiveCopy(doc.raw&&doc.raw.deposits)||{}),
-    localCustomers:resetArchiveCopy(doc.raw&&doc.raw.localCustomers)||[],
-    customerPeopleByUid:Object.keys(peopleByUid).length?peopleByUid:(resetArchiveCopy(doc.raw&&doc.raw.customerPeopleByUid)||{}),
+    localCustomers:localCustomers,
+    customerPeopleByUid:Object.keys(peopleByUid).length?peopleByUid:freezePeopleByUid(doc.raw&&doc.raw.customerPeopleByUid||{},null,Number(doc.createdAt)||Date.now()),
     users:resetArchiveCopy(doc.raw&&doc.raw.users)||{},
     delivery:resetNumOr0(doc.delivery)
   };
@@ -8058,16 +8162,13 @@ function renderResetArchiveDetail(cache){
     /* نفس قالب إدارة العملاء: كارت لكل طلب، بنود بأعمدة الفئة، والكمية على الشمال */
     const archiveLineHtml=function(it){
       const values=archiveItemValues(it);
-      const name=(values.product&&values.product.name)||it.name||it.nameSnapshot||'بند';
-      const unit=(values.product&&values.product.unit)||it.unit||it.unitSnapshot||'';
+      const name=it.name||it.nameSnapshot||'بند';
+      const unit=it.unit||it.unitSnapshot||'';
       const priceText=values.hasMoney?moneyText(values.unitPrice):'غير متاح';
       const totalText=values.hasMoney?moneyText(values.lineTotal)+' '+CURRENCY:'غير متاح';
       return `<div class="cust-item">${orderEmoji(it.productId,it.emojiSnapshot||it.emoji,true)}<div class="cust-item-info"><h4>${esc(name)}</h4><p>${unit?`<span style="background:#f3e5f5;color:#8e44ad;padding:1px 6px;border-radius:10px;font-size:10px">${esc(unit)}</span> `:''}${priceText} × ${formatQty(values.quantity)} = <strong style="color:#27ae60">${totalText}</strong></p></div><div class="cust-qty-controls"><span>${formatQty(values.quantity)}</span></div></div>`;
     };
-    const archiveCatOf=function(it){
-      const v=archiveItemValues(it);
-      return (v.product&&v.product.cat)||it.category||it.cat||it.catSnapshot||'';
-    };
+    const archiveCatOf=function(it){return it.category||it.cat||it.catSnapshot||'';};
     const orderBlocks=orders.map(function(entry){
       const order=(entry&&entry.order)||{};
       const orderItems=(Array.isArray(order.items)?order.items:Object.values(order.items||{})).filter(function(it){return it&&typeof it==='object';});
