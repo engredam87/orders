@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- app-version:2027-01-02-item-emoji-adopted-47 -->
+<!-- app-version:2027-01-02-restore-previous-order-48 -->
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
@@ -254,6 +254,24 @@ body.dark-mode .archive-del-btn{background:#3a2020;border-color:#7a3a33;color:#f
 #previousOrderDetailContent .previous-order-unit-price{display:block;font-size:11px;opacity:.8;margin-top:4px}
 body.dark-mode .previous-order-row{background:#1b2230;border-color:#43506b;color:#ecf1ff}
 body.dark-mode .previous-order-row.recent-order{border-color:#ffb64b}
+.previous-archive-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;margin:0 0 12px}
+.previous-archive-search{width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid #dce3f0;border-radius:12px;background:#fff;color:#263864;font:inherit}
+.previous-archive-sort{padding:11px 14px;border:1px solid #dce3f0;border-radius:12px;background:#f7f8fc;color:#263864;font-weight:700;white-space:nowrap}
+.previous-archive-card{border:1px solid #dce3f0;border-radius:16px;background:#fff;color:#263864;padding:14px;box-shadow:0 2px 8px rgba(38,56,100,.06)}
+.previous-archive-main{display:block;width:100%;padding:0;border:0;background:transparent;color:inherit;text-align:start;font:inherit;cursor:pointer}
+.previous-archive-date{font-weight:800;font-size:16px;line-height:1.6}
+.previous-archive-meta{margin-top:2px;font-size:12px;opacity:.78}
+.previous-archive-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin:12px 0;font-size:13px}
+.previous-archive-stat{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.previous-archive-stat span{opacity:.78}.previous-archive-stat strong{white-space:nowrap}
+.previous-archive-net{color:#16845d}.previous-archive-net.negative{color:#c0392b}
+.previous-archive-actions{display:flex;gap:8px;align-items:stretch}
+.archive-restore-btn{flex:1;border:0;border-radius:11px;background:#6c5ce7;color:#fff;font:inherit;font-weight:800;padding:11px 14px;cursor:pointer}
+.archive-restore-btn:disabled{opacity:.55;cursor:wait}
+.previous-archive-actions .archive-del-btn{width:46px}
+body.dark-mode .previous-archive-search,body.dark-mode .previous-archive-sort,body.dark-mode .previous-archive-card{background:#1b2230;border-color:#43506b;color:#ecf1ff}
+body.dark-mode .previous-archive-sort{background:#232b3a}
+@media(max-width:520px){.previous-archive-tools{grid-template-columns:1fr}.previous-archive-sort{text-align:center}.previous-archive-stats{grid-template-columns:1fr 1fr}}
 
 .cust-item-info h4{font-size:13px;margin-bottom:2px}
 .cust-item-info p{font-size:11px;color:#777}
@@ -1283,6 +1301,10 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="header-actions"><button type="button" class="header-btn" onclick="backFromPreviousOrders()" aria-label="رجوع">←</button></div>
   </header>
   <main class="container previous-orders-container">
+    <div id="previousArchiveTools" class="previous-archive-tools" style="display:none">
+      <input id="previousArchiveSearch" class="previous-archive-search" type="search" placeholder="ابحث بتاريخ الطلب" aria-label="ابحث بتاريخ الطلب" oninput="renderResetArchivesList(this.value)">
+      <span class="previous-archive-sort">الأحدث أولًا</span>
+    </div>
     <div id="previousOrdersList" class="previous-order-list" aria-live="polite"></div>
   </main>
 </div>
@@ -1463,6 +1485,19 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
     <div class="modal-btns">
       <button type="button" class="cancel-btn" onclick="closeArchiveDelete()">إلغاء</button>
       <button type="button" class="save-btn archive-delete-ok" id="archiveDeleteOk" onclick="confirmDeleteResetArchive()">حذف الأرشيف</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="archiveRestoreModal">
+  <div class="modal" style="max-width:520px;width:96%;max-height:90vh;overflow:auto">
+    <h2>♻️ تأكيد الاسترداد</h2>
+    <div class="rc-summary" id="archiveRestoreSummary"></div>
+    <div class="rc-danger-box" id="archiveRestoreWarning"></div>
+    <div id="archiveRestoreMessage" style="font-size:13px;margin:8px 0;min-height:18px;line-height:1.9"></div>
+    <div class="modal-btns">
+      <button type="button" class="cancel-btn" id="archiveRestoreCancelBtn" onclick="closeArchiveRestore()">إلغاء</button>
+      <button type="button" class="btn-primary" id="archiveRestoreRunBtn" onclick="runArchiveRestore()">تأكيد الاسترداد</button>
     </div>
   </div>
 </div>
@@ -1661,7 +1696,7 @@ const authStartupTimer=setTimeout(showAuthStartupRecovery,8000);
 <div class="toast" id="toast"></div>
 
 <script>
-const APP_VERSION='2027-01-02-item-emoji-adopted-47';
+const APP_VERSION='2027-01-02-restore-previous-order-48';
 const LS_PRODUCTS='mystore_products';
 const LS_CART='mystore_cart';
 const LS_CUSTOMERS='mystore_customers';
@@ -1716,6 +1751,25 @@ let registeredDeposits={};
 let registeredPeopleDeposits={},registeredPeopleByUid={};
 function normalizeCustomerPeopleList(value){const list=Array.isArray(value)?value:(value&&typeof value==='object'?Object.keys(value).sort((a,b)=>{const na=Number(a),nb=Number(b);return Number.isFinite(na)&&Number.isFinite(nb)?na-nb:a.localeCompare(b,'en');}).map(k=>value[k]):[]);return list.filter(x=>x&&x.name).map(x=>({id:String(x.id||x.name),name:String(x.name),phone:String(x.phone||''),deposit:Math.max(0,Number(x.deposit)||0),updatedAt:Number(x.updatedAt)||0,items:(Array.isArray(x.items)?x.items:Object.values(x.items||{})).filter(i=>i&&i.productId!==undefined&&(Number(i.qty)||0)>0).map(i=>({productId:i.productId,qty:Number(i.qty)}))}));}
 function customerPeopleDepositsTotal(list){return normalizeCustomerPeopleList(list).reduce((sum,x)=>sum+(Number(x.deposit)||0),0);}
+/* استرداد طلب سابق بيكتب أشخاص العميل في deposits/{uid}/customerPeopleRestore
+   لأن المدير ما يقدرش يكتب في mystore/{uid} لعميل تاني. العلامة دي هي
+   الأحدث لحد ما العميل يطبقها ويزامن سجله، وتصفير أحدث منها يصفّرها. */
+function effectiveCustomerPeople(storeNode,depositNode){
+  const store=storeNode&&typeof storeNode==='object'?storeNode:{};
+  const dep=depositNode&&typeof depositNode==='object'?depositNode:{};
+  const marker=dep.customerPeopleRestore&&typeof dep.customerPeopleRestore==='object'?dep.customerPeopleRestore:null;
+  const markerAt=Number(marker&&marker.updatedAt)||0;
+  const storeAt=Number(store.customerPeopleUpdatedAt)||0;
+  let people=normalizeCustomerPeopleList(store.customerPeople);
+  let updatedAt=storeAt;
+  if(marker&&markerAt>=storeAt){people=normalizeCustomerPeopleList(marker.people);updatedAt=markerAt;}
+  const resetAt=Number(dep.peopleResetAt)||0;
+  if(resetAt&&resetAt>=updatedAt){
+    people=people.map(x=>((Number(x.updatedAt)||0)<=resetAt)?{...x,deposit:0,items:[],updatedAt:resetAt}:x);
+    updatedAt=Math.max(updatedAt,resetAt);
+  }
+  return {people:people,updatedAt:updatedAt,markerAt:markerAt};
+}
 /* الطلبات السابقة عند العميل = الطلبات اللي الإدارة صفّرتها بس.
    الطلبات الحالية بتفضل في orders/{uid} وبتظهر في «طلبات الأشخاص»،
    ولما الإدارة تصفّر بتتنقل نسختها لـ mystore/{uid}/previousOrders
@@ -4160,9 +4214,9 @@ async function loadRegisteredCustomersInManage(){
     const profiles=profilesSnap.val()||{},stores=storesSnap.val()||{},allOrders=ordersSnap.val()||{},allDeposits=depositsSnap.val()||{};
     const overrides=(stores[user.uid]&&stores[user.uid].customerProfiles)||{};
     lastResetInfo=(stores[user.uid]&&stores[user.uid].lastReset)||null;
-    const clearedUids=(lastResetInfo&&lastResetInfo.clearedUids)||{};
+    const clearedUids={...((lastResetInfo&&lastResetInfo.clearedUids)||{}),...(((stores[user.uid]&&stores[user.uid].lastRestore&&stores[user.uid].lastRestore.clearedUids)||{}))};
     const removedUids=(stores[user.uid]&&stores[user.uid].removedRegisteredUids)||{};
-    registeredDeposits={};registeredPeopleDeposits={};registeredPeopleByUid={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;if(v&&typeof v==='object'&&v.deliveryShareInfo&&typeof v.deliveryShareInfo==='object')lastPublishedDeliveryShares[uid]=JSON.stringify({...v.deliveryShareInfo,updatedAt:0});});Object.keys(stores).forEach(uid=>{let people=normalizeCustomerPeopleList(stores[uid]&&stores[uid].customerPeople);const depNode=allDeposits[uid];const peopleResetAt=Number(depNode&&typeof depNode==='object'?depNode.peopleResetAt:0)||0;if(peopleResetAt)people=people.map(x=>((Number(stores[uid]&&stores[uid].customerPeopleUpdatedAt)||0)<=peopleResetAt||(Number(x.updatedAt)||0)<=peopleResetAt)?{...x,deposit:0,items:[],updatedAt:peopleResetAt}:x);if(people.length){registeredPeopleByUid[uid]=people;registeredPeopleDeposits[uid]=customerPeopleDepositsTotal(people);}});if(catalogDeliveryInfo)lastCatalogDeliverySig=JSON.stringify({delivery:catalogDeliveryInfo.delivery,grandSubtotal:catalogDeliveryInfo.grandSubtotal,updatedAt:0});
+    registeredDeposits={};registeredPeopleDeposits={};registeredPeopleByUid={};Object.keys(allDeposits).forEach(uid=>{const v=allDeposits[uid];registeredDeposits[uid]=Number(v&&typeof v==='object'?v.amount:v)||0;if(v&&typeof v==='object'&&v.deliveryShareInfo&&typeof v.deliveryShareInfo==='object')lastPublishedDeliveryShares[uid]=JSON.stringify({...v.deliveryShareInfo,updatedAt:0});});Object.keys(stores).concat(Object.keys(allDeposits)).filter((uid,i,a)=>a.indexOf(uid)===i).forEach(uid=>{const people=effectiveCustomerPeople(stores[uid],allDeposits[uid]).people;if(people.length){registeredPeopleByUid[uid]=people;registeredPeopleDeposits[uid]=customerPeopleDepositsTotal(people);}});if(catalogDeliveryInfo)lastCatalogDeliverySig=JSON.stringify({delivery:catalogDeliveryInfo.delivery,grandSubtotal:catalogDeliveryInfo.grandSubtotal,updatedAt:0});
     const ids=Array.from(new Set([...Object.keys(profiles),...Object.keys(stores),...Object.keys(allOrders),...Object.keys(clearedUids)])).filter(uid=>uid&&uid!==user.uid);
     registeredCustomers=ids.map(uid=>{const profile=profiles[uid]||{},store=stores[uid]||{},raw=allOrders[uid]||{};
       const orders=Object.keys(raw).map(key=>{const value=raw[key];return value&&typeof value==='object'?{...value,orderId:value.orderId||key,_firebaseKey:key}:null;}).filter(Boolean).sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
@@ -5072,7 +5126,7 @@ async function collectResetSnapshot(){
   });
   Object.keys(allStores).forEach(function(uid){
     if(uid===cloudUid)return;
-    const people=normalizeCustomerPeopleList(allStores[uid]&&allStores[uid].customerPeople);
+    const people=effectiveCustomerPeople(allStores[uid],deposits[uid]).people;
     if(!people.length)return;
     customerPeopleByUid[uid]=people;
     const peopleDeposit=customerPeopleDepositsTotal(people);
@@ -5118,7 +5172,7 @@ async function collectResetSnapshot(){
     store:store,
     counts:counts,
     rows:rows,
-    fingerprint:resetSha256(resetCanon({orders:orders,deposits:deposits,localCustomers:localCustomers,customerPeopleByUid:customerPeopleByUid})),
+    fingerprint:resetSha256(resetCanon({orders:orders,deposits:deposits,localCustomers:localCustomers,customerPeopleByUid:customerPeopleByUid,delivery:getDeliveryAmount(),users:users,removedRegisteredUids:(store&&store.removedRegisteredUids)||{}})),
     collectedAt:Date.now()
   };
 }
@@ -6769,6 +6823,18 @@ async function loadCustomerPeopleData(){
       if(ownDeliveryShareInfo&&(Number(ownDeliveryShareInfo.updatedAt)||0)<=peopleResetAt)ownDeliveryShareInfo=null;
       if(zeroed)saveCustomerPeopleLocal();
     }
+    const peopleRestore=depNode.customerPeopleRestore&&typeof depNode.customerPeopleRestore==='object'?depNode.customerPeopleRestore:null;
+    const peopleRestoreAt=Number(peopleRestore&&peopleRestore.updatedAt)||0;
+    if(peopleRestore&&peopleRestoreAt){
+      const appliedKey='mystore_people_restore_applied_'+u.uid;
+      let appliedAt=0;try{appliedAt=Number(localStorage.getItem(appliedKey))||0;}catch(e){}
+      if(peopleRestoreAt>appliedAt&&peopleRestoreAt>=(Number(depNode.peopleResetAt)||0)){
+        customerPeople=normalizeCustomerPeopleList(peopleRestore.people).map(x=>({...x,updatedAt:Math.max(Number(x.updatedAt)||0,peopleRestoreAt)}));
+        customerPeople.forEach(x=>{if(customerPeopleDeleted){delete customerPeopleDeleted[x.id];delete customerPeopleDeleted[x.name];}});
+        try{localStorage.setItem(appliedKey,String(peopleRestoreAt));}catch(e){}
+        saveCustomerPeople();
+      }
+    }
     const raw=snap.val()||{};
     customerPeopleOrders=Object.keys(raw).map(id=>({...raw[id],orderId:raw[id]?.orderId||id})).filter(o=>o&&typeof o==='object').sort((a,b)=>(Number(b.createdAt)||0)-(Number(a.createdAt)||0));
     customerPeopleOrders.forEach(o=>{const inf=o.deliveryShareInfo;if(inf&&typeof inf==='object'&&(Number(inf.updatedAt)||0)>(Number(ownDeliveryShareInfo&&ownDeliveryShareInfo.updatedAt)||0))ownDeliveryShareInfo=inf;registeredOrderItems(o).forEach(it=>cpEnsurePerson(it.personName));});
@@ -7277,6 +7343,7 @@ async function openCustomerPreviousOrders(highlightKey){
   const fromPage=currentPageId(),host=document.getElementById('previousOrdersList');
   const returnable=fromPage!=='previousOrdersPage'&&fromPage!=='previousOrderDetailPage'||!!history.state?.previousOrdersFromPage;
   showPage('previousOrdersPage');
+  const tools=document.getElementById('previousArchiveTools');if(tools)tools.style.display='none';
   replacePreviousOrdersHistory({page:'previousOrdersPage',historyOwner:user.uid,previousOrdersFromPage:returnable,orderListScroll:0});
   if(previousOrdersOwner!==user.uid)clearPreviousOrders();
   const request=++previousOrdersRequest;
@@ -7437,7 +7504,7 @@ async function syncResetArchivesToCustomerPreviousOrders(){
 }
 
 /* ===== الطلبات السابقة في حساب المدير: أرشيف التصفير ===== */
-let resetArchivesRequest=0,resetArchiveCache={},resetArchivesOwner=null;
+let resetArchivesRequest=0,resetArchiveCache={},resetArchivesOwner=null,resetArchivesListCache=[],resetArchivesSearchQuery='';
 function resetArchiveAdmin(){
   const user=cloudAuth&&cloudAuth.currentUser;
   return user&&cloudDb&&cloudReady&&isAdminAccount(user)?user:null;
@@ -7463,21 +7530,16 @@ async function openResetArchives(){
   const returnable=(fromPage!=='previousOrdersPage'&&fromPage!=='previousOrderDetailPage')||!!(history.state&&history.state.previousOrdersFromPage);
   showPage('previousOrdersPage');
   replacePreviousOrdersHistory({page:'previousOrdersPage',historyOwner:admin.uid,previousOrdersFromPage:returnable,orderListScroll:0});
+  const tools=document.getElementById('previousArchiveTools');if(tools)tools.style.display='';
+  const search=document.getElementById('previousArchiveSearch');if(search&&search.value!==resetArchivesSearchQuery)search.value=resetArchivesSearchQuery;
   const request=++resetArchivesRequest;
   resetArchivesOwner=admin.uid;
   host.innerHTML='<p class="empty">جارٍ تحميل أرشيف التصفير...</p>';
   try{
     const snap=await cloudDb.ref('mystore/'+(cloudUid||'unknown')+'/resetArchives').once('value');
     if(resetArchiveAdmin()?.uid!==admin.uid||request!==resetArchivesRequest)return;
-    const list=resetArchiveMetaList(snap.val());
-    if(!list.length){host.innerHTML='<p class="empty">لسه ما فيش تصفير محفوظ.</p>';return;}
-    host.innerHTML=list.map(function(meta){
-      const totals=meta.totals||{},counts=meta.counts||{};
-      const rowTotal=(Number(totals.money)||0)+(Number(totals.localItems)||0);
-      return `<div class="previous-order-item"><button type="button" class="previous-order-row" data-archive-id="${esc(meta.archiveId)}" onclick="openResetArchiveDetail(this.dataset.archiveId)">
-        <span><span class="previous-order-id">${archiveTitleHtml(meta.createdAt,meta.label)}</span><span class="previous-order-date">طلبات: ${resetOrdersDisplayCount(counts)} • عملاء: ${Number(counts.customersAffected)||0} • مقدم: ${savedOrderMoney(totals.deposit)}</span></span>
-        <strong class="previous-order-total">${savedOrderMoney(rowTotal)}</strong><span class="previous-order-arrow" aria-hidden="true">‹</span></button><button type="button" class="archive-del-btn" title="حذف الأرشيف" aria-label="حذف الأرشيف" data-archive-id="${esc(meta.archiveId)}" data-created-at="${Number(meta.createdAt)||0}" onclick="askDeleteResetArchive(this)">🗑️</button></div>`;
-    }).join('');
+    resetArchivesListCache=resetArchiveMetaList(snap.val());
+    renderResetArchivesList();
   }catch(e){
     if(resetArchiveAdmin()?.uid!==admin.uid||request!==resetArchivesRequest)return;
     host.innerHTML='<p class="empty">تعذر تحميل أرشيف التصفير. راجع الاتصال وجرب تاني.</p><button class="btn-secondary" type="button" onclick="openResetArchives()">إعادة تحميل البيانات</button>';
@@ -7555,6 +7617,376 @@ async function loadResetArchiveDocument(archiveId){
   const doc=JSON.parse(json);
   resetArchiveCache[archiveId]={meta:meta,doc:doc};
   return resetArchiveCache[archiveId];
+}
+/* ===== استرداد طلب سابق معين من أرشيف التصفير ===== */
+let archiveRestoreState=null,archiveRestoring=false;
+function archiveMetaFigures(meta){
+  const totals=(meta&&meta.totals)||{},counts=(meta&&meta.counts)||{};
+  const subtotal=resetNumOr0(totals.money)+resetNumOr0(totals.localItems);
+  const delivery=(meta&&meta.delivery!==undefined&&meta.delivery!==null)?resetNumOr0(meta.delivery):0;
+  const deposit=resetNumOr0(totals.deposit);
+  return {
+    customers:Number(counts.customersAffected)||Number(totals.customers)||0,
+    items:Number(counts.itemsTotal)||Number(totals.items)||0,
+    orders:resetOrdersDisplayCount(counts),
+    subtotal:subtotal,delivery:delivery,deposit:deposit,
+    net:(toPiastres(subtotal)+toPiastres(delivery)-toPiastres(deposit))/100
+  };
+}
+function archiveSearchNormalize(value){
+  return String(value||'').toLowerCase()
+    .replace(/[٠-٩]/g,function(d){return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d));})
+    .replace(/[ً-ٰٟ]/g,'').replace(/[إأآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي')
+    .replace(/[,،]/g,'').trim();
+}
+function archiveMetaSearchText(meta){
+  const f=archiveMetaFigures(meta),at=Number(meta&&meta.createdAt)||0;
+  let dates='';
+  try{dates=new Date(at).toLocaleString('ar-EG')+' '+new Date(at).toLocaleString('en-GB')+' '+new Date(at).toISOString().slice(0,10);}catch(e){}
+  return archiveSearchNormalize([meta&&meta.archiveId,meta&&meta.label,dates,f.customers,f.items,f.orders,f.subtotal,f.delivery,f.deposit,f.net].join(' '));
+}
+function renderResetArchivesList(query){
+  const host=document.getElementById('previousOrdersList');if(!host)return;
+  if(query!==undefined)resetArchivesSearchQuery=String(query||'');
+  const q=archiveSearchNormalize(resetArchivesSearchQuery);
+  const list=(resetArchivesListCache||[]).filter(function(meta){return !q||archiveMetaSearchText(meta).indexOf(q)>-1;});
+  if(!resetArchivesListCache.length){host.innerHTML='<p class="empty">لسه ما فيش تصفير محفوظ.</p>';return;}
+  if(!list.length){host.innerHTML='<p class="empty">لا توجد طلبات سابقة مطابقة للبحث.</p>';return;}
+  host.innerHTML=list.map(function(meta){
+    const f=archiveMetaFigures(meta),netStatus=getNetStatus(f.net);
+    const title=meta.restoreSavedCurrent?esc(String(meta.label||'')):archiveTitleHtml(meta.createdAt,meta.label);
+    return `<article class="previous-archive-card">
+      <button type="button" class="previous-archive-main" data-archive-id="${esc(meta.archiveId)}" onclick="openResetArchiveDetail(this.dataset.archiveId)">
+        <span class="previous-archive-date">${title}</span>
+        <span class="previous-archive-meta" style="display:block">${siteDateHtml(meta.createdAt)} • ${f.customers} <span>عملاء</span> • ${f.items} <span>بند</span> • ${f.orders} <span>طلب</span></span>
+      </button>
+      <div class="previous-archive-stats">
+        <div class="previous-archive-stat"><span>إجمالي البنود</span><strong>${savedOrderMoney(f.subtotal)}</strong></div>
+        <div class="previous-archive-stat"><span>التوصيل</span><strong>${savedOrderMoney(f.delivery)}</strong></div>
+        <div class="previous-archive-stat"><span>المقدم</span><strong>${savedOrderMoney(f.deposit)}</strong></div>
+        <div class="previous-archive-stat"><span>الصافي</span><strong class="previous-archive-net${f.net<0?' negative':''}" style="color:${netStatus.color}">${savedOrderMoney(netStatus.abs)} (${netStatus.label})</strong></div>
+      </div>
+      <div class="previous-archive-actions">
+        <button type="button" class="archive-restore-btn" data-archive-id="${esc(meta.archiveId)}" onclick="askRestoreResetArchive(this.dataset.archiveId)">♻️ استرداد</button>
+        <button type="button" class="archive-del-btn" title="حذف الأرشيف" aria-label="حذف الأرشيف" data-archive-id="${esc(meta.archiveId)}" data-created-at="${Number(meta.createdAt)||0}" onclick="askDeleteResetArchive(this)">🗑️</button>
+      </div>
+    </article>`;
+  }).join('');
+}
+function selectedArchiveData(cache,backupParsed){
+  const doc=(cache&&cache.doc)||{};
+  const data=backupParsed&&backupParsed.data&&typeof backupParsed.data==='object'?backupParsed.data:null;
+  if(data){
+    return {
+      orders:resetArchiveCopy(data.orders)||{},
+      deposits:resetArchiveCopy(data.deposits)||{},
+      localCustomers:resetArchiveCopy(data.localCustomers)||[],
+      customerPeopleByUid:resetArchiveCopy(data.customerPeopleByUid)||{},
+      users:resetArchiveCopy(data.users)||{},
+      delivery:(data.delivery!==undefined&&data.delivery!==null)?normalizeDeliveryAmount(data.delivery):resetNumOr0(doc.delivery)
+    };
+  }
+  const orders={},deposits={},peopleByUid={};
+  (Array.isArray(doc.customers)?doc.customers:[]).forEach(function(c){
+    if(!c||c.kind!=='registered'||!c.uid)return;
+    const uid=String(c.uid);orders[uid]={};
+    (Array.isArray(c.orders)?c.orders:[]).forEach(function(entry){
+      if(entry&&entry.key&&entry.order)orders[uid][entry.key]=resetArchiveCopy(entry.order);
+    });
+    if(!Object.keys(orders[uid]).length)delete orders[uid];
+    deposits[uid]={amount:resetNumOr0(c.adminDepositAmount!==undefined?c.adminDepositAmount:c.depositAmount)};
+    if(Array.isArray(c.people)&&c.people.length)peopleByUid[uid]=resetArchiveCopy(c.people);
+  });
+  return {
+    orders:orders,
+    deposits:Object.keys(deposits).length?deposits:(resetArchiveCopy(doc.raw&&doc.raw.deposits)||{}),
+    localCustomers:resetArchiveCopy(doc.raw&&doc.raw.localCustomers)||[],
+    customerPeopleByUid:Object.keys(peopleByUid).length?peopleByUid:(resetArchiveCopy(doc.raw&&doc.raw.customerPeopleByUid)||{}),
+    users:resetArchiveCopy(doc.raw&&doc.raw.users)||{},
+    delivery:resetNumOr0(doc.delivery)
+  };
+}
+function archiveRestoreUidSet(selected){
+  const uids={};
+  [selected.orders,selected.deposits,selected.customerPeopleByUid].forEach(function(node){
+    Object.keys(node||{}).forEach(function(uid){uids[String(uid)]=true;});
+  });
+  return Object.keys(uids);
+}
+function archiveRestoreDeletedUids(selected,currentUsers,removedUids){
+  return archiveRestoreUidSet(selected).filter(function(uid){
+    if(removedUids&&removedUids[uid])return true;
+    return !!(selected.users&&selected.users[uid]&&!(currentUsers&&currentUsers[uid]));
+  });
+}
+function archiveRestoreName(uid,selected,cache){
+  const profile=(selected.users&&selected.users[uid])||{};
+  if(profile.name||profile.displayName||profile.email)return String(profile.name||profile.displayName||profile.email);
+  const doc=(cache&&cache.doc)||{};
+  const customer=(Array.isArray(doc.customers)?doc.customers:[]).find(function(c){return c&&String(c.uid)===String(uid);});
+  return String((customer&&customer.name)||uid);
+}
+function archiveRestoreBlockedByPending(){
+  const q=offlineQueue();
+  if(q.length)return 'فيه '+q.length+' عملية معلقة لسه ما اتزامنتش. زامنها الأول من لوحة الإدارة عشان الاسترداد ما يغطيش عليها.';
+  return '';
+}
+function archiveRestoreLocalDiffers(current){
+  try{
+    const serverLocal=normalizeCustomerList(resetArchiveCopy(current&&current.localCustomers)||[]);
+    return resetCanon(customers)!==resetCanon(serverLocal);
+  }catch(e){return false;}
+}
+async function askRestoreResetArchive(archiveId){
+  const admin=resetArchiveAdmin();
+  if(!admin)return toast('استرداد الطلب السابق متاح للمدير فقط',true);
+  if(archiveRestoring)return;
+  const pending=offlineQueue().find(function(op){return op.restoreOpId&&String(op.selectedArchiveId)===String(archiveId);});
+  if(pending)return toast('استرداد الطلب ده لسه معلق في العمليات المعلقة، دوس إعادة المحاولة من لوحة الإدارة',true);
+  const blocked=archiveRestoreBlockedByPending();
+  if(blocked)return toast(blocked,true);
+  try{
+    toast('جارٍ تجهيز تأكيد الاسترداد...');
+    const cache=await loadResetArchiveDocument(archiveId);
+    let backupParsed=null;
+    try{backupParsed=(await loadStoredBackup(archiveId)).parsed;}catch(e){backupParsed=null;}
+    const current=await collectResetSnapshot();
+    if(archiveRestoreLocalDiffers(current))return toast('فيه تعديل على العملاء العاديين لسه ما وصلش لقاعدة البيانات. استنى ثواني لحد ما يتزامن وجرب الاسترداد تاني، ومفيش حاجة اتغيرت.',true);
+    const usersSnap=await rawDbRef('users').once('value');
+    const currentUsers=usersSnap.val()||{};
+    const removedUids=(current.store&&current.store.removedRegisteredUids)||{};
+    const selected=selectedArchiveData(cache,backupParsed);
+    const deletedUids=archiveRestoreDeletedUids(selected,currentUsers,removedUids);
+    const opId='restore-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    archiveRestoreState={
+      archiveId:String(archiveId),cache:cache,selected:selected,current:current,
+      currentUsers:currentUsers,removedUids:removedUids,deletedUids:deletedUids,
+      deletedNames:deletedUids.map(function(uid){return archiveRestoreName(uid,selected,cache);}),
+      currentDelivery:getDeliveryAmount(),opId:opId,currentArchiveId:'restore-current-'+opId,
+      currentArchiveSaved:false,preparedAt:Date.now()
+    };
+    renderArchiveRestoreConfirm();
+    document.getElementById('archiveRestoreModal').classList.add('active');
+  }catch(e){
+    console.warn('askRestoreResetArchive failed',e);
+    toast('تعذر تجهيز الاسترداد. راجع الاتصال وجرب تاني، ومفيش حاجة اتغيرت.',true);
+  }
+}
+function renderArchiveRestoreConfirm(){
+  const st=archiveRestoreState;if(!st)return;
+  const meta=(st.cache&&st.cache.meta)||{},f=archiveMetaFigures(meta);
+  const summary=document.getElementById('archiveRestoreSummary');
+  if(summary){
+    summary.innerHTML='<div><span>الطلب المختار:</span> <b>'+siteDateHtml(meta.createdAt)+'</b></div>'
+      +'<div><span>عملاء:</span> <b>'+f.customers+'</b> • <span>بنود:</span> <b>'+f.items+'</b> • <span>طلبات:</span> <b>'+f.orders+'</b></div>'
+      +'<div><span>إجمالي البنود:</span> <b>'+savedOrderMoney(f.subtotal)+'</b> • <span>التوصيل:</span> <b>'+savedOrderMoney(f.delivery)+'</b></div>'
+      +'<div><span>المقدم:</span> <b>'+savedOrderMoney(f.deposit)+'</b> • <span>الصافي:</span> <b>'+savedOrderMoney(Math.abs(f.net))+'</b></div>';
+  }
+  const warn=document.getElementById('archiveRestoreWarning');
+  if(warn){
+    let html='الطلب المختار هيبقى هو الطلب الحالي.<br>'
+      +'الطلب الحالي هيتحفظ تلقائيًا في الطلبات السابقة عشان ما يضيعش.<br>'
+      +'الطلب المسترد هيفضل موجودًا في الطلبات السابقة برضه.<br>'
+      +'العملاء العاديون والمسجلون والبنود والمقدم والتوصيل هيرجعوا زي وقت الطلب المختار، وحسابات العملاء المسجلين هتتحدث بنفس البيانات.';
+    if(st.deletedNames&&st.deletedNames.length){
+      html+='<br><b>تنبيه:</b> حسابات مسجلة كانت في الطلب المسترد واتحذفت بعدها، ومش هترجع من نفسها: <b>'+st.deletedNames.map(function(n){return esc(n);}).join('، ')+'</b>. بنودها ومقدمها مش هيتستردوا.';
+    }
+    warn.innerHTML=html;
+  }
+  resetSetMsg('archiveRestoreMessage','');
+  const btn=document.getElementById('archiveRestoreRunBtn');
+  if(btn){btn.disabled=false;btn.textContent='تأكيد الاسترداد';}
+}
+function closeArchiveRestore(){
+  if(archiveRestoring)return;
+  const m=document.getElementById('archiveRestoreModal');
+  if(m)m.classList.remove('active');
+  archiveRestoreState=null;
+}
+function buildArchiveRestorePayload(st,adminUid,now){
+  const selected=st.selected||{},current=st.current||{};
+  const deleted={};(st.deletedUids||[]).forEach(function(uid){deleted[String(uid)]=true;});
+  const payload={};let skippedOrders=0;
+  const expectedOrders={},expectedDepositAmounts={},expectedPeople={};
+  const selectedOrders={};
+  Object.keys(selected.orders||{}).forEach(function(uid){
+    if(deleted[uid])return;
+    const node=selected.orders[uid];if(!node||typeof node!=='object')return;
+    Object.keys(node).forEach(function(key){
+      const clean=sanitizeRestoreOrder(node[key]);
+      if(!clean){skippedOrders++;return;}
+      selectedOrders[uid]=selectedOrders[uid]||{};selectedOrders[uid][key]=clean;
+      expectedOrders[uid]=expectedOrders[uid]||{};expectedOrders[uid][key]=clean;
+      payload['orders/'+uid+'/'+key]=clean;
+    });
+  });
+  Object.keys(current.orders||{}).forEach(function(uid){
+    const node=current.orders[uid];if(!node||typeof node!=='object')return;
+    Object.keys(node).forEach(function(key){
+      if(!(selectedOrders[uid]&&selectedOrders[uid][key]))payload['orders/'+uid+'/'+key]=null;
+    });
+  });
+  const currentSummaries=accountSummariesAtReset(current.orders||{},current.deposits||{},current.customerPeopleByUid||{},current.localCustomers||[],st.currentDelivery);
+  const selectedSummaries=accountSummariesAtReset(selected.orders||{},selected.deposits||{},selected.customerPeopleByUid||{},selected.localCustomers||[],selected.delivery);
+  const depositUids={};
+  [selected.deposits,current.deposits,selected.customerPeopleByUid,current.customerPeopleByUid,selectedOrders,current.orders].forEach(function(node){
+    Object.keys(node||{}).forEach(function(uid){if(!deleted[uid])depositUids[String(uid)]=true;});
+  });
+  Object.keys(depositUids).forEach(function(uid){
+    const rawSelected=(selected.deposits||{})[uid];
+    const cleanDeposit=rawSelected===undefined?{amount:0}:sanitizeRestoreDeposit(rawSelected);
+    const amount=cleanDeposit?resetNumOr0(cleanDeposit.amount):0;
+    expectedDepositAmounts[uid]=amount;
+    payload['deposits/'+uid+'/amount']=amount;
+    payload['deposits/'+uid+'/deliveryShareInfo']=null;
+    payload['deposits/'+uid+'/peopleResetAt']=null;
+    const hasSelectedPeople=Object.prototype.hasOwnProperty.call(selected.customerPeopleByUid||{},uid);
+    const hasCurrentPeople=Object.prototype.hasOwnProperty.call(current.customerPeopleByUid||{},uid);
+    if(hasSelectedPeople||hasCurrentPeople){
+      const people=normalizeCustomerPeopleList(hasSelectedPeople?selected.customerPeopleByUid[uid]:[]).map(function(x){return {...x,updatedAt:Math.max(Number(x.updatedAt)||0,now)};});
+      expectedPeople[uid]=people;
+      payload['deposits/'+uid+'/customerPeopleRestore']={people:people,total:customerPeopleDepositsTotal(people),updatedAt:now,restoreOpId:st.opId,selectedArchiveId:st.archiveId};
+    }
+    const currentNode=(current.orders||{})[uid]||{};
+    Object.keys(currentNode).forEach(function(key){
+      if(currentNode[key]&&typeof currentNode[key]==='object'){
+        payload['deposits/'+uid+'/previousOrders/'+key]=asPreviousOrder(currentNode[key],now,st.currentArchiveId,currentSummaries[uid]);
+      }
+    });
+    const selectedNode=selectedOrders[uid]||{};
+    Object.keys(selectedNode).forEach(function(key){
+      payload['deposits/'+uid+'/previousOrders/'+key]=asPreviousOrder(selectedNode[key],Number((st.cache&&st.cache.meta&&st.cache.meta.createdAt)||now),st.archiveId,selectedSummaries[uid]);
+    });
+  });
+  const localCustomers=restoreCleanValue(Array.isArray(selected.localCustomers)?selected.localCustomers:[]);
+  payload['mystore/'+adminUid+'/customers']=localCustomers;
+  payload['mystore/'+adminUid+'/delivery']=normalizeDeliveryAmount(selected.delivery);
+  const clearedUids={};
+  archiveRestoreUidSet(selected).forEach(function(uid){
+    if(deleted[uid])return;
+    clearedUids[uid]=true;
+    payload['mystore/'+adminUid+'/removedRegisteredUids/'+uid]=null;
+  });
+  payload['mystore/'+adminUid+'/lastRestore']={at:now,by:adminUid,archiveId:st.archiveId,currentArchiveId:st.currentArchiveId,restoreOpId:st.opId,clearedUids:clearedUids,deletedUids:st.deletedUids||[]};
+  payload['mystore/'+adminUid+'/restoreOperations/'+st.opId]={status:'applied',at:now,selectedArchiveId:st.archiveId,currentArchiveId:st.currentArchiveId,deletedUids:st.deletedUids||[]};
+  return {payload:payload,expectedOrders:expectedOrders,expectedDepositAmounts:expectedDepositAmounts,expectedPeople:expectedPeople,localCustomers:localCustomers,delivery:normalizeDeliveryAmount(selected.delivery),skippedOrders:skippedOrders};
+}
+async function ensureCurrentArchiveSavedForRestore(st){
+  const base=resetArchiveBase(st.currentArchiveId);
+  try{
+    const meta=(await rawDbRef(base+'/meta').once('value')).val()||{};
+    if(meta.status==='applied'&&meta.sha256&&Number(meta.chunkCount)>0){st.currentArchiveSaved=true;return meta;}
+  }catch(e){}
+  const backup=buildResetBackup(st.current,st.currentArchiveId);
+  await saveResetBackup(st.currentArchiveId,JSON.stringify(backup),st.current.counts);
+  const archive=buildResetArchive(st.current,st.currentArchiveId);
+  archive.label='قبل استرداد — '+new Date(archive.createdAt).toLocaleString('ar-EG');
+  archive.restoreSavedCurrent=true;archive.restoreOpId=st.opId;archive.selectedArchiveId=st.archiveId;
+  await saveResetArchive(st.currentArchiveId,JSON.stringify(archive),archive);
+  await rawDbRef(base+'/meta').update({status:'applied',appliedAt:Date.now(),label:archive.label,restoreSavedCurrent:true,restoreOpId:st.opId,selectedArchiveId:st.archiveId});
+  delete resetArchiveCache[st.currentArchiveId];
+  st.currentArchiveSaved=true;
+  return archive;
+}
+function applyArchiveRestoreLocally(op){
+  const local=op&&op.restoreLocal;if(!local)return;
+  customers=restoreCleanValue(Array.isArray(local.localCustomers)?local.localCustomers:[]);
+  try{localStorage.setItem(LS_CUSTOMERS,JSON.stringify(customers));}catch(e){}
+  try{localStorage.setItem(LS_DELIVERY,JSON.stringify(normalizeDeliveryAmount(local.delivery)));}catch(e){}
+  try{localStorage.removeItem('orders-pending-archive-restore');}catch(e){}
+  renderCustomers();renderHomeSummary();renderAggregatedItems();
+  if(customerSummaryOpen())renderCustomerSummary();
+  Promise.resolve(loadRegisteredCustomersInManage()).then(function(){try{publishDeliverySummary(true);}catch(e){}}).catch(function(){});
+}
+async function verifyArchiveRestore(st,built){
+  const out={readOk:false,orders:false,deposits:false,customers:false,delivery:false};
+  try{
+    const orders=(await rawDbRef('orders').once('value')).val()||{};
+    out.orders=resetSha256(resetCanon(projectOrdersFrom(built.expectedOrders,orders)))===resetSha256(resetCanon(built.expectedOrders));
+    const deposits=(await rawDbRef('deposits').once('value')).val()||{};
+    out.deposits=Object.keys(built.expectedDepositAmounts).every(function(uid){
+      const node=deposits[uid];return Math.abs((Number(node&&typeof node==='object'?node.amount:node)||0)-built.expectedDepositAmounts[uid])<0.005;
+    });
+    const store=(await rawDbRef('mystore/'+cloudUid).once('value')).val()||{};
+    out.customers=resetSha256(resetCanon(store.customers||[]))===resetSha256(resetCanon(built.localCustomers));
+    out.delivery=Math.abs(normalizeDeliveryAmount(store.delivery)-built.delivery)<0.005;
+    out.readOk=true;
+  }catch(e){out.readOk=false;}
+  return out;
+}
+async function runArchiveRestore(){
+  if(archiveRestoring||!archiveRestoreState)return;
+  const admin=resetArchiveAdmin();
+  if(!admin)return toast('استرداد الطلب السابق متاح للمدير فقط',true);
+  const st=archiveRestoreState;
+  archiveRestoring=true;
+  const btn=document.getElementById('archiveRestoreRunBtn');
+  if(btn){btn.disabled=true;btn.textContent='جارٍ الاسترداد...';}
+  const msg=function(t,e){resetSetMsg('archiveRestoreMessage',t,e);};
+  try{
+    const blocked=archiveRestoreBlockedByPending();
+    if(blocked){msg(blocked,true);return;}
+    msg('١/٣ — التأكد إن الطلب الحالي ما اتغيرش من وقت التأكيد...');
+    const fresh=await collectResetSnapshot();
+    if(fresh.fingerprint!==st.current.fingerprint){
+      if(st.currentArchiveSaved){
+        st.opId='restore-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+        st.currentArchiveId='restore-current-'+st.opId;st.currentArchiveSaved=false;
+      }
+      st.current=fresh;st.currentDelivery=getDeliveryAmount();
+      const usersSnap=await rawDbRef('users').once('value');st.currentUsers=usersSnap.val()||{};
+      st.removedUids=(fresh.store&&fresh.store.removedRegisteredUids)||{};
+      st.deletedUids=archiveRestoreDeletedUids(st.selected,st.currentUsers,st.removedUids);
+      st.deletedNames=st.deletedUids.map(function(uid){return archiveRestoreName(uid,st.selected,st.cache);});
+      renderArchiveRestoreConfirm();
+      msg('الطلب الحالي اتغير من وقت ما فتحت التأكيد، فوقفنا قبل أي تغيير. دي البيانات الجديدة، راجع التأكيد ودوس تأكيد الاسترداد تاني.',true);
+      return;
+    }
+    msg('٢/٣ — حفظ الطلب الحالي في الطلبات السابقة...');
+    await ensureCurrentArchiveSavedForRestore(st);
+    const now=Date.now();
+    const built=buildArchiveRestorePayload(st,admin.uid,now);
+    const restoreLocal={localCustomers:built.localCustomers,delivery:built.delivery,selectedArchiveId:st.archiveId,currentArchiveId:st.currentArchiveId,deletedNames:st.deletedNames||[]};
+    try{localStorage.setItem('orders-pending-archive-restore',JSON.stringify({opId:st.opId,selectedArchiveId:st.archiveId,currentArchiveId:st.currentArchiveId}));}catch(e){}
+    clearTimeout(cloudSaveTimer);
+    msg('٣/٣ — استرداد الطلب المختار...');
+    try{
+      await Promise.race([rawDbRef().update(built.payload),new Promise(function(_,rej){setTimeout(function(){rej(new Error('offline-sync-timeout'));},20000);})]);
+    }catch(writeErr){
+      const code=String((writeErr&&writeErr.message)||writeErr||'').toLowerCase();
+      if(!navigator.onLine||code.indexOf('timeout')>-1||code.indexOf('network')>-1||code.indexOf('disconnected')>-1){
+        const dateText=new Date((st.cache&&st.cache.meta&&st.cache.meta.createdAt)||now).toLocaleString('ar-EG');
+        queueOfflineOp('','update',built.payload,{
+          id:'q-'+st.opId,label:'استرداد طلب سابق — '+dateText,atomic:true,
+          restoreOpId:st.opId,selectedArchiveId:st.archiveId,currentArchiveId:st.currentArchiveId,restoreLocal:restoreLocal
+        });
+        msg('النت قطع أو علّق أثناء الاسترداد. العملية محفوظة باسمها في «العمليات المعلقة» في لوحة الإدارة وهتتنفذ مرة واحدة لما النت يرجع، من غير تكرار. الطلب الحالي محفوظ في السابق والطلب المسترد زي ما هو.',true);
+        renderAdminPendingOps();
+        return;
+      }
+      try{localStorage.removeItem('orders-pending-archive-restore');}catch(e){}
+      throw writeErr;
+    }
+    applyArchiveRestoreLocally({restoreLocal:restoreLocal});
+    const check=await verifyArchiveRestore(st,built);
+    const deletedNote=st.deletedNames&&st.deletedNames.length?' الحسابات المحذوفة ما رجعتش: '+st.deletedNames.join('، ')+'.':'';
+    const skippedNote=built.skippedOrders?' وفيه '+built.skippedOrders+' طلب قديم ناقص اتساب من غير استرداد.':'';
+    archiveRestoring=false;
+    closeArchiveRestore();
+    await openResetArchives();
+    if(check.readOk&&check.orders&&check.deposits&&check.customers&&check.delivery){
+      toast('✅ تم استرداد الطلب السابق، والطلب اللي كان حاليًا اتحفظ في الطلبات السابقة.'+deletedNote+skippedNote);
+    }else{
+      toast('الاسترداد اتنفذ، لكن التأكد من القراءة ما اكتملش. راجع العملاء والطلبات السابقة.'+deletedNote+skippedNote,true);
+    }
+  }catch(e){
+    console.warn('runArchiveRestore failed',e);
+    const code=String((e&&e.code)||(e&&e.message)||e||'unknown');
+    msg('تعذر الاسترداد ('+code+'). مفيش تبديل جزئي حصل، والطلب المسترد لسه موجود في السابق'+(st.currentArchiveSaved?'، والطلب الحالي محفوظ في السابق برضه.':'.'),true);
+  }finally{
+    archiveRestoring=false;
+    if(btn&&archiveRestoreState){btn.disabled=false;btn.textContent='تأكيد الاسترداد';}
+  }
 }
 function resetArchiveOrderLines(order){
   const items=Array.isArray(order&&order.items)?order.items:Object.values((order&&order.items)||{});
@@ -7674,7 +8106,7 @@ function renderResetArchiveDetail(cache){
     ?'<p style="font-size:11px;color:#888;margin:0 0 8px">مبلغ التوصيل المحفوظ وقت التصفير. المدفوع = إجمالي الطلبات + مجموع حصص التوصيل، وغير المدفوع صفر.</p>'
     :'';
   document.getElementById('previousOrderDetailContent').innerHTML=`<section class="summary-card">
-    <h3 id="previousOrderHeading">🧾 ${archiveTitleHtml(doc.createdAt,doc.label||doc.archiveId||'')}</h3>
+    <h3 id="previousOrderHeading">🧾 ${doc.restoreSavedCurrent?esc(String(doc.label||'')):archiveTitleHtml(doc.createdAt,doc.label||doc.archiveId||'')}</h3>
     <p class="previous-order-date">${siteDateHtml(doc.createdAt)}</p>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin:10px 0">
       <div class="person-order-group"><small style="display:block;margin-bottom:2px">عدد الطلبات</small><strong>${ordersCountAll}</strong></div>
@@ -7879,9 +8311,15 @@ function offlineDeepEqual(a,b){
 }
 function removeQueuedOp(id){saveOfflineQueue(offlineQueue().filter(o=>o.id!==id));}
 function patchQueuedOp(id,patch){const q=offlineQueue();let hit=false;q.forEach(o=>{if(o.id===id){Object.assign(o,patch);hit=true;}});if(hit)saveOfflineQueue(q);}
-function queueOfflineOp(path,method,data){
-  const op={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),path:String(path||''),method,data:data===undefined?null:JSON.parse(JSON.stringify(data)),uid:cloudUid||(cloudAuth&&cloudAuth.currentUser&&cloudAuth.currentUser.uid)||null,ts:Date.now()};
-  try{op.label=describeOfflineOp(op);}catch(e){}
+function queueOfflineOp(path,method,data,opts){
+  const op={id:(opts&&opts.id)||(Date.now().toString(36)+Math.random().toString(36).slice(2,8)),path:String(path||''),method,data:data===undefined?null:JSON.parse(JSON.stringify(data)),uid:cloudUid||(cloudAuth&&cloudAuth.currentUser&&cloudAuth.currentUser.uid)||null,ts:Date.now()};
+  if(opts&&opts.label)op.label=opts.label;
+  if(opts&&opts.atomic)op.atomic=true;
+  if(opts&&opts.restoreOpId)op.restoreOpId=opts.restoreOpId;
+  if(opts&&opts.selectedArchiveId)op.selectedArchiveId=opts.selectedArchiveId;
+  if(opts&&opts.currentArchiveId)op.currentArchiveId=opts.currentArchiveId;
+  if(opts&&opts.restoreLocal)op.restoreLocal=JSON.parse(JSON.stringify(opts.restoreLocal));
+  try{if(!op.label)op.label=describeOfflineOp(op);}catch(e){}
   saveOfflineQueue(compactOfflineQueue(offlineQueue().concat([op])));return op;
 }
 function pendingOpCustomerName(uid){
@@ -7970,6 +8408,7 @@ function deletePendingOp(id){
   if(!op){renderAdminPendingOps();return;}
   if(!confirm('حذف العملية المعلقة دي نهائيًا؟\n\n'+describeOfflineOp(op)+'\n\nمش هتتبعت لقاعدة البيانات، والتعديل اللي عملته ممكن يضيع.'))return;
   removeQueuedOp(op.id);
+  if(op.restoreOpId){try{localStorage.removeItem('orders-pending-archive-restore');}catch(e){}}
   renderAdminPendingOps();
   toast('اتحذفت العملية المعلقة');
 }
@@ -8072,7 +8511,7 @@ async function replayOfflineQueue(force){
   const q=compactOfflineQueue(offlineQueue());
   if(!q.length){saveOfflineQueue(q);return;}
   offlineSyncing=true;updateOfflinePill();
-  const remaining=[];let synced=0,stopped=false,dropped=0,otherAccount=0,failed=0;const failedNames=[],droppedNames=[];
+  const remaining=[];let synced=0,stopped=false,dropped=0,otherAccount=0,failed=0;const failedNames=[],droppedNames=[],syncedOps=[];
   try{
     for(let i=0;i<q.length;i++){
       const op=q[i];
@@ -8090,22 +8529,28 @@ async function replayOfflineQueue(force){
             const curVal=cur.val();
             const already=op.method==='set'?offlineDeepEqual(curVal,op.data):(curVal&&typeof curVal==='object'&&op.data&&typeof op.data==='object'&&Object.keys(op.data).every(k=>offlineDeepEqual(curVal[k],op.data[k])));
             const derivedOnly=op.method==='update'&&curVal===null&&op.data&&typeof op.data==='object'&&Object.keys(op.data).length===1&&Object.prototype.hasOwnProperty.call(op.data,'deliveryShareInfo');
-            if(already||derivedOnly){synced++;saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}
+            if(already||derivedOnly){synced++;syncedOps.push(op);saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}
           }catch(readErr){if(String((readErr&&readErr.message)||readErr).includes('timeout'))throw readErr;}
         }
         await rawWriteWithTimeout(op.path,op.method,op.data);
-        synced++;
+        synced++;syncedOps.push(op);
       }catch(e){
         op.attempts=(op.attempts||0)+1;
         op.lastError=(op.path||'(root)')+' '+op.method+': '+String((e&&e.message)||e).slice(0,160);
         lastOfflineError=op.lastError;
         const msg=op.lastError.toLowerCase();
-        if(isPermissionError(e)){
+        if(isPermissionError(e)&&op.atomic){
+          /* عملية ذرية زي استرداد طلب سابق: ما تتقسمش لمسارات لوحدها
+             عشان ما يحصلش تبديل جزئي. تفضل معلقة باسمها لحد ما الصلاحية
+             تتصلح أو المدير يحذفها بتأكيد. */
+          op.parked=true;remaining.push(op);failed++;failedNames.push(describeOfflineOp(op));
+          console.warn('atomic offline op permission-denied, kept pending',op.path,op.method,e);
+        }else if(isPermissionError(e)){
           /* مرفوضة بصلاحيات: جرّب القناة البديلة، ولو مفيش بديل تطلع من
              القائمة وتتحفظ محليًا بدل ما تفضل واقفة والضغط مالوش فايدة. */
           let rerouted=false;
           try{rerouted=await tryRerouteDeniedOp(op);}catch(e2){if(String((e2&&e2.message)||e2).toLowerCase().includes('timeout')){remaining.push(op);stopped=true;failed++;failedNames.push(describeOfflineOp(op));saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));continue;}}
-          if(rerouted)synced++;
+          if(rerouted){synced++;syncedOps.push(op);}
           else{saveRejectedOp(op,e);dropped++;droppedNames.push(describeOfflineOp(op));}
           console.warn('offline op permission-denied, rerouted or parked locally',op.path,op.method,e);
         }else{
@@ -8118,6 +8563,7 @@ async function replayOfflineQueue(force){
       saveOfflineQueue(compactOfflineQueue(remaining.concat(q.slice(i+1))));
     }
   }finally{offlineSyncing=false;saveOfflineQueue(compactOfflineQueue(remaining));}
+  for(const op of syncedOps){try{if(op.restoreOpId&&typeof applyArchiveRestoreLocally==='function')applyArchiveRestoreLocally(op);}catch(e){console.warn('archive restore local apply failed',e);}}
   if(typeof toast==='function'){
     if(!remaining.length&&synced&&!dropped)toast('✅ تمت مزامنة كل الشغل اللي اتسجل أوفلاين');
     else if(!remaining.length&&dropped)toast('✅ القائمة فضيت: '+synced+' اتزامنت و'+dropped+' مرفوضة بصلاحية اتحفظت محليًا ('+[...new Set(droppedNames)].join('، ')+')، مش هتعلّق الزر تاني',true);
@@ -8317,6 +8763,9 @@ function scheduleCloudSave(){
     try{
       const user=cloudAuth&&cloudAuth.currentUser;
       const payload=cloudPayload();
+      let pendingRestore=false;
+      try{pendingRestore=!!localStorage.getItem('orders-pending-archive-restore')&&offlineQueue().some(o=>o.restoreOpId);}catch(e){}
+      if(pendingRestore){await cloudDb.ref('mystore/'+cloudUid).update({cart:payload.cart,updatedAt:Date.now()});return;}
       const isAdmin=isAdminAccount(user);
       const productsSig=isAdmin?JSON.stringify(products||[]):'';
       const catalogNeeded=isAdmin&&productsSig!==lastCatalogProductsSig;
@@ -8800,7 +9249,7 @@ function showOrderSuccess(orderId,quantity,total){const old=document.getElementB
 (function(){
 'use strict';
 var LS_LANG='store-site-lang';
-var DICT={"العمليات المعلقة":"Pending operations","مفيش عمليات معلقة، كل الشغل متزامن":"No pending operations; everything is synced","إعادة المحاولة":"Retry","حذف العملية":"Delete operation","وقت العملية:":"Operation time:","سبب الانتظار:":"Waiting reason:","اتحذفت العملية المعلقة":"Pending operation deleted","تعديل بنود طلب عميل مسجل":"Edit registered customer order items","حذف طلب عميل مسجل":"Delete registered customer order","حفظ طلبات عميل مسجل":"Save registered customer orders","حفظ طلبات العملاء المسجلين":"Save registered customers orders","حفظ الطلبات السابقة لعميل مسجل":"Save registered customer previous orders","نشر حصة توصيل عميل مسجل":"Publish registered customer delivery share","تصفير أشخاص عميل مسجل":"Reset registered customer people","تعديل مقدم عميل مسجل":"Edit registered customer deposit","حفظ مقدمات العملاء المسجلين":"Save registered customers deposits","حفظ أرشيف التصفير":"Save reset archive","حفظ أشخاص عميل مسجل":"Save registered customer people","حفظ بيانات المتجر والعملاء":"Save store and customers data","حفظ بيانات عميل مسجل":"Save registered customer data","حفظ بيانات العملاء المسجلين":"Save registered customers data","نشر ملخص مبلغ التوصيل":"Publish delivery amount summary","حفظ كتالوج المنتجات":"Save products catalog","حفظ أسعار المنتجات":"Save product prices","حفظ بيانات حساب عميل مسجل":"Save registered customer account data","حفظ بيانات الحسابات المسجلة":"Save registered accounts data","حذف بيانات":"Delete data","حفظ بيانات":"Save data","بتاعة حساب تاني، ادخل بنفس الحساب عشان تتزامن":"Belongs to another account; sign in with that account to sync it","وقفت بعد محاولات فاشلة، دوس إعادة المحاولة":"Stopped after failed attempts; tap Retry","مرفوضة بصلاحية، هتطلع من الانتظار وتتحفظ محليًا":"Rejected by permissions; it will leave the queue and be kept locally","مفيش نت، محفوظة على التليفون":"No internet; saved on the phone","النت ضعيف أو بيقطع، هتتبعت لما يقوى":"Weak or dropping internet; it will send when the connection improves","فشلت محاولة قبل كده، مستنية إعادة المحاولة":"A previous attempt failed; waiting to retry","مستنية المزامنة":"Waiting to sync","مصفوفة البنود والعملاء":"Items and customers matrix","القيمة الإجمالية":"Total value","لا توجد بنود مطابقة للبحث أو التصنيف":"No items match the search or category","دوس على التصنيف يفتحه ويقفله، واضغط إيموجي البند عشان تروح له في إدارة البنود، واضغط كمية عميل عشان تروح لنفس البند في حسابه":"Tap a category to open or close it, tap an item emoji to open it in item management, and tap a customer quantity to go to the same item in their account","اضغط كمية عميل عشان تروح لنفس البند في حسابه، والتعديل من ملخص حساب العميل":"Tap a customer quantity to go to the same item in their account; edit from the customer account summary","عرض البند في حساب العميل":"Show the item in the customer account","عرض البند في إدارة البنود":"Show the item in item management","البند مش موجود في إدارة البنود حاليًا":"This item is no longer in item management","البند مش موجود في حساب العميل حاليًا":"This item is no longer in the customer account","كل بند وتحته العملاء اللي طلبوه":"Each item with the customers who ordered it below","ابحث عن بند":"Search for an item","للعرض والمعرفة فقط، والتعديل من ملخص حساب العميل":"For viewing only; edit from the customer account summary","مسجل":"Registered","اتحفظ في التنزيلات":"Saved to Downloads","تعذر حفظ الملف في التنزيلات":"Could not save the file to Downloads","طلبات الأشخاص":"People orders","الأشخاص والحسابات":"People and accounts","إجمالي طلبات الأشخاص":"People orders total","إجمالي الأشخاص":"Total people","ملخص حساب الشخص":"Person account summary","إضافة منتج للشخص":"Add a product to the person","تعديل الشخص":"Edit person","اسم الشخص *":"Person name *","ملخص حسابات الأشخاص":"People accounts summary","تفاصيل الأشخاص":"People details","الشخص":"Person","لا يوجد أشخاص بعد. اضغط «إضافة شخص جديد».":"No people yet. Tap “Add a new person”.","لا يوجد أشخاص":"No people","لا توجد بنود في حسابات الأشخاص":"No items in people accounts","تصفير حساب الشخص":"Reset person account","طلب مؤكد":"Confirmed order","اختر المنتج *":"Choose the product *","فيه شخص بنفس الاسم بالفعل":"A person with this name already exists","لا توجد بنود مجهزة لإضافتها للسلة":"No prepared items to add to the cart","من أرشيف ما قبل التصفير":"From the pre-reset archive","أرشيف التصفير":"Reset archive","جارٍ تحميل أرشيف التصفير...":"Loading the reset archive…","لسه ما فيش تصفير محفوظ.":"No saved reset yet.","تعذر تحميل أرشيف التصفير. راجع الاتصال وجرب تاني.":"Could not load the reset archive. Check your connection and try again.","تعذر فتح أرشيف التصفير. جرّب تاني.":"Could not open the reset archive. Try again.","سجّل الدخول بحساب المدير لعرض أرشيف التصفير.":"Sign in with the admin account to see the reset archive.","الجدول المجمع":"Combined table","إجمالي الطلبات":"Orders total","حصة من مبلغ التوصيل":"Delivery share","غير المدفوع":"Unpaid","الهاتف":"Phone","حتى تظهر الحسابات المسجلة في نافذة إدارة العملاء.\n    // يكتب كل مستخدم بيانات حسابه بنفسه، بينما يقرأ المدير القائمة كاملة وفق قواعد":"before the registered accounts appear in the Customers screen.","عرض بيانات الحسابات المسجلة في قاعدة متجري. هذه اللوحة للعرض والمتابعة فقط في هذه المرحلة؛ لا تحذف أو تعدّل بيانات المستخدمين":"Shows the registered accounts in the Matgary database. This panel is read-only at this stage: do not delete or edit user data.","أدخل اسم الشخص، ثم اختر البند والكمية. يمكنك إضافة أكثر من بند لكل شخص وأكثر من شخص للطلب نفسه":"Enter the person's name, then pick the item and quantity. You can add more than one item per person, and more than one person to the same order.","بيقرأ الأعمدة بأسمائها أو بترتيبها، ويفهم الأرقام العربية، ويوريك معاينة قبل الحفظ":"Reads the columns by name or by order, understands Arabic numerals, and shows a preview before saving","يمكنك تعديل الاسم ورقم الجوال فقط. البريد الإلكتروني لا يمكن تغييره من هذه النافذة":"You can edit the name and mobile number only. The email cannot be changed from this window.","ترحيل آمن لمرة واحدة: المدير وحده يستطيع نقل قائمته القديمة إلى الكتالوج المشترك":"One-time safe migration: only the admin can move the old list into the shared catalog","حساب تسجيل الدخول نفسه لا يمكن حذفه من داخل التطبيق، لكنه سيُوقف من الشراء":"The sign-in account itself cannot be deleted from inside the app, but it will be blocked from buying","، عدّل براحتك، وبعدين انسخ الصفوف كلها والصقها تحت في مربع «لصق البنود»":", edit freely, then copy all the rows and paste them below in the \"Paste items\" box","لا نكتب بيانات افتراضية أو قائمة منتجات خاصة بالعميل إلى قاعدة البيانات":"No default data or customer-specific product list is written to the database","يتم توزيع هذا المبلغ على العملاء بنسبة إجمالي كل عميل من الإجمالي العام":"This amount is split across customers in proportion to each customer's share of the overall total.","تم حفظ الاسم والرقم، لكن المقدم لم يُحفظ. راجع صلاحية الكتابة في":"The name and number were saved, but the deposit was not. Check write permission in","تحذير: سيتم مسح جميع البيانات الحالية واستبدالها ببيانات الملف":"Warning: all current data will be erased and replaced with the file's data","تعذر تحميل ملخص الأشخاص. تحقق من صلاحية قراءة حسابك في المسار":"Could not load the people summary. Check your account's read permission on path","تم تحديث السعر محلياً، لكن تعذر مزامنة بعض الطلبات القديمة مع":"The price was updated locally, but some old orders could not be synced with","الطلبات الحالية والمسودات (تتمسح المسودة بعد تقديم الطلب)":"Current orders and drafts (kept even after adding them to the cart)","الصق هنا الصفوف المنسوخة من الشيت، وبعدين اضغط «لصق البنود»":"Paste the rows copied from the sheet here, then press \"Paste items\"","تم حفظ الاسم والرقم والمقدم (الاسم محفوظ في مساحة المدير)":"Name, number and deposit saved (the name is stored in the admin area)","ومقدمه من قاعدة البيانات، وسيختفي العميل من قائمة العملاء":"and their deposit from the database, and the customer will disappear from the customers list","سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على":"Sign in to sync your products and orders securely with your","لم يتم العثور على قائمة قديمة. أضف البنود من حساب المدير":"No old list was found. Add the items from the admin account","هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب":"This email is already registered. Sign in instead of creating an account","قائمة البنود المشتركة لم تُجهز بعد. يرجى مراجعة المدير":"The shared item list is not ready yet. Please check with the admin","مش متحمّل. اتأكد من اتصال النت وحدّث الصفحة وجرب تاني":"It did not load. Check your internet connection, refresh the page and try again","توجد بيانات غير صحيحة في السلة. راجع البنود والكميات":"The cart has invalid data. Review the items and quantities","تعذر تحديث طلبات العملاء المسجلين. تأكد من صلاحيات":"Could not update registered customers' orders. Check permissions on","تعذر حفظ التعديل. تحقق من صلاحية المدير للكتابة في":"Could not save the change. Check the admin's write permission in","تعذر فتح الطباعة. تأكد من إضافة جسر الطباعة في كود":"Could not open printing. Make sure the print bridge is added in the","سجّل الدخول واتصل بقاعدة البيانات قبل تأكيد الشراء":"Sign in and connect to the database before confirming the purchase","هذه الصفحة متاحة لحساب العميل فقط بعد تسجيل الدخول":"This page is available to the customer account only after signing in","تعذر حفظ الطلب. لم يتم تفريغ السلة؛ تحقق من قواعد":"Could not save the order. The cart was not cleared; check the rules in","تم حذف طلبات العميل ومقدمه وإيقاف حسابه من الشراء":"The customer's orders and deposit were deleted and their account was blocked from buying","تمت إضافة الطلبات للسلة مع الاحتفاظ بملخص الأشخاص":"Orders added to the cart, keeping the people summary","اضغط للترتيب تصاعديًا أو تنازليًا حسب سعر الوحدة":"Tap to sort ascending or descending by unit price","تعذر حذف الطلب. تحقق من صلاحية المدير للكتابة في":"Could not delete the order. Check the admin's write permission in","لا توجد حسابات عملاء مسجلة في قاعدة البيانات بعد":"No registered customer accounts in the database yet","الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص":"Registered orders have no items linked to people","تشمل: المنتجات • العملاء • السلة • مبلغ التوصيل":"Includes: products • customers • cart • delivery amount","تم تسجيل طلبك بنجاح. لا يوجد دفع إلكتروني مطلوب":"Your order was recorded successfully. No online payment is required","تعذر حفظ التغييرات في السحابة. تحقق من الاتصال":"Could not save changes to the cloud. Check the connection","تم تحميل قائمة البنود المشتركة وبيانات حسابك":"The shared item list and your account data were loaded","لا توجد منتجات تطابق البحث أو التصنيف المحدد":"No products match the search or the selected category","لا توجد طلبات لهذا العميل لإنشاء كشف الحساب":"This customer has no orders to build a statement from","تعذر حفظ المقدم. تحقق من صلاحية الكتابة في":"Could not save the deposit. Check write permission in","كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل":"Weak password. Use at least 6 characters","هل تريد تسجيل الخروج؟ البيانات المحفوظة في":"Sign out? Data saved in","تعذر تحميل بيانات الحسابات. تأكد من قواعد":"Could not load accounts data. Check the rules in","الكمية المطلوبة (يمكن إدخال 0.5 أو 1.25)":"Required quantity (0.5 or 1.25 allowed)","افتراضياً: تحديث المكرر بالحقول الجديدة":"Default: update duplicates with the new fields","إعدادات هذه النافذة مخصصة لحساب العميل":"This window's settings belong to the customer account","تعذر التحقق من حسابك. أعد تسجيل الدخول":"Could not verify your account. Sign in again","تم إنشاء هذا الكشف بواسطة تطبيق المتجر":"This statement was generated by the Matgary app","حسابك موقوف من الشراء. تواصل مع المتجر":"Your account is blocked from buying. Contact the store","لا توجد منتجات مطابقة للبحث أو التصنيف":"No products match the search or category","تعذر الاتصال بالإنترنت. حاول مرة أخرى":"Could not connect to the internet. Try again","سجّل الدخول أولاً لإضافة البنود للسلة":"Sign in first to add items to the cart","اضغط «نسخ البنود» وهتلاقي البنود هنا":"Press \"Copy items\" and the items will appear here","أدخل البريد الإلكتروني وكلمة المرور":"Enter the email and password","استبدال كامل (مسح البيانات الحالية)":"Full replace (erase current data)","الاسم طويل جداً (60 حرفاً كحد أقصى)":"Name is too long (60 characters max)","تعديل بيانات العميل متاح للمدير فقط":"Editing customer data is admin-only","تعذر تحميل بياناتك. تحقق من صلاحيات":"Could not load your data. Check permissions on","تعذر حفظ الاسم والرقم. راجع صلاحيات":"Could not save the name and number. Check the permissions on","لا توجد بنود تطابق البحث أو التصنيف":"No items match the search or category","محاولات كثيرة. انتظر قليلاً ثم حاول":"Too many attempts. Wait a moment and try again","اضغط لاختيار ملف النسخة الاحتياطية":"Tap to choose the backup file","تعديل قائمة البنود متاح للمدير فقط":"Editing the item list is admin-only","تم إرسال الكشف إلى خدمة الطباعة في":"Statement sent to the print service on","تم التنزيل. افتح الملف واضغط طباعة":"Downloaded. Open the file and press Print","أدوات الإدارة على الصفحة الرئيسية":"Admin tools on the home page","اضغط تحديث البيانات لعرض الحسابات":"Press Refresh to load the accounts","اكتب أول حرف لعرض البنود المشابهة":"Type the first letter to see matching items","الكمية يجب أن تكون 0.01 على الأقل":"Quantity must be at least 0.01","تم حذف طلبات العميل، لكن لم يكتمل":"The customer's orders were deleted, but this did not complete:","تم حفظ الطلب وإعادة حساب الإجمالي":"Order saved and the total recalculated","كلمة المرور يجب ألا تقل عن 6 أحرف":"Password must be at least 6 characters","لا توجد طلبات شراء مؤكدة حتى الآن":"No confirmed purchase orders yet","هذه الصفحة مخصصة لحساب المدير فقط":"This page is for the admin account only","تصدير كشف الحساب متاح للمدير فقط":"Exporting the statement is admin-only","سيتم عرض كل الحقول قبل الاستيراد":"All fields will be shown before importing","صيغة البريد الإلكتروني غير صحيحة":"The email format is not valid","فشل تحميل بيانات المدير. المرحلة":"Failed to load admin data. Stage","الملف لا يحتوي على بيانات صالحة":"The file has no valid data","قاعدة البيانات غير متصلة حالياً":"The database is not connected right now","الكمية يجب أن تكون 1 على الأقل":"Quantity must be at least 1","الكمية يجب أن تكون أكبر من صفر":"Quantity must be greater than zero","تم حذف الطلب وتحديث الإجماليات":"Order deleted and totals updated","تم حفظ اسم ورقم العميل والمقدم":"Customer name, number and deposit saved","لا توجد بنود في حسابات العملاء":"No items in the customer accounts","إدارة البنود متاحة للمدير فقط":"Item management is admin-only","إضافة البنود متاحة للمدير فقط":"Adding items is admin-only","هل أنت متأكد من حذف الطلب رقم":"Are you sure you want to delete order number","؛ لا تصفّره عند تسجيل الدخول":"; do not reset it at sign-in","اختر منتجاً من القائمة أولاً":"Pick a product from the list first","البنود المجمعة (حسب التصنيف)":"Aggregated items (by category)","تعذر الحفظ. تأكد من أن قواعد":"Could not save. Make sure the rules in","نسخ ولصق (يشتغل جوه التطبيق)":"Copy and paste (works inside the app)","هذه الوظيفة متاحة للمدير فقط":"This feature is admin-only","أدخل كمية صحيحة أكبر من صفر":"Enter a valid quantity greater than zero","إضافة بند من قائمة المنتجات":"Add an item from the product list","الصق البنود في المربع الأول":"Paste the items in the first box","تخطي المكرر بدلاً من تحديثه":"Skip duplicates instead of updating them","أضف بنداً واحداً على الأقل":"Add at least one item","اضغط لتعديل الكمية المباشر":"Tap to edit the quantity directly","اكتب اسم المنتج أو التصنيف":"Type the product name or category","البنود المجمعة حسب التصنيف":"Aggregated items by category","تم تصدير النسخة الاحتياطية":"Backup exported","جارٍ تحميل بيانات الحسابات":"Loading accounts data","حذف البنود متاح للمدير فقط":"Deleting items is admin-only","حذف العميل متاح للمدير فقط":"Deleting a customer is admin-only","غير مصرح بتعديل هذا الحساب":"Not allowed to edit this account","قراءة المنتجات المشتركة من":"Reading the shared products from","تحقق من الاتصال بالإنترنت":"Check the internet connection","تم استعادة البيانات بنجاح":"Data restored successfully","تم حفظ مقدم العميل المسجل":"The registered customer's deposit was saved","تمت إضافة البند إلى الطلب":"Item added to the order","حذف الطلب متاح للمدير فقط":"Deleting an order is admin-only","لا توجد بنود متاحة حالياً":"No items available right now","يمكن إدخال كسور (مثل 2.5)":"Decimals allowed (e.g. 2.5)","إجمالي الطلب بعد التعديل":"Order total after the change","إنشاء سجل حساب المدير في":"Creating the admin account record in","تصدير البنود الحالية فقط":"Export current items only","تعذر تحديث سجل العميل في":"Could not update the customer record in","تعذر حذف طلبات العميل من":"Could not delete the customer's orders from","تم حفظ الاسم ورقم الجوال":"Name and mobile number saved","جارٍ تحميل بيانات الحساب":"Loading account data","لا يمكن التراجع عن الحذف":"The deletion cannot be undone","لا يوجد حساب بهذا البريد":"No account with this email","لم يتم العثور على العميل":"Customer not found","التعديل متاح للمدير فقط":"Editing is admin-only","بيانات الدخول غير صحيحة":"Sign-in details are incorrect","تجهيز طلبات أكثر من شخص":"Prepare orders for several people","تعديل الطلب وإضافة بنود":"Edit the order and add items","تعديل طلب العميل المسجل":"Edit the registered customer's order","جارٍ تحميل بيانات حسابك":"Loading your account data","حفظ المنتجات القديمة في":"Saving the old products in","دمج مع البيانات الحالية":"Merge with current data","لا بنود في النص الملصوق":"No items in the pasted text","لم يتم العثور على الطلب":"Order not found","إجمالي الطلبات الحالية":"Total current orders","إضافة كل الطلبات للسلة":"Add all orders to the cart","الحساب موقوف من الشراء":"The account is blocked from buying","قراءة بيانات الحساب من":"Reading the account data from","لم تتم إضافة طلبات بعد":"No orders added yet","لم نتمكن من قراءة بنود":"We could not read items","أدخل كمية أكبر من صفر":"Enter a quantity greater than zero","إدارة البنود والأسعار":"Items and prices","اكتب اسم العميل أولاً":"Enter the customer name first","الإجمالي شامل التوصيل":"Total including delivery","تم تحديث بيانات حسابك":"Your account data was updated","كلمة المرور غير صحيحة":"Incorrect password","لا توجد بنود في الطلب":"No items in the order","لا يوجد ملف لاستعادته":"No file to restore","لوحة الإدارة الرئيسية":"Main admin panel","مبلغ التوصيل الإجمالي":"Total delivery amount","اكتب اسم الشخص أولاً":"Enter the person's name first","الكمية (تقبل الكسور)":"Quantity (decimals allowed)","غير مصرح بحفظ المقدم":"Not allowed to save the deposit","لا توجد نتائج مطابقة":"No matching results","للسماح للمدير بقراءة":"to let the admin read","العودة للوضع الفاتح":"Back to light mode","المستحق غير المدفوع":"Unpaid balance","تعديل بيانات العميل":"Edit customer data","تفاصيل الحساب العام":"General account details","رقم الجوال غير صحيح":"Mobile number is not valid","صادر من هذا التطبيق":"exported from this app","قراءة ملف الحساب من":"Reading the account file from","لم يتغير أي شيء آخر":"Nothing else changed","ملخص حسابات العملاء":"Customer accounts summary","نسخة احتياطية كاملة":"Full backup","يمكن إدخال كسور مثل":"decimals such as","تسمح للعميل بتعديل":"lets the customer edit","تعذر إتمام العملية":"Could not complete the operation","تفعيل الوضع الداكن":"Turn on dark mode","جارٍ حفظ التعديلات":"Saving changes","عدد حسابات العملاء":"Number of customer accounts","لا يوجد ما يُستورد":"Nothing to import","لم يتم اختيار عميل":"No customer selected","أدخل سعراً صحيحاً":"Enter a valid price","إجمالي كل الأشخاص":"Total for all people","إضافة البند للشخص":"Add item to the person","إضافة منتج للحساب":"Add a product to the account","إضافة بند آخر":"Add another item","حفظ الطلب":"Save order","بنود الطلب":"Order items","إجمالي البنود المجهزة":"Prepared items total","اتضاف البند، اختر بند تاني أو احفظ الطلب":"Item added. Pick another item or save the order","أضيف الطلب للحساب وهيظهر عند العميل في طلباته السابقة":"Order added to the account and will show in the customer's previous orders","اختر بنداً صحيحاً":"Choose a valid item","البريد الإلكتروني":"Email","الخصم يجب أن يكون":"Discount must be","العملاء والحسابات":"Customers and accounts","تصدير كل البيانات":"Export all data","تعذر تسجيل الخروج":"Could not sign out","تغيير وضع الألوان":"Change colour mode","جارٍ تحميل الملخص":"Loading the summary","جارٍ تحميل طلباتك":"Loading your orders","سجّل الدخول أولاً":"Sign in first","طلبات أكثر من شخص":"Orders for several people","كيلو / حبة / علبة":"kilo / piece / box","لا يمكن مسح الاسم":"Name cannot be empty","لا يمكن مسح السعر":"Price cannot be empty","ابحث باسم المنتج":"Search by product name","اضغط لاختيار ملف":"Tap to choose a file","اكتب الاسم أولاً":"Enter the name first","التاريخ غير متاح":"Date not available","الرجوع بزر الفون":"go back with the phone button","العميل غير موجود":"Customer not found","الكمية غير صحيحة":"Invalid quantity","بدء تحميل الحساب":"Starting to load the account","تعذر قراءة الملف":"Could not read the file","جارٍ تسجيل الطلب":"Recording the order","طلباتك بين ايديك":"Your orders, in your hands","غير مصرح بالوصول":"Access not allowed","لا يوجد رقم جوال":"No mobile number","مثال: سوبر ماركت":"e.g. Supermarket","ملخص حساب العميل":"Customer account summary","أدخل اسم العميل":"Enter the customer name","إجراءات الإدارة":"Admin actions","إجمالي الحسابات":"Total accounts","إضافة إلى السلة":"Add to cart","إضافة عميل جديد":"Add a new customer","إنشاء حساب جديد":"Create a new account","إيقاف الحساب في":"Blocking the account in","ابحث باسم البند":"Search by item name","استيراد / تصدير":"Import / export","اسم البند مطلوب":"Item name is required","البريد غير متاح":"Email not available","البند غير موجود":"Item not found","المقدم غير صحيح":"Invalid deposit","تعذر قراءة النص":"Could not read the text","تم تعديل الكمية":"Quantity updated","غير مصرح بالحفظ":"Not allowed to save","لدي حساب بالفعل":"I already have an account","مثال: كيلو، حبة":"e.g. kilo, piece","مسجل لديه طلبات":"with registered orders","مسجل بلا طلبات":"registered with no orders","أدخل اسم البند":"Enter the item name","إجمالي العملاء":"Total customers","إجمالي الكميات":"Total quantities","إضافة بند جديد":"Add a new item","اختيارات سريعة":"Quick picks","استعادة النسخة":"Restore the backup","الإجمالي العام":"Grand total","البنود المجمعة":"Aggregated items","الرمز التعبيري":"Emoji","السعر الإجمالي":"Total price","الصيغ المدعومة":"Supported formats","تاريخ غير متاح":"Date not available","تحديث البيانات":"Refresh data","تعذر إنشاء ملف":"Could not create the file","تفاصيل العملاء":"Customer details","جاهز للاستعادة":"Ready to restore","حفظ كشف الحساب":"Save the statement","خروج من الحساب":"Sign out","سماعات لاسلكية":"Wireless earphones","طباعة / حفظ كـ":"Print / save as","كمية غير صحيحة":"Invalid quantity","لا بنود في ملف":"No items in the file","لا توجد منتجات":"No products","إجمالي البنود":"Items subtotal","إجمالي الحساب":"Account total","إجمالي المقدم":"Total deposits","إدارة العملاء":"Customers","إعدادات حسابي":"My account settings","الخصم بين 0 و":"Discount is between 0 and","الصيغة: الاسم":"Format: name","بند غير معروف":"Unknown item","بند. الصقه في":"item. Paste it in","تاريخ التسجيل":"Sign-up date","تحديث الطلبات":"Updating orders","تعديل التصنيف":"Edit category","تفاصيل الحساب":"Account details","تم تسجيل طلبك":"Your order was recorded","حذف حساب عميل":"Delete a customer account","حفظ التعديلات":"Save changes","خطأ غير معروف":"Unknown error","سيتم تحديثهم)":"will be updated)","شاشة 6.5 بوصة":"6.5-inch screen","كشف حساب عميل":"Customer statement","لا بنود صالحة":"No valid items","لا يوجد عملاء":"No customers","لصق البنود من":"Paste items from","لم تُحدّث بعد":"not updated yet","مبلغ غير صحيح":"Invalid amount","ملخص الحسابات":"Accounts summary","هل أنت متأكد؟":"Are you sure?","إتمام الشراء":"Complete purchase","إدارة البنود":"Items","إنشاء الحساب":"Create account","اسم غير مسجل":"unregistered name","السعر الفعلي":"Effective price","السلة فارغة!":"The cart is empty!","المبلغ (ج.م)":"Amount (EGP)","المقدم (ج.م)":"Deposit (EGP)","بند • الصافي":"items • net","تسجيل الدخول":"Sign in","تصفير الحساب":"Reset the account","تعديل الحساب":"Edit account","تعديل العميل":"Edit customer","تعديل الوحدة":"Edit unit","تعذر التنزيل":"Could not download","جارٍ الاتصال":"Connecting","راجع صلاحيات":"check the permissions on","طلب • الصافي":"orders • net","قائمة البنود":"Item list","كل التصنيفات":"All categories","لا توجد بنود":"No items","لوحة الإدارة":"Admin panel","مبلغ التوصيل":"Delivery amount","معرّف الحساب":"Account ID","مقاومة للماء":"Water resistant","ملخص الأشخاص":"People summary","ملف غير صالح":"Invalid file","أدخل الكمية":"Enter the quantity","أضيف للحساب":"added to the account","إضافة للسلة":"Add to cart","اختر المنتج":"Choose the product","السعر (ج.م)":"Price (EGP)","السلة فارغة":"The cart is empty","تعديل الاسم":"Edit name","تعديل البند":"Edit item","تعديل الخصم":"Edit discount","تعديل السعر":"Edit price","حاسوب محمول":"Laptop","حصة التوصيل":"Delivery share","ستظل موجودة":"will stay","عدد الطلبات":"Orders count","عدد الوحدات":"Units","كلمة المرور":"Password","إضافة عميل":"Add customer","إلكترونيات":"Electronics","اسم العميل":"Customer name","اسم المنتج":"Product name","البنود فقط":"Items only","الملف صالح":"The file is valid","بدون تصنيف":"Uncategorised","تصفير حساب":"Reset account","تعذر تهيئة":"Could not initialise","تعذر قراءة":"Could not read","تم التصفير":"Reset done","جارٍ الحذف":"Deleting","جارٍ الحفظ":"Saving","حالة الدفع":"Payment status","رقم الجوال":"Mobile number","سعر الوحدة":"Unit price","سوبر ماركت":"Supermarket","عدد البنود":"Items count","قارئ ملفات":"File reader","لا بنود في":"No items in","لصق البنود":"Paste items","متبقي عليه":"owes","مثال: أحمد":"e.g. Ahmed","نسبة الخصم":"Discount %","نسخ البنود":"Copy items","نسخة شاملة":"Full backup","هذا العميل":"this customer","آخر تحديث":"Last update","أحمد محمد":"Ahmed Mohamed","إلى السلة":"to the cart","اسم البند":"Item name","اسم الشخص":"Person's name","اكتب اسمك":"Enter your name","الخصم (%)":"Discount (%)","بدون اسم)":"no name)","تمت إضافة":"Added","حذف الطلب":"Delete order","حذف نهائي":"Delete permanently","رقم الطلب":"Order number","رمز الخطأ":"Error code","ساعة ذكية":"Smart watch","سعر البيع":"Sale price","غير مدفوع":"Unpaid","احتياطية":"backup","الإجمالي":"Total","الإيموجي":"Emoji","التفاصيل":"Details","المنتجات":"Products","بدون رمز":"no code","تم الحذف":"Deleted","تم الحفظ":"Saved","تم المسح":"Cleared","تم تصدير":"Exported","سيتم حذف":"will be deleted","غير صالح":"invalid","غير متاح":"not available","غير مسجل":"not registered","في السلة":"in the cart","كشف حساب":"Statement","كل طلبات":"all orders of","متبقي له":"has left","مرتب حسب":"sorted by","هاتف ذكي":"Smartphone","والاتصال":"and connect","وصف قصير":"Short description","استيراد":"Import","التاريخ":"Date","التصنيف":"Category","التوصيل":"Delivery","العملاء":"Customers","المجموع":"Sum","المدفوع":"Paid","تصنيفات":"categories","تلقائي)":"auto)","خصم:0))":"discount:0))","طلب رقم":"Order number","طلب عام":"General order","لا بنود":"No items","ملاحظات":"Notes","وحسابه؟":"and their account?","إيموجي":"emoji","البنود":"Items","الجوال":"Mobile","الصافي":"Net","العميل":"Customer","القياس":"Size","القيمة":"Value","الكمية":"Qty","المصدر":"Source","المقدم":"Deposit","المنتج":"Product","الوحدة":"Unit","ايموجي":"emoji","بالسلة":"in the cart","بلوتوث":"Bluetooth","بنود))":"items))","تحديث)":"Refresh)","تفاصيل":"Details","للعميل":"for the customer","محذوف)":"deleted)","معاينة":"Preview","منتجات":"products","أصناف":"items","أونصة":"ounce","إضافة":"Add","إغلاق":"Close","إلغاء":"Cancel","اتنسخ":"copied","الاسم":"Name","البحث":"Search","البند":"Item","الخصم":"Discount","الرمز":"Code","السعر":"Price","السلة":"Cart","الطلب":"Order","الفئة":"Group","الوصف":"Description","باوند":"pound","تحديث":"Refresh","تصنيف":"Category","تعديل":"Edit","تقليل":"Decrease","تنزيل":"Download","حسابي":"My account","زيادة":"Increase","عملاء":"customers","متبقي":"remaining","متجري":"Matgary","مدفوع":"Paid","مسودة":"Draft","معالج":"Processor","ملعقة":"spoon","موقوف":"Blocked","الكل":"All","بنود":"items","تخطي":"Skip","جرام":"gram","جنيه":"EGP","حساب":"Account","خروج":"Sign out","خصم!":"discount!","داخل":"inside","ريال":"SAR","سعر)":"price)","صالح":"valid","عادي":"normal","فاضي":"empty","كمية":"qty","كيلو":"kilo","مسدد":"settled","مكرر":"duplicate","ملخص":"Summary","نسخة":"copy","وحدة":"unit","اسم":"name","بحث":"Search","بند":"item","ج.م":"EGP","حبة":"piece","حذف":"Delete","حفظ":"Save","خصم":"discount","خطأ":"error","رقم":"number","رمز":"code","سعر":"price","صنف":"item","عدد":"count","عرض":"show","فئة":"group","فقط":"only","كجم":"kg","كشف":"statement","كوب":"cup","كود":"code","لتر":"litre","لصق":"paste","متر":"metre","مسح":"clear","ملف":"file","وصف":"description","أو":"or","تم":"done","جم":"g","سم":"cm","كغ":"kg","مل":"ml","من":"of","سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على Firebase.":"Sign in to sync your products and orders securely with your Firebase account.","ملف JSON صادر من هذا التطبيق":"JSON file exported from this app","اضغط لاختيار ملف JSON أو TXT أو Excel":"Tap to choose a JSON, TXT or Excel file","Excel: الاسم ":" الوحدة | السعر | الخصم | التصنيف | الإيموجي | الوصف|Excel: name | unit | price | discount | category | emoji | description","اسم ":" سعر|name | price","🔍 بحث":"🔍 Search","لا نمنع تسجيل الدخول إذا كانت قواعد":"We don't block sign-in if the rules in","علبة":"box","بقالة":"groceries","كيس":"bag","كرتونة":"carton","زجاجة":"bottle","عبوة":"pack","قطعة":"piece","صندوق":"box","استعادة نسخة ما قبل التصفير":"Restore the pre-reset backup","تاريخ النسخة:":"Backup date:","رقم النسخة:":"Backup ID:","مقدمات:":"deposits:","بقيمة":"totalling","عملاء القائمة:":"Customers in the list:","بنودهم:":"their items:","مقدمهم:":"their deposit:","الاستعادة بترجّع الطلبات والمقدمات والبنود اللي كانت وقت النسخة. مش بتمسح أي طلب اتسجل بعد التصفير. لو شغّلت الاستعادة مرتين، نفس البيانات بتتكتب تاني من غير تكرار.":"Restoring brings back the orders, deposits and items as they were at the time of the backup. It does not delete any order placed after the reset. Running it twice writes the same data again without duplicating it.","جارٍ قراءة النسخة...":"Reading the backup...","استعادة":"Restore","جارٍ الاستعادة...":"Restoring...","١/٢ — استعادة البيانات...":"1/2 - restoring the data...","٢/٢ — التأكد من الاستعادة...":"2/2 - checking the restore...","تمت الاستعادة واتأكدنا منها: الطلبات والمقدمات وبنود العملاء رجعوا زي ما كانوا في النسخة بالحرف.":"Restore done and verified: orders, deposits and customer items are back exactly as they were in the backup.","الاستعادة اتنفذت لكن التأكد ما طابقش كله. راجع القائمة، والنسخة لسه محفوظة.":"The restore ran but the check did not match completely. Check the list; the backup is still saved.","الأرقام اتغيرت من وقت ما فتحت المراجعة (طلب جديد أو تعديل). دي الأرقام الجديدة، ومفيش حاجة اتمسحت. راجعها تاني.":"The numbers changed since you opened the review (a new order or an edit). These are the new numbers, and nothing was erased. Review them again.","البيانات اتغيرت ومفيش حاجة اتمسحت. اقفل وافتح المراجعة من الأول.":"The data changed and nothing was erased. Close and open the review again.","٠/٤ — التأكد إن البيانات ما اتغيرتش من وقت المراجعة...":"0/4 - checking the data has not changed since the review...","مفيش نسخة احتياطية محفوظة":"No saved backup","تعذرت الاستعادة":"Restore failed","النسخة لسه محفوظة زي ما هي.":"The backup is still saved as it was.","تعذر قراءة النسخة الاحتياطية":"Could not read the backup","نفس البيانات بتتكتب تاني":"the same data is written again","متصفّر":"reset","هيتم مسح بنود":"Items will be cleared for","من العملاء وتصفير مقدمهم.":"customers, and their deposits set to zero.","من العملاء.":"customers.","لو الملف مانزلش لوحده، اضغط زر التحميل تحت.":"If the file did not download by itself, use the download button below.","ملف النسخة الاحتياطية اتنزّل على جهازك.":"The backup file was downloaded to your device.","عملاء:":"customers:","بنود:":"items:","طلبات:":"orders:","مقدم:":"deposit:","آخر تصفير:":"Last reset:","🧨 تصفير البنود والمقدمات":"🧨 Reset items and deposits","يمسح بنود كل عميل ويصفّر مبلغ المقدم، والعملاء نفسهم بيفضلوا زي ما هم بأسمائهم وأرقامهم. مفيش رجوع بعد التنفيذ.":"Clears every customer's items and sets the deposit to zero. The customers themselves stay exactly as they are, names and numbers included. There is no undo.","مراجعة التصفير":"Review the reset","هيتم مسح بنود":"Items will be cleared for","عميل وتصفير مقدمهم.":"customers, and their deposits set to zero.","عملاء القائمة":"Customers in the list","العملاء المسجلين":"Registered customers","بند هيتمسح":"items will be deleted","طلب مسجل":"registered orders","عميل متأثر":"customers affected","مقدم هيتصفّر":"deposit will be zeroed","العميل":"Customer","بنود":"items","طلبات":"orders","مقدم":"deposit","عميل كمان في نفس العملية.":"more customers in the same operation.","اللي هيتم مسحه نهائي: البنود وطلبات العملاء والمقدمات.":"What gets permanently erased: items, customer orders and deposits.","مفيش رجوع.":"There is no undo.","النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.":"A backup is saved and verified first; if it fails, the reset will not run.","متابعة للتأكيد":"Continue to confirm","تأكيد أخير":"Final confirmation","هيتم نهائياً: مسح":"This will permanently delete","بند و":"items and","طلب، وتصفير مقدم":"orders, and zero the deposit of","اكتب كلمة":"Type the word","تحت، وبعدها اضغط الزر الأحمر. النسخة الاحتياطية بتتحفظ الأول، ولو فشلت مفيش حاجة هتتمسح.":"below, then press the red button. The backup is saved first; if it fails nothing is erased.","تنفيذ التصفير":"Run the reset","جارٍ التنفيذ...":"Running...","تم التصفير":"Reset done","بنود اتمسحت":"items deleted","طلبات اتمسحت":"orders deleted","عملاء اتأثروا":"customers affected","مقدم اتصفّر":"deposit zeroed","النسخة الاحتياطية":"Backup","العملاء زي ما هم: الاسم والرقم والحساب ما اتلمسوش.":"Customers are untouched: names, numbers and accounts were not changed.","اللي اتغير: البنود والمقدمات بس.":"What changed: items and deposits only.","قراءة التأكيد":"Verification read","مفيش طلبات متبقية":"no orders left","مفيش مقدمات متبقية":"no deposits left","التأكد من القراءة ما اكتملش، راجع القائمة بنفسك.":"The verification read did not complete; check the list yourself.","تحميل النسخة الاحتياطية":"Download the backup","جارٍ قراءة البيانات...":"Reading the data...","مفيش بنود ولا مقدمات عشان تتصفّر":"There are no items or deposits to reset","تعذر قراءة البيانات، مفيش حاجة اتغيرت.":"Could not read the data; nothing changed.","تعذر قراءة المقدمات من قاعدة البيانات، فالتصفير مش هيشتغل. مفيش حاجة اتغيرت.":"Could not read the deposits from the database, so the reset will not run. Nothing changed.","قاعدة البيانات غير متصلة حالياً.":"The database is not connected right now.","عملاء القائمة:":"Customers in the list:","العملاء المسجلين:":"Registered customers:","تعذر التنفيذ قبل أي مسح، مفيش حاجة اتغيرت.":"The reset stopped before anything was erased; nothing changed.","النسخة الاحتياطية فشلت، فالتصفير مرفوض ومفيش حاجة اتغيرت.":"The backup failed, so the reset was refused and nothing changed.","مفيش حاجة تتصفّر.":"Nothing to reset.","التصفير اتنفذ لكن التأكد من النتيجة ما اكتملش. النسخة الاحتياطية محفوظة:":"The reset ran but the result check did not complete. Backup saved:","التصفير تم، والتأكد من القراءة وافق. النسخة الاحتياطية:":"The reset ran and the verification read agrees. Backup:","افتح المراجعة من الأول":"Open the review again first","مفيش نسخة احتياطية محفوظة":"No saved backup","تعذر تحميل النسخة الاحتياطية من قاعدة البيانات":"Could not download the backup from the database","آخر تصفير:":"Last reset:","عميل،":"customers,","طلب، مقدم":"orders, deposit","هذه الوظيفة متاحة للمدير فقط":"This feature is admin-only"};
+var DICT={"ابحث بتاريخ الطلب":"Search by order date","الأحدث أولًا":"Newest first","لا توجد طلبات سابقة مطابقة للبحث.":"No previous orders match the search.","استرداد":"Restore","تأكيد الاسترداد":"Confirm restore","الطلب المختار:":"Selected order:","عملاء":"customers","بند":"items","طلب":"orders","إجمالي البنود":"Items total","التوصيل":"Delivery","المقدم":"Deposit","الصافي":"Net","الطلب المختار هيبقى هو الطلب الحالي.":"The selected order will become the current order.","الطلب الحالي هيتحفظ تلقائيًا في الطلبات السابقة عشان ما يضيعش.":"The current order will be saved automatically in previous orders so it is not lost.","الطلب المسترد هيفضل موجودًا في الطلبات السابقة برضه.":"The restored order will also remain in previous orders.","العملاء العاديون والمسجلون والبنود والمقدم والتوصيل هيرجعوا زي وقت الطلب المختار، وحسابات العملاء المسجلين هتتحدث بنفس البيانات.":"Ordinary and registered customers, items, deposits, and delivery will return as they were in the selected order, and registered customer accounts will be updated with the same data.","تنبيه:":"Note:","حسابات مسجلة كانت في الطلب المسترد واتحذفت بعدها، ومش هترجع من نفسها:":"Registered accounts that were in the restored order and were deleted afterward will not be recreated:","بنودها ومقدمها مش هيتستردوا.":"Their items and deposits will not be restored.","استرداد الطلب السابق متاح للمدير فقط":"Restoring a previous order is admin-only","جارٍ تجهيز تأكيد الاسترداد...":"Preparing restore confirmation...","تعذر تجهيز الاسترداد. راجع الاتصال وجرب تاني، ومفيش حاجة اتغيرت.":"Could not prepare the restore. Check the connection and try again; nothing changed.","جارٍ الاسترداد...":"Restoring...","قبل استرداد":"Before restore","استرداد طلب سابق":"Restore previous order","العمليات المعلقة":"Pending operations","مفيش عمليات معلقة، كل الشغل متزامن":"No pending operations; everything is synced","إعادة المحاولة":"Retry","حذف العملية":"Delete operation","وقت العملية:":"Operation time:","سبب الانتظار:":"Waiting reason:","اتحذفت العملية المعلقة":"Pending operation deleted","تعديل بنود طلب عميل مسجل":"Edit registered customer order items","حذف طلب عميل مسجل":"Delete registered customer order","حفظ طلبات عميل مسجل":"Save registered customer orders","حفظ طلبات العملاء المسجلين":"Save registered customers orders","حفظ الطلبات السابقة لعميل مسجل":"Save registered customer previous orders","نشر حصة توصيل عميل مسجل":"Publish registered customer delivery share","تصفير أشخاص عميل مسجل":"Reset registered customer people","تعديل مقدم عميل مسجل":"Edit registered customer deposit","حفظ مقدمات العملاء المسجلين":"Save registered customers deposits","حفظ أرشيف التصفير":"Save reset archive","حفظ أشخاص عميل مسجل":"Save registered customer people","حفظ بيانات المتجر والعملاء":"Save store and customers data","حفظ بيانات عميل مسجل":"Save registered customer data","حفظ بيانات العملاء المسجلين":"Save registered customers data","نشر ملخص مبلغ التوصيل":"Publish delivery amount summary","حفظ كتالوج المنتجات":"Save products catalog","حفظ أسعار المنتجات":"Save product prices","حفظ بيانات حساب عميل مسجل":"Save registered customer account data","حفظ بيانات الحسابات المسجلة":"Save registered accounts data","حذف بيانات":"Delete data","حفظ بيانات":"Save data","بتاعة حساب تاني، ادخل بنفس الحساب عشان تتزامن":"Belongs to another account; sign in with that account to sync it","وقفت بعد محاولات فاشلة، دوس إعادة المحاولة":"Stopped after failed attempts; tap Retry","مرفوضة بصلاحية، هتطلع من الانتظار وتتحفظ محليًا":"Rejected by permissions; it will leave the queue and be kept locally","مفيش نت، محفوظة على التليفون":"No internet; saved on the phone","النت ضعيف أو بيقطع، هتتبعت لما يقوى":"Weak or dropping internet; it will send when the connection improves","فشلت محاولة قبل كده، مستنية إعادة المحاولة":"A previous attempt failed; waiting to retry","مستنية المزامنة":"Waiting to sync","مصفوفة البنود والعملاء":"Items and customers matrix","القيمة الإجمالية":"Total value","لا توجد بنود مطابقة للبحث أو التصنيف":"No items match the search or category","دوس على التصنيف يفتحه ويقفله، واضغط إيموجي البند عشان تروح له في إدارة البنود، واضغط كمية عميل عشان تروح لنفس البند في حسابه":"Tap a category to open or close it, tap an item emoji to open it in item management, and tap a customer quantity to go to the same item in their account","اضغط كمية عميل عشان تروح لنفس البند في حسابه، والتعديل من ملخص حساب العميل":"Tap a customer quantity to go to the same item in their account; edit from the customer account summary","عرض البند في حساب العميل":"Show the item in the customer account","عرض البند في إدارة البنود":"Show the item in item management","البند مش موجود في إدارة البنود حاليًا":"This item is no longer in item management","البند مش موجود في حساب العميل حاليًا":"This item is no longer in the customer account","كل بند وتحته العملاء اللي طلبوه":"Each item with the customers who ordered it below","ابحث عن بند":"Search for an item","للعرض والمعرفة فقط، والتعديل من ملخص حساب العميل":"For viewing only; edit from the customer account summary","مسجل":"Registered","اتحفظ في التنزيلات":"Saved to Downloads","تعذر حفظ الملف في التنزيلات":"Could not save the file to Downloads","طلبات الأشخاص":"People orders","الأشخاص والحسابات":"People and accounts","إجمالي طلبات الأشخاص":"People orders total","إجمالي الأشخاص":"Total people","ملخص حساب الشخص":"Person account summary","إضافة منتج للشخص":"Add a product to the person","تعديل الشخص":"Edit person","اسم الشخص *":"Person name *","ملخص حسابات الأشخاص":"People accounts summary","تفاصيل الأشخاص":"People details","الشخص":"Person","لا يوجد أشخاص بعد. اضغط «إضافة شخص جديد».":"No people yet. Tap “Add a new person”.","لا يوجد أشخاص":"No people","لا توجد بنود في حسابات الأشخاص":"No items in people accounts","تصفير حساب الشخص":"Reset person account","طلب مؤكد":"Confirmed order","اختر المنتج *":"Choose the product *","فيه شخص بنفس الاسم بالفعل":"A person with this name already exists","لا توجد بنود مجهزة لإضافتها للسلة":"No prepared items to add to the cart","من أرشيف ما قبل التصفير":"From the pre-reset archive","أرشيف التصفير":"Reset archive","جارٍ تحميل أرشيف التصفير...":"Loading the reset archive…","لسه ما فيش تصفير محفوظ.":"No saved reset yet.","تعذر تحميل أرشيف التصفير. راجع الاتصال وجرب تاني.":"Could not load the reset archive. Check your connection and try again.","تعذر فتح أرشيف التصفير. جرّب تاني.":"Could not open the reset archive. Try again.","سجّل الدخول بحساب المدير لعرض أرشيف التصفير.":"Sign in with the admin account to see the reset archive.","الجدول المجمع":"Combined table","إجمالي الطلبات":"Orders total","حصة من مبلغ التوصيل":"Delivery share","غير المدفوع":"Unpaid","الهاتف":"Phone","حتى تظهر الحسابات المسجلة في نافذة إدارة العملاء.\n    // يكتب كل مستخدم بيانات حسابه بنفسه، بينما يقرأ المدير القائمة كاملة وفق قواعد":"before the registered accounts appear in the Customers screen.","عرض بيانات الحسابات المسجلة في قاعدة متجري. هذه اللوحة للعرض والمتابعة فقط في هذه المرحلة؛ لا تحذف أو تعدّل بيانات المستخدمين":"Shows the registered accounts in the Matgary database. This panel is read-only at this stage: do not delete or edit user data.","أدخل اسم الشخص، ثم اختر البند والكمية. يمكنك إضافة أكثر من بند لكل شخص وأكثر من شخص للطلب نفسه":"Enter the person's name, then pick the item and quantity. You can add more than one item per person, and more than one person to the same order.","بيقرأ الأعمدة بأسمائها أو بترتيبها، ويفهم الأرقام العربية، ويوريك معاينة قبل الحفظ":"Reads the columns by name or by order, understands Arabic numerals, and shows a preview before saving","يمكنك تعديل الاسم ورقم الجوال فقط. البريد الإلكتروني لا يمكن تغييره من هذه النافذة":"You can edit the name and mobile number only. The email cannot be changed from this window.","ترحيل آمن لمرة واحدة: المدير وحده يستطيع نقل قائمته القديمة إلى الكتالوج المشترك":"One-time safe migration: only the admin can move the old list into the shared catalog","حساب تسجيل الدخول نفسه لا يمكن حذفه من داخل التطبيق، لكنه سيُوقف من الشراء":"The sign-in account itself cannot be deleted from inside the app, but it will be blocked from buying","، عدّل براحتك، وبعدين انسخ الصفوف كلها والصقها تحت في مربع «لصق البنود»":", edit freely, then copy all the rows and paste them below in the \"Paste items\" box","لا نكتب بيانات افتراضية أو قائمة منتجات خاصة بالعميل إلى قاعدة البيانات":"No default data or customer-specific product list is written to the database","يتم توزيع هذا المبلغ على العملاء بنسبة إجمالي كل عميل من الإجمالي العام":"This amount is split across customers in proportion to each customer's share of the overall total.","تم حفظ الاسم والرقم، لكن المقدم لم يُحفظ. راجع صلاحية الكتابة في":"The name and number were saved, but the deposit was not. Check write permission in","تحذير: سيتم مسح جميع البيانات الحالية واستبدالها ببيانات الملف":"Warning: all current data will be erased and replaced with the file's data","تعذر تحميل ملخص الأشخاص. تحقق من صلاحية قراءة حسابك في المسار":"Could not load the people summary. Check your account's read permission on path","تم تحديث السعر محلياً، لكن تعذر مزامنة بعض الطلبات القديمة مع":"The price was updated locally, but some old orders could not be synced with","الطلبات الحالية والمسودات (تتمسح المسودة بعد تقديم الطلب)":"Current orders and drafts (kept even after adding them to the cart)","الصق هنا الصفوف المنسوخة من الشيت، وبعدين اضغط «لصق البنود»":"Paste the rows copied from the sheet here, then press \"Paste items\"","تم حفظ الاسم والرقم والمقدم (الاسم محفوظ في مساحة المدير)":"Name, number and deposit saved (the name is stored in the admin area)","ومقدمه من قاعدة البيانات، وسيختفي العميل من قائمة العملاء":"and their deposit from the database, and the customer will disappear from the customers list","سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على":"Sign in to sync your products and orders securely with your","لم يتم العثور على قائمة قديمة. أضف البنود من حساب المدير":"No old list was found. Add the items from the admin account","هذا البريد مسجل بالفعل. سجّل الدخول بدلاً من إنشاء حساب":"This email is already registered. Sign in instead of creating an account","قائمة البنود المشتركة لم تُجهز بعد. يرجى مراجعة المدير":"The shared item list is not ready yet. Please check with the admin","مش متحمّل. اتأكد من اتصال النت وحدّث الصفحة وجرب تاني":"It did not load. Check your internet connection, refresh the page and try again","توجد بيانات غير صحيحة في السلة. راجع البنود والكميات":"The cart has invalid data. Review the items and quantities","تعذر تحديث طلبات العملاء المسجلين. تأكد من صلاحيات":"Could not update registered customers' orders. Check permissions on","تعذر حفظ التعديل. تحقق من صلاحية المدير للكتابة في":"Could not save the change. Check the admin's write permission in","تعذر فتح الطباعة. تأكد من إضافة جسر الطباعة في كود":"Could not open printing. Make sure the print bridge is added in the","سجّل الدخول واتصل بقاعدة البيانات قبل تأكيد الشراء":"Sign in and connect to the database before confirming the purchase","هذه الصفحة متاحة لحساب العميل فقط بعد تسجيل الدخول":"This page is available to the customer account only after signing in","تعذر حفظ الطلب. لم يتم تفريغ السلة؛ تحقق من قواعد":"Could not save the order. The cart was not cleared; check the rules in","تم حذف طلبات العميل ومقدمه وإيقاف حسابه من الشراء":"The customer's orders and deposit were deleted and their account was blocked from buying","تمت إضافة الطلبات للسلة مع الاحتفاظ بملخص الأشخاص":"Orders added to the cart, keeping the people summary","اضغط للترتيب تصاعديًا أو تنازليًا حسب سعر الوحدة":"Tap to sort ascending or descending by unit price","تعذر حذف الطلب. تحقق من صلاحية المدير للكتابة في":"Could not delete the order. Check the admin's write permission in","لا توجد حسابات عملاء مسجلة في قاعدة البيانات بعد":"No registered customer accounts in the database yet","الطلبات المسجلة لا تحتوي على بنود مرتبطة بأشخاص":"Registered orders have no items linked to people","تشمل: المنتجات • العملاء • السلة • مبلغ التوصيل":"Includes: products • customers • cart • delivery amount","تم تسجيل طلبك بنجاح. لا يوجد دفع إلكتروني مطلوب":"Your order was recorded successfully. No online payment is required","تعذر حفظ التغييرات في السحابة. تحقق من الاتصال":"Could not save changes to the cloud. Check the connection","تم تحميل قائمة البنود المشتركة وبيانات حسابك":"The shared item list and your account data were loaded","لا توجد منتجات تطابق البحث أو التصنيف المحدد":"No products match the search or the selected category","لا توجد طلبات لهذا العميل لإنشاء كشف الحساب":"This customer has no orders to build a statement from","تعذر حفظ المقدم. تحقق من صلاحية الكتابة في":"Could not save the deposit. Check write permission in","كلمة المرور ضعيفة. استخدم 6 أحرف على الأقل":"Weak password. Use at least 6 characters","هل تريد تسجيل الخروج؟ البيانات المحفوظة في":"Sign out? Data saved in","تعذر تحميل بيانات الحسابات. تأكد من قواعد":"Could not load accounts data. Check the rules in","الكمية المطلوبة (يمكن إدخال 0.5 أو 1.25)":"Required quantity (0.5 or 1.25 allowed)","افتراضياً: تحديث المكرر بالحقول الجديدة":"Default: update duplicates with the new fields","إعدادات هذه النافذة مخصصة لحساب العميل":"This window's settings belong to the customer account","تعذر التحقق من حسابك. أعد تسجيل الدخول":"Could not verify your account. Sign in again","تم إنشاء هذا الكشف بواسطة تطبيق المتجر":"This statement was generated by the Matgary app","حسابك موقوف من الشراء. تواصل مع المتجر":"Your account is blocked from buying. Contact the store","لا توجد منتجات مطابقة للبحث أو التصنيف":"No products match the search or category","تعذر الاتصال بالإنترنت. حاول مرة أخرى":"Could not connect to the internet. Try again","سجّل الدخول أولاً لإضافة البنود للسلة":"Sign in first to add items to the cart","اضغط «نسخ البنود» وهتلاقي البنود هنا":"Press \"Copy items\" and the items will appear here","أدخل البريد الإلكتروني وكلمة المرور":"Enter the email and password","استبدال كامل (مسح البيانات الحالية)":"Full replace (erase current data)","الاسم طويل جداً (60 حرفاً كحد أقصى)":"Name is too long (60 characters max)","تعديل بيانات العميل متاح للمدير فقط":"Editing customer data is admin-only","تعذر تحميل بياناتك. تحقق من صلاحيات":"Could not load your data. Check permissions on","تعذر حفظ الاسم والرقم. راجع صلاحيات":"Could not save the name and number. Check the permissions on","لا توجد بنود تطابق البحث أو التصنيف":"No items match the search or category","محاولات كثيرة. انتظر قليلاً ثم حاول":"Too many attempts. Wait a moment and try again","اضغط لاختيار ملف النسخة الاحتياطية":"Tap to choose the backup file","تعديل قائمة البنود متاح للمدير فقط":"Editing the item list is admin-only","تم إرسال الكشف إلى خدمة الطباعة في":"Statement sent to the print service on","تم التنزيل. افتح الملف واضغط طباعة":"Downloaded. Open the file and press Print","أدوات الإدارة على الصفحة الرئيسية":"Admin tools on the home page","اضغط تحديث البيانات لعرض الحسابات":"Press Refresh to load the accounts","اكتب أول حرف لعرض البنود المشابهة":"Type the first letter to see matching items","الكمية يجب أن تكون 0.01 على الأقل":"Quantity must be at least 0.01","تم حذف طلبات العميل، لكن لم يكتمل":"The customer's orders were deleted, but this did not complete:","تم حفظ الطلب وإعادة حساب الإجمالي":"Order saved and the total recalculated","كلمة المرور يجب ألا تقل عن 6 أحرف":"Password must be at least 6 characters","لا توجد طلبات شراء مؤكدة حتى الآن":"No confirmed purchase orders yet","هذه الصفحة مخصصة لحساب المدير فقط":"This page is for the admin account only","تصدير كشف الحساب متاح للمدير فقط":"Exporting the statement is admin-only","سيتم عرض كل الحقول قبل الاستيراد":"All fields will be shown before importing","صيغة البريد الإلكتروني غير صحيحة":"The email format is not valid","فشل تحميل بيانات المدير. المرحلة":"Failed to load admin data. Stage","الملف لا يحتوي على بيانات صالحة":"The file has no valid data","قاعدة البيانات غير متصلة حالياً":"The database is not connected right now","الكمية يجب أن تكون 1 على الأقل":"Quantity must be at least 1","الكمية يجب أن تكون أكبر من صفر":"Quantity must be greater than zero","تم حذف الطلب وتحديث الإجماليات":"Order deleted and totals updated","تم حفظ اسم ورقم العميل والمقدم":"Customer name, number and deposit saved","لا توجد بنود في حسابات العملاء":"No items in the customer accounts","إدارة البنود متاحة للمدير فقط":"Item management is admin-only","إضافة البنود متاحة للمدير فقط":"Adding items is admin-only","هل أنت متأكد من حذف الطلب رقم":"Are you sure you want to delete order number","؛ لا تصفّره عند تسجيل الدخول":"; do not reset it at sign-in","اختر منتجاً من القائمة أولاً":"Pick a product from the list first","البنود المجمعة (حسب التصنيف)":"Aggregated items (by category)","تعذر الحفظ. تأكد من أن قواعد":"Could not save. Make sure the rules in","نسخ ولصق (يشتغل جوه التطبيق)":"Copy and paste (works inside the app)","هذه الوظيفة متاحة للمدير فقط":"This feature is admin-only","أدخل كمية صحيحة أكبر من صفر":"Enter a valid quantity greater than zero","إضافة بند من قائمة المنتجات":"Add an item from the product list","الصق البنود في المربع الأول":"Paste the items in the first box","تخطي المكرر بدلاً من تحديثه":"Skip duplicates instead of updating them","أضف بنداً واحداً على الأقل":"Add at least one item","اضغط لتعديل الكمية المباشر":"Tap to edit the quantity directly","اكتب اسم المنتج أو التصنيف":"Type the product name or category","البنود المجمعة حسب التصنيف":"Aggregated items by category","تم تصدير النسخة الاحتياطية":"Backup exported","جارٍ تحميل بيانات الحسابات":"Loading accounts data","حذف البنود متاح للمدير فقط":"Deleting items is admin-only","حذف العميل متاح للمدير فقط":"Deleting a customer is admin-only","غير مصرح بتعديل هذا الحساب":"Not allowed to edit this account","قراءة المنتجات المشتركة من":"Reading the shared products from","تحقق من الاتصال بالإنترنت":"Check the internet connection","تم استعادة البيانات بنجاح":"Data restored successfully","تم حفظ مقدم العميل المسجل":"The registered customer's deposit was saved","تمت إضافة البند إلى الطلب":"Item added to the order","حذف الطلب متاح للمدير فقط":"Deleting an order is admin-only","لا توجد بنود متاحة حالياً":"No items available right now","يمكن إدخال كسور (مثل 2.5)":"Decimals allowed (e.g. 2.5)","إجمالي الطلب بعد التعديل":"Order total after the change","إنشاء سجل حساب المدير في":"Creating the admin account record in","تصدير البنود الحالية فقط":"Export current items only","تعذر تحديث سجل العميل في":"Could not update the customer record in","تعذر حذف طلبات العميل من":"Could not delete the customer's orders from","تم حفظ الاسم ورقم الجوال":"Name and mobile number saved","جارٍ تحميل بيانات الحساب":"Loading account data","لا يمكن التراجع عن الحذف":"The deletion cannot be undone","لا يوجد حساب بهذا البريد":"No account with this email","لم يتم العثور على العميل":"Customer not found","التعديل متاح للمدير فقط":"Editing is admin-only","بيانات الدخول غير صحيحة":"Sign-in details are incorrect","تجهيز طلبات أكثر من شخص":"Prepare orders for several people","تعديل الطلب وإضافة بنود":"Edit the order and add items","تعديل طلب العميل المسجل":"Edit the registered customer's order","جارٍ تحميل بيانات حسابك":"Loading your account data","حفظ المنتجات القديمة في":"Saving the old products in","دمج مع البيانات الحالية":"Merge with current data","لا بنود في النص الملصوق":"No items in the pasted text","لم يتم العثور على الطلب":"Order not found","إجمالي الطلبات الحالية":"Total current orders","إضافة كل الطلبات للسلة":"Add all orders to the cart","الحساب موقوف من الشراء":"The account is blocked from buying","قراءة بيانات الحساب من":"Reading the account data from","لم تتم إضافة طلبات بعد":"No orders added yet","لم نتمكن من قراءة بنود":"We could not read items","أدخل كمية أكبر من صفر":"Enter a quantity greater than zero","إدارة البنود والأسعار":"Items and prices","اكتب اسم العميل أولاً":"Enter the customer name first","الإجمالي شامل التوصيل":"Total including delivery","تم تحديث بيانات حسابك":"Your account data was updated","كلمة المرور غير صحيحة":"Incorrect password","لا توجد بنود في الطلب":"No items in the order","لا يوجد ملف لاستعادته":"No file to restore","لوحة الإدارة الرئيسية":"Main admin panel","مبلغ التوصيل الإجمالي":"Total delivery amount","اكتب اسم الشخص أولاً":"Enter the person's name first","الكمية (تقبل الكسور)":"Quantity (decimals allowed)","غير مصرح بحفظ المقدم":"Not allowed to save the deposit","لا توجد نتائج مطابقة":"No matching results","للسماح للمدير بقراءة":"to let the admin read","العودة للوضع الفاتح":"Back to light mode","المستحق غير المدفوع":"Unpaid balance","تعديل بيانات العميل":"Edit customer data","تفاصيل الحساب العام":"General account details","رقم الجوال غير صحيح":"Mobile number is not valid","صادر من هذا التطبيق":"exported from this app","قراءة ملف الحساب من":"Reading the account file from","لم يتغير أي شيء آخر":"Nothing else changed","ملخص حسابات العملاء":"Customer accounts summary","نسخة احتياطية كاملة":"Full backup","يمكن إدخال كسور مثل":"decimals such as","تسمح للعميل بتعديل":"lets the customer edit","تعذر إتمام العملية":"Could not complete the operation","تفعيل الوضع الداكن":"Turn on dark mode","جارٍ حفظ التعديلات":"Saving changes","عدد حسابات العملاء":"Number of customer accounts","لا يوجد ما يُستورد":"Nothing to import","لم يتم اختيار عميل":"No customer selected","أدخل سعراً صحيحاً":"Enter a valid price","إجمالي كل الأشخاص":"Total for all people","إضافة البند للشخص":"Add item to the person","إضافة منتج للحساب":"Add a product to the account","إضافة بند آخر":"Add another item","حفظ الطلب":"Save order","بنود الطلب":"Order items","إجمالي البنود المجهزة":"Prepared items total","اتضاف البند، اختر بند تاني أو احفظ الطلب":"Item added. Pick another item or save the order","أضيف الطلب للحساب وهيظهر عند العميل في طلباته السابقة":"Order added to the account and will show in the customer's previous orders","اختر بنداً صحيحاً":"Choose a valid item","البريد الإلكتروني":"Email","الخصم يجب أن يكون":"Discount must be","العملاء والحسابات":"Customers and accounts","تصدير كل البيانات":"Export all data","تعذر تسجيل الخروج":"Could not sign out","تغيير وضع الألوان":"Change colour mode","جارٍ تحميل الملخص":"Loading the summary","جارٍ تحميل طلباتك":"Loading your orders","سجّل الدخول أولاً":"Sign in first","طلبات أكثر من شخص":"Orders for several people","كيلو / حبة / علبة":"kilo / piece / box","لا يمكن مسح الاسم":"Name cannot be empty","لا يمكن مسح السعر":"Price cannot be empty","ابحث باسم المنتج":"Search by product name","اضغط لاختيار ملف":"Tap to choose a file","اكتب الاسم أولاً":"Enter the name first","التاريخ غير متاح":"Date not available","الرجوع بزر الفون":"go back with the phone button","العميل غير موجود":"Customer not found","الكمية غير صحيحة":"Invalid quantity","بدء تحميل الحساب":"Starting to load the account","تعذر قراءة الملف":"Could not read the file","جارٍ تسجيل الطلب":"Recording the order","طلباتك بين ايديك":"Your orders, in your hands","غير مصرح بالوصول":"Access not allowed","لا يوجد رقم جوال":"No mobile number","مثال: سوبر ماركت":"e.g. Supermarket","ملخص حساب العميل":"Customer account summary","أدخل اسم العميل":"Enter the customer name","إجراءات الإدارة":"Admin actions","إجمالي الحسابات":"Total accounts","إضافة إلى السلة":"Add to cart","إضافة عميل جديد":"Add a new customer","إنشاء حساب جديد":"Create a new account","إيقاف الحساب في":"Blocking the account in","ابحث باسم البند":"Search by item name","استيراد / تصدير":"Import / export","اسم البند مطلوب":"Item name is required","البريد غير متاح":"Email not available","البند غير موجود":"Item not found","المقدم غير صحيح":"Invalid deposit","تعذر قراءة النص":"Could not read the text","تم تعديل الكمية":"Quantity updated","غير مصرح بالحفظ":"Not allowed to save","لدي حساب بالفعل":"I already have an account","مثال: كيلو، حبة":"e.g. kilo, piece","مسجل لديه طلبات":"with registered orders","مسجل بلا طلبات":"registered with no orders","أدخل اسم البند":"Enter the item name","إجمالي العملاء":"Total customers","إجمالي الكميات":"Total quantities","إضافة بند جديد":"Add a new item","اختيارات سريعة":"Quick picks","استعادة النسخة":"Restore the backup","الإجمالي العام":"Grand total","البنود المجمعة":"Aggregated items","الرمز التعبيري":"Emoji","السعر الإجمالي":"Total price","الصيغ المدعومة":"Supported formats","تاريخ غير متاح":"Date not available","تحديث البيانات":"Refresh data","تعذر إنشاء ملف":"Could not create the file","تفاصيل العملاء":"Customer details","جاهز للاستعادة":"Ready to restore","حفظ كشف الحساب":"Save the statement","خروج من الحساب":"Sign out","سماعات لاسلكية":"Wireless earphones","طباعة / حفظ كـ":"Print / save as","كمية غير صحيحة":"Invalid quantity","لا بنود في ملف":"No items in the file","لا توجد منتجات":"No products","إجمالي البنود":"Items subtotal","إجمالي الحساب":"Account total","إجمالي المقدم":"Total deposits","إدارة العملاء":"Customers","إعدادات حسابي":"My account settings","الخصم بين 0 و":"Discount is between 0 and","الصيغة: الاسم":"Format: name","بند غير معروف":"Unknown item","بند. الصقه في":"item. Paste it in","تاريخ التسجيل":"Sign-up date","تحديث الطلبات":"Updating orders","تعديل التصنيف":"Edit category","تفاصيل الحساب":"Account details","تم تسجيل طلبك":"Your order was recorded","حذف حساب عميل":"Delete a customer account","حفظ التعديلات":"Save changes","خطأ غير معروف":"Unknown error","سيتم تحديثهم)":"will be updated)","شاشة 6.5 بوصة":"6.5-inch screen","كشف حساب عميل":"Customer statement","لا بنود صالحة":"No valid items","لا يوجد عملاء":"No customers","لصق البنود من":"Paste items from","لم تُحدّث بعد":"not updated yet","مبلغ غير صحيح":"Invalid amount","ملخص الحسابات":"Accounts summary","هل أنت متأكد؟":"Are you sure?","إتمام الشراء":"Complete purchase","إدارة البنود":"Items","إنشاء الحساب":"Create account","اسم غير مسجل":"unregistered name","السعر الفعلي":"Effective price","السلة فارغة!":"The cart is empty!","المبلغ (ج.م)":"Amount (EGP)","المقدم (ج.م)":"Deposit (EGP)","بند • الصافي":"items • net","تسجيل الدخول":"Sign in","تصفير الحساب":"Reset the account","تعديل الحساب":"Edit account","تعديل العميل":"Edit customer","تعديل الوحدة":"Edit unit","تعذر التنزيل":"Could not download","جارٍ الاتصال":"Connecting","راجع صلاحيات":"check the permissions on","طلب • الصافي":"orders • net","قائمة البنود":"Item list","كل التصنيفات":"All categories","لا توجد بنود":"No items","لوحة الإدارة":"Admin panel","مبلغ التوصيل":"Delivery amount","معرّف الحساب":"Account ID","مقاومة للماء":"Water resistant","ملخص الأشخاص":"People summary","ملف غير صالح":"Invalid file","أدخل الكمية":"Enter the quantity","أضيف للحساب":"added to the account","إضافة للسلة":"Add to cart","اختر المنتج":"Choose the product","السعر (ج.م)":"Price (EGP)","السلة فارغة":"The cart is empty","تعديل الاسم":"Edit name","تعديل البند":"Edit item","تعديل الخصم":"Edit discount","تعديل السعر":"Edit price","حاسوب محمول":"Laptop","حصة التوصيل":"Delivery share","ستظل موجودة":"will stay","عدد الطلبات":"Orders count","عدد الوحدات":"Units","كلمة المرور":"Password","إضافة عميل":"Add customer","إلكترونيات":"Electronics","اسم العميل":"Customer name","اسم المنتج":"Product name","البنود فقط":"Items only","الملف صالح":"The file is valid","بدون تصنيف":"Uncategorised","تصفير حساب":"Reset account","تعذر تهيئة":"Could not initialise","تعذر قراءة":"Could not read","تم التصفير":"Reset done","جارٍ الحذف":"Deleting","جارٍ الحفظ":"Saving","حالة الدفع":"Payment status","رقم الجوال":"Mobile number","سعر الوحدة":"Unit price","سوبر ماركت":"Supermarket","عدد البنود":"Items count","قارئ ملفات":"File reader","لا بنود في":"No items in","لصق البنود":"Paste items","متبقي عليه":"owes","مثال: أحمد":"e.g. Ahmed","نسبة الخصم":"Discount %","نسخ البنود":"Copy items","نسخة شاملة":"Full backup","هذا العميل":"this customer","آخر تحديث":"Last update","أحمد محمد":"Ahmed Mohamed","إلى السلة":"to the cart","اسم البند":"Item name","اسم الشخص":"Person's name","اكتب اسمك":"Enter your name","الخصم (%)":"Discount (%)","بدون اسم)":"no name)","تمت إضافة":"Added","حذف الطلب":"Delete order","حذف نهائي":"Delete permanently","رقم الطلب":"Order number","رمز الخطأ":"Error code","ساعة ذكية":"Smart watch","سعر البيع":"Sale price","غير مدفوع":"Unpaid","احتياطية":"backup","الإجمالي":"Total","الإيموجي":"Emoji","التفاصيل":"Details","المنتجات":"Products","بدون رمز":"no code","تم الحذف":"Deleted","تم الحفظ":"Saved","تم المسح":"Cleared","تم تصدير":"Exported","سيتم حذف":"will be deleted","غير صالح":"invalid","غير متاح":"not available","غير مسجل":"not registered","في السلة":"in the cart","كشف حساب":"Statement","كل طلبات":"all orders of","متبقي له":"has left","مرتب حسب":"sorted by","هاتف ذكي":"Smartphone","والاتصال":"and connect","وصف قصير":"Short description","استيراد":"Import","التاريخ":"Date","التصنيف":"Category","التوصيل":"Delivery","العملاء":"Customers","المجموع":"Sum","المدفوع":"Paid","تصنيفات":"categories","تلقائي)":"auto)","خصم:0))":"discount:0))","طلب رقم":"Order number","طلب عام":"General order","لا بنود":"No items","ملاحظات":"Notes","وحسابه؟":"and their account?","إيموجي":"emoji","البنود":"Items","الجوال":"Mobile","الصافي":"Net","العميل":"Customer","القياس":"Size","القيمة":"Value","الكمية":"Qty","المصدر":"Source","المقدم":"Deposit","المنتج":"Product","الوحدة":"Unit","ايموجي":"emoji","بالسلة":"in the cart","بلوتوث":"Bluetooth","بنود))":"items))","تحديث)":"Refresh)","تفاصيل":"Details","للعميل":"for the customer","محذوف)":"deleted)","معاينة":"Preview","منتجات":"products","أصناف":"items","أونصة":"ounce","إضافة":"Add","إغلاق":"Close","إلغاء":"Cancel","اتنسخ":"copied","الاسم":"Name","البحث":"Search","البند":"Item","الخصم":"Discount","الرمز":"Code","السعر":"Price","السلة":"Cart","الطلب":"Order","الفئة":"Group","الوصف":"Description","باوند":"pound","تحديث":"Refresh","تصنيف":"Category","تعديل":"Edit","تقليل":"Decrease","تنزيل":"Download","حسابي":"My account","زيادة":"Increase","عملاء":"customers","متبقي":"remaining","متجري":"Matgary","مدفوع":"Paid","مسودة":"Draft","معالج":"Processor","ملعقة":"spoon","موقوف":"Blocked","الكل":"All","بنود":"items","تخطي":"Skip","جرام":"gram","جنيه":"EGP","حساب":"Account","خروج":"Sign out","خصم!":"discount!","داخل":"inside","ريال":"SAR","سعر)":"price)","صالح":"valid","عادي":"normal","فاضي":"empty","كمية":"qty","كيلو":"kilo","مسدد":"settled","مكرر":"duplicate","ملخص":"Summary","نسخة":"copy","وحدة":"unit","اسم":"name","بحث":"Search","بند":"item","ج.م":"EGP","حبة":"piece","حذف":"Delete","حفظ":"Save","خصم":"discount","خطأ":"error","رقم":"number","رمز":"code","سعر":"price","صنف":"item","عدد":"count","عرض":"show","فئة":"group","فقط":"only","كجم":"kg","كشف":"statement","كوب":"cup","كود":"code","لتر":"litre","لصق":"paste","متر":"metre","مسح":"clear","ملف":"file","وصف":"description","أو":"or","تم":"done","جم":"g","سم":"cm","كغ":"kg","مل":"ml","من":"of","سجّل الدخول لمزامنة المنتجات والطلبات بأمان مع حسابك على Firebase.":"Sign in to sync your products and orders securely with your Firebase account.","ملف JSON صادر من هذا التطبيق":"JSON file exported from this app","اضغط لاختيار ملف JSON أو TXT أو Excel":"Tap to choose a JSON, TXT or Excel file","Excel: الاسم ":" الوحدة | السعر | الخصم | التصنيف | الإيموجي | الوصف|Excel: name | unit | price | discount | category | emoji | description","اسم ":" سعر|name | price","🔍 بحث":"🔍 Search","لا نمنع تسجيل الدخول إذا كانت قواعد":"We don't block sign-in if the rules in","علبة":"box","بقالة":"groceries","كيس":"bag","كرتونة":"carton","زجاجة":"bottle","عبوة":"pack","قطعة":"piece","صندوق":"box","استعادة نسخة ما قبل التصفير":"Restore the pre-reset backup","تاريخ النسخة:":"Backup date:","رقم النسخة:":"Backup ID:","مقدمات:":"deposits:","بقيمة":"totalling","عملاء القائمة:":"Customers in the list:","بنودهم:":"their items:","مقدمهم:":"their deposit:","الاستعادة بترجّع الطلبات والمقدمات والبنود اللي كانت وقت النسخة. مش بتمسح أي طلب اتسجل بعد التصفير. لو شغّلت الاستعادة مرتين، نفس البيانات بتتكتب تاني من غير تكرار.":"Restoring brings back the orders, deposits and items as they were at the time of the backup. It does not delete any order placed after the reset. Running it twice writes the same data again without duplicating it.","جارٍ قراءة النسخة...":"Reading the backup...","استعادة":"Restore","جارٍ الاستعادة...":"Restoring...","١/٢ — استعادة البيانات...":"1/2 - restoring the data...","٢/٢ — التأكد من الاستعادة...":"2/2 - checking the restore...","تمت الاستعادة واتأكدنا منها: الطلبات والمقدمات وبنود العملاء رجعوا زي ما كانوا في النسخة بالحرف.":"Restore done and verified: orders, deposits and customer items are back exactly as they were in the backup.","الاستعادة اتنفذت لكن التأكد ما طابقش كله. راجع القائمة، والنسخة لسه محفوظة.":"The restore ran but the check did not match completely. Check the list; the backup is still saved.","الأرقام اتغيرت من وقت ما فتحت المراجعة (طلب جديد أو تعديل). دي الأرقام الجديدة، ومفيش حاجة اتمسحت. راجعها تاني.":"The numbers changed since you opened the review (a new order or an edit). These are the new numbers, and nothing was erased. Review them again.","البيانات اتغيرت ومفيش حاجة اتمسحت. اقفل وافتح المراجعة من الأول.":"The data changed and nothing was erased. Close and open the review again.","٠/٤ — التأكد إن البيانات ما اتغيرتش من وقت المراجعة...":"0/4 - checking the data has not changed since the review...","مفيش نسخة احتياطية محفوظة":"No saved backup","تعذرت الاستعادة":"Restore failed","النسخة لسه محفوظة زي ما هي.":"The backup is still saved as it was.","تعذر قراءة النسخة الاحتياطية":"Could not read the backup","نفس البيانات بتتكتب تاني":"the same data is written again","متصفّر":"reset","هيتم مسح بنود":"Items will be cleared for","من العملاء وتصفير مقدمهم.":"customers, and their deposits set to zero.","من العملاء.":"customers.","لو الملف مانزلش لوحده، اضغط زر التحميل تحت.":"If the file did not download by itself, use the download button below.","ملف النسخة الاحتياطية اتنزّل على جهازك.":"The backup file was downloaded to your device.","عملاء:":"customers:","بنود:":"items:","طلبات:":"orders:","مقدم:":"deposit:","آخر تصفير:":"Last reset:","🧨 تصفير البنود والمقدمات":"🧨 Reset items and deposits","يمسح بنود كل عميل ويصفّر مبلغ المقدم، والعملاء نفسهم بيفضلوا زي ما هم بأسمائهم وأرقامهم. مفيش رجوع بعد التنفيذ.":"Clears every customer's items and sets the deposit to zero. The customers themselves stay exactly as they are, names and numbers included. There is no undo.","مراجعة التصفير":"Review the reset","هيتم مسح بنود":"Items will be cleared for","عميل وتصفير مقدمهم.":"customers, and their deposits set to zero.","عملاء القائمة":"Customers in the list","العملاء المسجلين":"Registered customers","بند هيتمسح":"items will be deleted","طلب مسجل":"registered orders","عميل متأثر":"customers affected","مقدم هيتصفّر":"deposit will be zeroed","العميل":"Customer","بنود":"items","طلبات":"orders","مقدم":"deposit","عميل كمان في نفس العملية.":"more customers in the same operation.","اللي هيتم مسحه نهائي: البنود وطلبات العملاء والمقدمات.":"What gets permanently erased: items, customer orders and deposits.","مفيش رجوع.":"There is no undo.","النسخة الاحتياطية بتتحفظ وتتأكد الأول، ولو فشلت التصفير مش هيشتغل.":"A backup is saved and verified first; if it fails, the reset will not run.","متابعة للتأكيد":"Continue to confirm","تأكيد أخير":"Final confirmation","هيتم نهائياً: مسح":"This will permanently delete","بند و":"items and","طلب، وتصفير مقدم":"orders, and zero the deposit of","اكتب كلمة":"Type the word","تحت، وبعدها اضغط الزر الأحمر. النسخة الاحتياطية بتتحفظ الأول، ولو فشلت مفيش حاجة هتتمسح.":"below, then press the red button. The backup is saved first; if it fails nothing is erased.","تنفيذ التصفير":"Run the reset","جارٍ التنفيذ...":"Running...","تم التصفير":"Reset done","بنود اتمسحت":"items deleted","طلبات اتمسحت":"orders deleted","عملاء اتأثروا":"customers affected","مقدم اتصفّر":"deposit zeroed","النسخة الاحتياطية":"Backup","العملاء زي ما هم: الاسم والرقم والحساب ما اتلمسوش.":"Customers are untouched: names, numbers and accounts were not changed.","اللي اتغير: البنود والمقدمات بس.":"What changed: items and deposits only.","قراءة التأكيد":"Verification read","مفيش طلبات متبقية":"no orders left","مفيش مقدمات متبقية":"no deposits left","التأكد من القراءة ما اكتملش، راجع القائمة بنفسك.":"The verification read did not complete; check the list yourself.","تحميل النسخة الاحتياطية":"Download the backup","جارٍ قراءة البيانات...":"Reading the data...","مفيش بنود ولا مقدمات عشان تتصفّر":"There are no items or deposits to reset","تعذر قراءة البيانات، مفيش حاجة اتغيرت.":"Could not read the data; nothing changed.","تعذر قراءة المقدمات من قاعدة البيانات، فالتصفير مش هيشتغل. مفيش حاجة اتغيرت.":"Could not read the deposits from the database, so the reset will not run. Nothing changed.","قاعدة البيانات غير متصلة حالياً.":"The database is not connected right now.","عملاء القائمة:":"Customers in the list:","العملاء المسجلين:":"Registered customers:","تعذر التنفيذ قبل أي مسح، مفيش حاجة اتغيرت.":"The reset stopped before anything was erased; nothing changed.","النسخة الاحتياطية فشلت، فالتصفير مرفوض ومفيش حاجة اتغيرت.":"The backup failed, so the reset was refused and nothing changed.","مفيش حاجة تتصفّر.":"Nothing to reset.","التصفير اتنفذ لكن التأكد من النتيجة ما اكتملش. النسخة الاحتياطية محفوظة:":"The reset ran but the result check did not complete. Backup saved:","التصفير تم، والتأكد من القراءة وافق. النسخة الاحتياطية:":"The reset ran and the verification read agrees. Backup:","افتح المراجعة من الأول":"Open the review again first","مفيش نسخة احتياطية محفوظة":"No saved backup","تعذر تحميل النسخة الاحتياطية من قاعدة البيانات":"Could not download the backup from the database","آخر تصفير:":"Last reset:","عميل،":"customers,","طلب، مقدم":"orders, deposit","هذه الوظيفة متاحة للمدير فقط":"This feature is admin-only"};
 Object.assign(DICT,{
   'تصفير':'Reset',
   '\u060c ':', ',
